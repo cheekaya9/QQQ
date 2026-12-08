@@ -7,7 +7,7 @@
 (function () {
   var CALL_LOGS_LS_KEY = 'courier_call_logs_v1';
   var GPS_LOCS_LS_KEY = 'courier_rep_locations_v1';
-  var LIVE_GITHUB_URL = 'https://basemelsayed540.github.io/app/';
+  var LIVE_GITHUB_URL = 'https://cheekaya9.github.io/QQQ/';
 
   function _urlBase64ToUint8Array(base64String) {
     var padding = '='.repeat((4 - (base64String.length % 4)) % 4);
