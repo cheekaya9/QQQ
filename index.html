@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>إدارة شحنات السيد</title>
+  <meta name="description" content="نظام متابعة وإدارة الشحنات والمناديب وسجل المكالمات والتتبع المباشر عبر الخرائط.">
+  <meta property="og:title" content="إدارة شحنات السيد">
+  <meta property="og:description" content="نظام متابعة وإدارة الشحنات والمناديب وسجل المكالمات والتتبع المباشر عبر الخرائط.">
+  <meta name="theme-color" content="#0ea5e9">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="شحنات السيد">
+  <link rel="manifest" href="./manifest.json?v=20261213">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Cairo', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
+          colors: {
+            primary: { DEFAULT: '#0ea5e9', hover: '#0284c7' },
+            'bg-main': 'var(--bg-main)',
+            'bg-surface': 'var(--bg-surface)',
+            'text-main': 'var(--text-main)',
+            'text-muted': 'var(--text-muted)',
+            'border-subtle': 'var(--border-subtle)',
+            'border-strong': 'var(--border-strong)',
+          },
+        }
+      }
+    }
+  </script>
+  <link rel="stylesheet" href="css/app.css?v=20261213">
+</head>
+<body class="bg-bg-main text-text-main font-sans antialiased min-h-screen">
+  <div id="gmp-quota-banner" class="hidden sticky top-0 z-50 bg-amber-100 dark:bg-amber-950/90 border-b border-amber-400 text-amber-950 dark:text-amber-100 px-3 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2 shadow-sm" role="alert">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="shrink-0">⚠️</span>
+      <span>تم بلوغ الحد اليومي لمفتاح خرائط جوجل (OverQuotaMapError). يرجى مراجعة الحصة أو ربط مفتاح مقيّد للمجال: <a href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors" target="_blank" rel="noopener noreferrer" class="underline font-extrabold">تفاصيل الخطأ</a></span>
+    </div>
+    <button type="button" id="gmp-quota-dismiss" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 cursor-pointer shrink-0">إغلاق</button>
+  </div>
+  <div id="root"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bcryptjs@3/umd/index.min.js"></script>
+
+  <script src="js/01-config.js?v=20261213"></script>
+  <script src="js/02-utils.js?v=20261213"></script>
+  <script src="js/03-toast.js?v=20261213"></script>
+  <script src="js/04-supabase-service.js?v=20261213"></script>
+  <script src="js/05-auth.js?v=20261213"></script>
+  <script src="js/06-theme.js?v=20261213"></script>
+  <script src="js/07-router.js?v=20261213"></script>
+  <script src="js/08-icons.js?v=20261213"></script>
+  <script src="js/13-pwa-gps-logs.js?v=20261213"></script>
+  <script src="js/09-page-login.js?v=20261213"></script>
+  <script src="js/10a-dashboard-core.js?v=20261213"></script>
+  <script src="js/10b-dashboard-admin.js?v=20261213"></script>
+  <script src="js/10c-dashboard-rep.js?v=20261213"></script>
+  <script src="js/11-page-dev-settings.js?v=20261213"></script>
+  <script src="js/12-init.js?v=20261213"></script>
+</body>
+</html>

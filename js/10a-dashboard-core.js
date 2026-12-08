@@ -1,0 +1,1136 @@
+'use strict';
+
+/* ================================================================
+   SECTION 10a: PAGE — DASHBOARD (CORE / SHARED)
+   ================================================================ */
+
+  const STATUS_COLORS = {
+    'تم': 'border-green-500', 'تم التسليم': 'border-green-500', 'تعديل سعر': 'border-green-500',
+    'شحن': 'border-green-500', 'استلم جزئي': 'border-green-500',
+    'قيد التوصيل': 'border-amber-500', 'مؤجل': 'border-orange-500', 'الغاء': 'border-red-500',
+  };
+
+  const STATUS_TEXT_COLORS = {
+    'تم': 'text-emerald-500', 'تم التسليم': 'text-emerald-500', 'قيد التوصيل': 'text-amber-500',
+    'مؤجل': 'text-orange-500', 'الغاء': 'text-red-500', 'تعديل سعر': 'text-blue-500',
+    'شحن': 'text-blue-500', 'استلم جزئي': 'text-blue-500',
+  };
+
+  const HIDE_ACTION_STATUSES = ['تم', 'تم التسليم', 'تعديل سعر', 'شحن', 'الغاء', 'استلم جزئي'];
+
+  const FOLLOWUP_STATUSES = ['الغاء', 'مؤجل', 'تعديل سعر', 'شحن'];
+
+
+  function _isArchived(s) {
+    var v = s['ارشيف'];
+    if (v === true || v === 'true' || v === '1') return true;
+    if (v === false || v === 'false' || v === '0' || v === '' || v == null) return false;
+    var t = String(v).trim();
+    return t !== '' && t !== 'false' && t !== '0';
+  }
+
+  function _isEligible(status) {
+    if (!status) return false;
+    return ['تم', 'تم التسليم', 'شحن', 'تعديل سعر', 'استلم جزئي'].includes(status.trim());
+  }
+
+  function _getFollowupsSent() {
+    var u = typeof Auth !== 'undefined' ? Auth.user : null;
+    var isF = !!(u && (u.role === 'follower' || u.role === 'sender'));
+    var key = isF ? _getFollowerKey('sent') : 'repFollowupsSent';
+    try {
+      var raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : {};
+    } catch(e) { return {}; }
+  }
+
+  function _getFollowupsDismissed() {
+    var u = typeof Auth !== 'undefined' ? Auth.user : null;
+    var isF = !!(u && (u.role === 'follower' || u.role === 'sender'));
+    var key = isF ? _getFollowerKey('dismissed') : 'repFollowupsDismissed';
+    try {
+      var raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : {};
+    } catch(e) { return {}; }
+  }
+
+  var D = {
+    shipments: [], isLoading: true, isRefreshing: false,
+    actionsHidden: localStorage.getItem('rep-actions-hidden') === 'true',
+    displayLimit: 20, filterNoRep: false,
+    notifications: [], notifOpen: false, isInitialNotif: true,
+    menuOpen: false, showEditAccount: false, editPhone: '', editPass: '',
+    filters: { status: '', search: '', daily: '', zone: '', sender: '', rep: '' },
+    repArchiveFilter: (function() { var v = localStorage.getItem('repArchiveFilter'); return (v === 'نشطة' || v === 'مؤرشفة') ? v : 'نشطة'; })(),
+    repSubTab: 'shipments',
+    adminTab: (function() { var v = localStorage.getItem('adminActiveTab'); return (v === 'stats' || v === 'users' || v === 'archive' || v === 'calls' || v === 'gps') ? v : 'stats'; })(),
+    selectedDaily: localStorage.getItem('adminDailyFilter') || 'الكل',
+    archiveFilter: (function() { var v = localStorage.getItem('adminArchiveFilter'); return (v === 'نشطة' || v === 'مؤرشفة') ? v : 'نشطة'; })(),
+    adminRepSearch: '', courierSortBy: 'نسبة-تنازلي',
+    courierStatusFilter: null, expandedCouriers: new Set(),
+    dailyOptions: [], archivedDailies: new Set(), adminDailyCounts: {},
+    userRoleTab: 'الكل', usersList: [], isUsersLoading: false,
+    editingUser: null, showUserForm: false,
+    formUsername: '', formPhone: '', formEmail: '', formPassword: '',
+    formRole: 'rep', formApproved: true, formGpsRequired: true, usersSearchQuery: '',
+    archiveStats: null,
+    callLogs: [], callLogsLoading: false,
+    shipmentLogs: [], shipmentLogsLoading: false,
+    gpsLocations: [], gpsLoading: false,
+    pollInterval: null, notifPollInterval: null,
+    _archiveEntityRawRows: null, _archiveEntityCacheTs: 0, _archiveEntityLoading: false, _archiveEntityAttempted: false,
+    _archiveRepDaySelected: '', _archiveSenderDaySelected: '',
+    _skipStatAnim: false,
+    _csConfigs: {}, _csHandlers: {}, _csActiveId: null,
+  };
+
+  function _restoreFilters() {
+    var saved = localStorage.getItem('repFilters');
+    if (saved) { try { var p = JSON.parse(saved); D.filters = { status: p.status === 'الكل' ? '' : (p.status || ''), search: p.search || '', daily: p.daily || '', zone: p.zone || '', sender: p.sender || '', rep: p.rep || '' }; D.filterNoRep = !!p.filterNoRep; } catch(e) {} }
+  }
+
+  function _saveFilters() { localStorage.setItem('repFilters', JSON.stringify(Object.assign({}, D.filters, { filterNoRep: D.filterNoRep }))); }
+
+  function _saveAdminFilters() {
+    localStorage.setItem('adminFilters', JSON.stringify({
+      courierStatusFilter: D.courierStatusFilter,
+      adminRepSearch: D.adminRepSearch
+    }));
+  }
+
+  function _restoreAdminFilters() {
+    var saved = localStorage.getItem('adminFilters');
+    if (saved) {
+      try {
+        var p = JSON.parse(saved);
+        D.courierStatusFilter = p.courierStatusFilter || null;
+        D.adminRepSearch = p.adminRepSearch || '';
+      } catch(e) {}
+    }
+  }
+
+  async function _fetchShipments(hideLoading, daily) {
+    var user = Auth.user;
+    if (!user) return;
+    if (!hideLoading) D.isLoading = true; else D.isRefreshing = true;
+
+    try {
+      if (user.id === 'demo-rep') {
+        var stored = localStorage.getItem('demo_shipments');
+        D.shipments = stored ? JSON.parse(stored) : [];
+        D.isLoading = false; D.isRefreshing = false;
+        return;
+      }
+
+      var tables = getTableNames();
+      var query = supabaseClient.from(tables.invoices).select('*');
+
+      if (user.role === 'sender') {
+        var sOrs = [];
+        if (user.username) sOrs.push('الراسل.eq."' + user.username.trim() + '"');
+        if (user.phone) sOrs.push('الراسل.eq."' + user.phone.trim() + '"');
+        if (sOrs.length > 0) query = query.or(sOrs.join(','));
+        else query = query.eq('الراسل', 'NOT_FOUND_SECURE_FALLBACK');
+      } else if (user.role !== 'admin' && user.role !== 'follower') {
+        var ors = [];
+        if (user.username) ors.push('المندوب.eq."' + user.username.trim() + '"');
+        if (user.phone) ors.push('المندوب.eq."' + user.phone.trim() + '"');
+        if (user.email) ors.push('المندوب.eq."' + user.email.trim() + '"');
+        if (ors.length > 0) query = query.or(ors.join(','));
+        else query = query.eq('المندوب', 'NOT_FOUND_SECURE_FALLBACK');
+      }
+
+      if (daily && daily !== 'الكل') query = query.eq('اليومية', daily);
+      if (daily === 'الكل') { D.shipments = []; D.isLoading = false; D.isRefreshing = false; return; }
+
+      query = query.order('id', { ascending: false });
+      var allData = [];
+      var pageSize = 1000;
+      for (var start = 0; ; start += pageSize) {
+        var result = await query.range(start, start + pageSize - 1);
+        if (result.error) { Toast.error('حدث خطأ أثناء جلب الشحنات'); break; }
+        if (!result.data || result.data.length === 0) break;
+        allData = allData.concat(result.data);
+        if (result.data.length < pageSize) break;
+      }
+      D.shipments = allData;
+      if (window.ShipmentAuditTracker) ShipmentAuditTracker.syncFromShipments(allData);
+    } catch(err) {
+      Toast.error('أخفق الاتصال بالخادم');
+    } finally {
+      D.isLoading = false; D.isRefreshing = false;
+    }
+  }
+
+  function _syncBodyScrollLock() {
+    var hasDialog = !!(document.getElementById('dialog-container') && document.getElementById('dialog-container').innerHTML.trim());
+    var hasCs = !!D._csActiveId;
+    var lock = hasDialog || hasCs;
+    document.documentElement.classList.toggle('cs-scroll-lock', lock);
+    document.body.classList.toggle('cs-scroll-lock', lock);
+  }
+
+  function _renderDialogOverlay(title, content) {
+    return '<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-sm p-3 sm:p-4 overscroll-contain" data-dialog="overlay"><div class="bg-bg-surface border border-border-strong rounded-2xl p-4 sm:p-5 w-full max-w-sm shadow-2xl cs-pop-enter" data-dialog="content"><div class="flex justify-between items-center mb-3 pb-2.5 border-b border-border-subtle">' + (title ? '<h3 class="text-sm sm:text-base font-bold text-text-main">' + title + '</h3>' : '') + '<button type="button" data-dialog="close" class="w-8 h-8 rounded-xl flex items-center justify-center text-text-muted hover:text-text-main hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer">' + icon('x', 'w-4 h-4') + '</button></div>' + content + '</div></div>';
+  }
+
+  function _getCsPortal() {
+    var p = document.getElementById('cs-portal');
+    if (!p) {
+      p = document.createElement('div');
+      p.id = 'cs-portal';
+      document.body.appendChild(p);
+    }
+    return p;
+  }
+
+  function _closeCustomSelect() {
+    if (D._csActiveId) {
+      var prevBtn = document.querySelector('[data-cs-trigger="' + D._csActiveId + '"]');
+      if (prevBtn) {
+        prevBtn.setAttribute('aria-expanded', 'false');
+        var ch = prevBtn.querySelector('.cs-chevron');
+        if (ch) ch.classList.remove('rotate-180');
+      }
+      D._csActiveId = null;
+    }
+    var p = document.getElementById('cs-portal');
+    if (p) p.innerHTML = '';
+    _syncBodyScrollLock();
+  }
+
+  function _renderCustomSelect(cfg) {
+    D._csConfigs[cfg.id] = cfg;
+    var options = cfg.options || [];
+    var selectedOpt = options.find(function(o) { return o.value === cfg.value; });
+    var hasActiveVal = !!(cfg.value && (!cfg.emptyOption || cfg.value !== cfg.emptyOption.value));
+    var isFilter = cfg.variant !== 'field';
+    var displayText = selectedOpt ? selectedOpt.label : (cfg.emptyOption && cfg.value === cfg.emptyOption.value && !isFilter ? cfg.emptyOption.label : (cfg.placeholder || cfg.label || 'اختر'));
+    var baseBtnCls = isFilter
+      ? (hasActiveVal
+          ? 'bg-primary/10 border-primary text-primary font-bold'
+          : 'bg-bg-surface border-border-strong text-text-main hover:border-primary/50 hover:bg-black/[0.02] dark:hover:bg-white/[0.03] font-semibold')
+      : 'bg-bg-main border-border-strong text-text-main hover:border-primary/50 font-semibold';
+    var padCls = cfg.compact ? 'px-1.5 sm:px-2.5 py-1.5 text-[11px] sm:text-xs' : 'px-3 py-2.5 text-xs sm:text-sm';
+    var gapCls = cfg.compact ? 'gap-1' : 'gap-2';
+    var icoSz = cfg.compact ? 'w-3.5 h-3.5' : 'w-4 h-4';
+    var wCls = cfg.fullWidth !== false ? 'w-full' : '';
+    var h = '<div class="relative cs-wrapper ' + wCls + '">';
+    if (cfg.hiddenInputAttr) {
+      h += '<input type="hidden" ' + cfg.hiddenInputAttr + ' value="' + escHtml(cfg.value || '') + '" />';
+    }
+    h += '<button type="button" data-cs-trigger="' + escHtml(cfg.id) + '" aria-haspopup="listbox" aria-expanded="false" class="' + wCls + ' flex items-center justify-between ' + gapCls + ' rounded-xl border transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ' + padCls + ' ' + baseBtnCls + ' ' + (cfg.triggerClass || '') + '" dir="rtl">';
+    h += '<span class="flex items-center ' + (cfg.compact ? 'gap-1' : 'gap-1.5') + ' min-w-0 flex-1 text-right">';
+    if (cfg.iconName) {
+      h += icon(cfg.iconName, icoSz + ' shrink-0 ' + (hasActiveVal && isFilter ? 'text-primary' : 'text-text-muted'));
+    }
+    if (isFilter && hasActiveVal && cfg.label) {
+      h += '<span class="text-[11px] text-text-muted font-medium shrink-0 hidden sm:inline">' + escHtml(cfg.label) + ':</span>';
+    }
+    var txtCls = (!selectedOpt && isFilter) ? 'text-text-muted' : (selectedOpt && selectedOpt.isArchived ? 'text-red-500' : '');
+    h += '<span class="truncate ' + txtCls + '">' + escHtml(displayText) + '</span>';
+    h += '</span>';
+    h += '<span class="cs-chevron text-text-muted shrink-0 transition-transform duration-150">' + icon('chevron-down', cfg.compact ? 'w-3 h-3' : 'w-3.5 h-3.5') + '</span>';
+    h += '</button></div>';
+    return h;
+  }
+
+  function _openCustomSelect(csId, triggerEl) {
+    if (D._csActiveId === csId) { _closeCustomSelect(); return; }
+    _closeCustomSelect();
+    var cfg = D._csConfigs[csId];
+    if (!cfg) return;
+    D._csActiveId = csId;
+    triggerEl.setAttribute('aria-expanded', 'true');
+    var chev = triggerEl.querySelector('.cs-chevron');
+    if (chev) chev.classList.add('rotate-180');
+
+    var portal = _getCsPortal();
+    var isMobile = window.innerWidth < 640;
+    var allOpts = [];
+    if (cfg.emptyOption) allOpts.push(Object.assign({}, cfg.emptyOption, { _isEmptyOpt: true }));
+    (cfg.options || []).forEach(function(o) { allOpts.push(o); });
+    var isSearchable = cfg.searchable !== undefined ? cfg.searchable : allOpts.length > 6;
+
+    function buildRowsHtml(query) {
+      var q = (query || '').trim().toLowerCase();
+      var list = q ? allOpts.filter(function(o) { return (o.label || '').toLowerCase().includes(q); }) : allOpts;
+      if (!list.length) {
+        return '<div class="py-6 text-center text-xs text-text-muted">لا توجد نتائج مطابقة</div>';
+      }
+      return list.map(function(o) {
+        var isSel = o.value === cfg.value;
+        var rowCls = isSel
+          ? 'bg-primary/15 text-primary font-bold border border-primary/25'
+          : 'text-text-main hover:bg-black/5 dark:hover:bg-white/5 border border-transparent font-semibold';
+        var labelCls = o.isArchived && !isSel ? 'text-red-500' : '';
+        var row = '<button type="button" role="option" aria-selected="' + (isSel ? 'true' : 'false') + '" data-cs-option="' + escHtml(o.value) + '" class="w-full min-h-[40px] px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs sm:text-sm transition-colors cursor-pointer text-right ' + rowCls + '">';
+        row += '<span class="flex items-center gap-2 min-w-0 flex-1">';
+        row += '<span class="truncate ' + labelCls + '">' + escHtml(o.label) + '</span>';
+        if (o.isArchived) row += '<span class="text-[10px] font-bold text-red-500/85 shrink-0">مؤرشفة</span>';
+        row += '</span>';
+        row += '<span class="flex items-center gap-2 shrink-0">';
+        if (o.count != null) row += '<span class="text-[11px] font-bold tabular-nums ' + (isSel ? 'text-primary' : 'text-text-muted') + '">' + enNum(o.count) + '</span>';
+        if (isSel) row += icon('check', 'w-4 h-4 text-primary shrink-0');
+        row += '</span></button>';
+        return row;
+      }).join('');
+    }
+
+    var menuHtml = '';
+    if (isMobile) {
+      menuHtml += '<div data-cs-backdrop class="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm animate-fadeIn"></div>';
+      menuHtml += '<div data-cs-menu class="fixed inset-x-0 bottom-0 z-50 bg-bg-surface border-t border-border-strong rounded-t-3xl p-4 pb-6 max-h-[75vh] flex flex-col shadow-2xl cs-sheet-enter" dir="rtl">';
+      menuHtml += '<div class="w-10 h-1 rounded-full bg-border-strong mx-auto mb-3 shrink-0"></div>';
+      menuHtml += '<div class="flex items-center justify-between gap-2 mb-3 shrink-0">';
+      menuHtml += '<div class="flex items-center gap-2 text-sm font-bold text-text-main">' + (cfg.iconName ? icon(cfg.iconName, 'w-4 h-4 text-primary') : '') + '<span>' + escHtml(cfg.label || 'اختر') + '</span></div>';
+      menuHtml += '<button type="button" data-cs-close class="w-8 h-8 rounded-xl flex items-center justify-center text-text-muted hover:text-text-main hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer">' + icon('x', 'w-4 h-4') + '</button>';
+      menuHtml += '</div>';
+      if (isSearchable) {
+        menuHtml += '<div class="relative mb-2.5 shrink-0"><span class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted pointer-events-none">' + icon('search', 'w-4 h-4') + '</span><input type="text" data-cs-search class="w-full bg-bg-main text-text-main border border-border-strong rounded-xl pr-9 pl-3 py-2.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary" placeholder="' + escHtml(cfg.searchPlaceholder || 'ابحث في القائمة...') + '" /></div>';
+      }
+      menuHtml += '<div data-cs-list role="listbox" class="overflow-y-auto space-y-1 flex-1 pr-0.5">' + buildRowsHtml('') + '</div>';
+      menuHtml += '</div>';
+    } else {
+      var rect = triggerEl.getBoundingClientRect();
+      var menuW = Math.min(Math.max(rect.width, 240), 320, window.innerWidth - 24);
+      var leftPos = rect.right - menuW;
+      if (leftPos < 12) leftPos = 12;
+      if (leftPos + menuW > window.innerWidth - 12) leftPos = window.innerWidth - menuW - 12;
+      var spaceBelow = window.innerHeight - rect.bottom - 14;
+      var spaceAbove = rect.top - 14;
+      var openAbove = spaceBelow < 220 && spaceAbove > spaceBelow;
+      var maxH = Math.min(340, Math.max(160, openAbove ? spaceAbove : spaceBelow));
+      var posStyle = 'width:' + menuW + 'px;left:' + Math.round(leftPos) + 'px;max-height:' + Math.round(maxH) + 'px;' + (openAbove ? ('bottom:' + Math.round(window.innerHeight - rect.top + 6) + 'px;') : ('top:' + Math.round(rect.bottom + 6) + 'px;'));
+      menuHtml += '<div data-cs-backdrop class="fixed inset-0 z-50"></div>';
+      menuHtml += '<div data-cs-menu class="fixed z-50 bg-bg-surface border border-border-strong rounded-2xl p-2 shadow-2xl flex flex-col cs-pop-enter" style="' + posStyle + '" dir="rtl">';
+      if (isSearchable) {
+        menuHtml += '<div class="relative mb-1.5 shrink-0"><span class="absolute inset-y-0 right-0 flex items-center pr-2.5 text-text-muted pointer-events-none">' + icon('search', 'w-3.5 h-3.5') + '</span><input type="text" data-cs-search class="w-full bg-bg-main text-text-main border border-border-strong rounded-xl pr-8 pl-2.5 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary" placeholder="' + escHtml(cfg.searchPlaceholder || 'ابحث...') + '" /></div>';
+      }
+      menuHtml += '<div data-cs-list role="listbox" class="overflow-y-auto space-y-0.5 flex-1 pr-0.5">' + buildRowsHtml('') + '</div>';
+      menuHtml += '</div>';
+    }
+
+    portal.innerHTML = menuHtml;
+    _syncBodyScrollLock();
+    var backdrop = portal.querySelector('[data-cs-backdrop]');
+    if (backdrop) {
+      backdrop.addEventListener('click', _closeCustomSelect);
+      backdrop.addEventListener('touchmove', function(e) { e.preventDefault(); }, { passive: false });
+    }
+    var menuEl = portal.querySelector('[data-cs-menu]');
+    if (menuEl) {
+      menuEl.addEventListener('touchmove', function(e) {
+        if (!e.target.closest('[data-cs-list]')) e.preventDefault();
+      }, { passive: false });
+    }
+    var closeBtn = portal.querySelector('[data-cs-close]');
+    if (closeBtn) closeBtn.addEventListener('click', _closeCustomSelect);
+
+    function bindOptionClicks() {
+      portal.querySelectorAll('[data-cs-option]').forEach(function(optBtn) {
+        optBtn.addEventListener('click', function() {
+          var val = this.getAttribute('data-cs-option');
+          var chosen = allOpts.find(function(o) { return o.value === val; });
+          var handler = D._csHandlers[csId];
+          _closeCustomSelect();
+          if (handler) handler(val, chosen);
+        });
+      });
+    }
+    bindOptionClicks();
+
+    var searchInp = portal.querySelector('[data-cs-search]');
+    if (searchInp) {
+      if (!isMobile) setTimeout(function() { searchInp.focus(); }, 20);
+      searchInp.addEventListener('input', function() {
+        var listEl = portal.querySelector('[data-cs-list]');
+        if (listEl) {
+          listEl.innerHTML = buildRowsHtml(this.value);
+          bindOptionClicks();
+        }
+      });
+    }
+  }
+
+  function _bindCustomSelects(handlers) {
+    Object.assign(D._csHandlers, handlers || {});
+    document.querySelectorAll('[data-cs-trigger]').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var csId = this.getAttribute('data-cs-trigger');
+        _openCustomSelect(csId, this);
+      });
+    });
+  }
+
+  function _renderDashboardMain() {
+    var mainEl = document.getElementById('dash-main');
+    if (!mainEl) return;
+    var user = Auth.user;
+    var isAdmin = user && user.role === 'admin';
+    var isFollower = user && user.role === 'follower';
+
+    if (D.isLoading) {
+      var sk = '<div class="space-y-4 animate-fadeIn">';
+      sk += '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">';
+      for (var si = 0; si < 4; si++) {
+        sk += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3.5 shadow-sm space-y-2.5"><div class="flex justify-between items-center"><div class="h-3 w-14 rounded bg-black/10 dark:bg-white/10 animate-pulse"></div><div class="w-8 h-8 rounded-xl bg-black/10 dark:bg-white/10 animate-pulse"></div></div><div class="h-6 w-20 rounded bg-black/10 dark:bg-white/10 animate-pulse"></div></div>';
+      }
+      sk += '</div>';
+      sk += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-4 shadow-sm space-y-3"><div class="h-10 w-full rounded-xl bg-black/5 dark:bg-white/5 animate-pulse"></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2">';
+      for (var sj = 0; sj < 4; sj++) sk += '<div class="h-10 rounded-xl bg-black/5 dark:bg-white/5 animate-pulse"></div>';
+      sk += '</div></div>';
+      sk += '<div class="flex items-center justify-center gap-2 py-4 text-text-muted text-xs font-bold"><div class="animate-spin rounded-full h-4 w-4 border-b-2 border-primary"></div><span>جاري تحميل البيانات...</span></div>';
+      sk += '</div>';
+      mainEl.innerHTML = sk;
+      return;
+    }
+
+    if (isAdmin) {
+      mainEl.innerHTML = _renderAdminView();
+    } else {
+      mainEl.innerHTML = _renderRepFollowerView();
+    }
+    D._skipStatAnim = false;
+    _bindMainEvents();
+  }
+
+  function renderDashboard() {
+    var user = Auth.user;
+    if (localStorage.getItem('adminArchiveFilter') === 'الكل') localStorage.removeItem('adminArchiveFilter');
+
+    D.notifications = [];
+    D.isInitialNotif = true;
+
+    if (D.pollInterval) clearInterval(D.pollInterval);
+    if (D.notifPollInterval) clearInterval(D.notifPollInterval);
+
+    _closeCustomSelect();
+    var root_html = '<div class="min-h-screen bg-bg-main flex flex-col pb-20 transition-colors duration-200">';
+
+    root_html += '<header id="app-header" class="bg-bg-surface border-b border-border-subtle sticky top-0 z-40 h-12 sm:h-14 px-2.5 sm:px-4 flex items-center shadow-sm transition-colors duration-200">';
+    root_html += '<div class="max-w-5xl mx-auto w-full flex justify-between items-center gap-2">';
+    root_html += '<div class="flex items-center gap-2 min-w-0"><div class="bg-primary/15 border border-primary/25 p-1.5 rounded-lg shrink-0">' + icon('truck', 'w-4 h-4 sm:w-5 sm:h-5 text-primary') + '</div><div class="min-w-0"><h1 class="font-extrabold text-text-main text-xs sm:text-base leading-tight truncate">إدارة الشحنات</h1><p class="text-[10px] sm:text-xs text-text-muted truncate leading-tight">مرحباً، ' + escHtml(user.username) + '</p></div></div>';
+    root_html += '<div class="flex items-center gap-1.5 sm:gap-2 shrink-0">';
+    root_html += '<div class="relative notif-container"><button id="notif-btn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-border-subtle bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors relative cursor-pointer" title="الإشعارات">' + icon('bell', 'w-4 h-4') + '<span id="notif-badge" class="hidden absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-bold min-w-[15px] h-[15px] rounded-full flex items-center justify-center px-1 shadow-sm">0</span></button><div id="notif-panel" class="hidden absolute left-0 top-full mt-2 w-72 max-h-80 overflow-y-auto bg-bg-surface border border-border-strong rounded-2xl shadow-xl z-50"><div class="text-center py-6 text-text-muted text-sm">لا توجد إشعارات</div></div></div>';
+    root_html += '<button id="dash-refresh" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-border-subtle bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer" title="تحديث البيانات">' + icon('refresh-cw', 'w-4 h-4') + '</button>';
+    root_html += '<button id="dash-theme" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-border-subtle bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer" title="' + (Theme.isDark ? 'الوضع العادي' : 'الوضع الليلي') + '">' + (Theme.isDark ? icon('sun', 'w-4 h-4 text-amber-400') : icon('moon', 'w-4 h-4 text-slate-700')) + '</button>';
+    root_html += '<div class="relative user-menu-container"><button id="menu-btn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-border-subtle bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer" title="القائمة">' + icon('menu', 'w-4 h-4') + '</button>';
+    root_html += '<div id="user-menu" class="hidden absolute left-0 top-full mt-2 w-56 bg-bg-surface border border-border-strong rounded-2xl shadow-xl z-50 overflow-hidden">';
+    if (user.id === 'dev-account') {
+      root_html += '<div data-menu-dev class="flex items-center gap-3 px-4 py-3 text-amber-500 hover:bg-amber-500/10 cursor-pointer transition-colors text-sm font-bold">' + icon('settings', 'w-5 h-5') + ' لوحة المطور</div><div class="h-px bg-border-subtle mx-3"></div>';
+    }
+    root_html += '<div data-menu-notif class="flex items-center gap-3 px-4 py-3 text-text-main hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors text-sm font-bold">' + icon('bell-ring', 'w-5 h-5 text-amber-500') + ' تفعيل الإشعارات</div>';
+    root_html += '<div class="h-px bg-border-subtle mx-3"></div>';
+    root_html += '<div data-menu-pwa class="flex items-center gap-3 px-4 py-3 text-text-main hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors text-sm font-bold">' + icon('smartphone', 'w-5 h-5 text-sky-500') + ' التطبيق وملف APK</div>';
+    root_html += '<div class="h-px bg-border-subtle mx-3"></div>';
+    root_html += '<div data-menu-edit-account class="flex items-center gap-3 px-4 py-3 text-text-main hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors text-sm font-bold">' + icon('user', 'w-5 h-5 text-primary') + ' تعديل الحساب</div>';
+    root_html += '<div class="h-px bg-border-subtle mx-3"></div>';
+    root_html += '<div data-menu-logout class="flex items-center gap-3 px-4 py-3 text-red-500 hover:bg-red-500/10 cursor-pointer transition-colors text-sm font-bold">' + icon('log-out', 'w-5 h-5') + ' تسجيل الخروج</div>';
+    root_html += '</div></div>';
+    root_html += '</div></div></header>';
+
+    root_html += '<main class="flex-1 p-2 sm:p-4 max-w-5xl mx-auto w-full" id="dash-main"></main>';
+    root_html += '<div id="dialog-container"></div>';
+    root_html += '</div>';
+
+    root.innerHTML = root_html;
+    _restoreFilters();
+    _restoreAdminFilters();
+    _renderDashboardMain();
+
+    document.getElementById('dash-theme').addEventListener('click', function() {
+      Theme.toggle();
+      this.title = Theme.isDark ? 'الوضع العادي' : 'الوضع الليلي';
+      this.innerHTML = Theme.isDark ? icon('sun', 'w-4 h-4 text-amber-400') : icon('moon', 'w-4 h-4 text-slate-700');
+    });
+    document.getElementById('dash-refresh').addEventListener('click', function() {
+      var btn = document.getElementById('dash-refresh');
+      if (btn) btn.classList.add('animate-spin', 'text-primary');
+      Toast.info('جاري التحديث...');
+      Promise.all([
+        Auth.refreshCurrentUser(),
+        _fetchShipments(true, D.selectedDaily)
+      ]).then(function() {
+        _checkNotifications(D.shipments);
+        if (window.GpsTracker && GpsTracker.isMandatory() && !GpsTracker.isVerifiedActive()) {
+          GpsTracker.requestMandatoryFix(true);
+        }
+        _renderDashboardMain();
+        if (btn) btn.classList.remove('animate-spin', 'text-primary');
+      });
+    });
+    document.getElementById('dash-logout') && document.getElementById('dash-logout').addEventListener('click', function() { Auth.logout(); navigate('/login'); });
+    document.getElementById('menu-btn').addEventListener('click', function(e) {
+      e.stopPropagation();
+      _closeCustomSelect();
+      D.menuOpen = !D.menuOpen;
+      document.getElementById('user-menu').classList.toggle('hidden', !D.menuOpen);
+    });
+    var menuDev = document.querySelector('[data-menu-dev]');
+    if (menuDev) menuDev.addEventListener('click', function() { D.menuOpen = false; document.getElementById('user-menu').classList.add('hidden'); window.location.hash = '#/dev'; });
+    var menuNotif = document.querySelector('[data-menu-notif]');
+    if (menuNotif) menuNotif.addEventListener('click', function() {
+      D.menuOpen = false; document.getElementById('user-menu').classList.add('hidden');
+      if (window.PwaPushManager) PwaPushManager.requestNotificationsAndPush();
+    });
+    var menuPwa = document.querySelector('[data-menu-pwa]');
+    if (menuPwa) menuPwa.addEventListener('click', function() {
+      D.menuOpen = false; document.getElementById('user-menu').classList.add('hidden');
+      if (window.PwaPushManager) PwaPushManager.openPwaModal();
+    });
+    var menuEdit = document.querySelector('[data-menu-edit-account]');
+    if (menuEdit) menuEdit.addEventListener('click', function() {
+      D.menuOpen = false; document.getElementById('user-menu').classList.add('hidden');
+      D.editPhone = Auth.user.phone || ''; D.editPass = ''; D.showEditAccount = true;
+      _showEditAccountDialog();
+    });
+    var menuLogout = document.querySelector('[data-menu-logout]');
+    if (menuLogout) menuLogout.addEventListener('click', function() { Auth.logout(); navigate('/login'); });
+    document.getElementById('notif-btn').addEventListener('click', function(e) {
+      e.stopPropagation();
+      _closeCustomSelect();
+      D.notifOpen = !D.notifOpen;
+      _renderNotifPanel();
+    });
+
+    if (!window._dashGlobalEventsBound) {
+      window._dashGlobalEventsBound = true;
+      document.addEventListener('click', function(e) {
+        if (D.notifOpen && !e.target.closest('.notif-container')) { D.notifOpen = false; _renderNotifPanel(); }
+        if (D.menuOpen && !e.target.closest('.user-menu-container')) {
+          D.menuOpen = false;
+          var um = document.getElementById('user-menu');
+          if (um) um.classList.add('hidden');
+        }
+      });
+      document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && D._csActiveId) _closeCustomSelect();
+      });
+      window.addEventListener('beforeunload', function() { localStorage.setItem('repScrollPos', String(window.scrollY)); });
+    }
+
+    var hasCachedData = user.role === 'admin'
+      ? (D.dailyOptions.length > 0 || D.usersList.length > 0)
+      : (D.shipments.length > 0);
+
+    (async function() {
+      if (hasCachedData) {
+        D.isLoading = false;
+        D._skipStatAnim = true;
+        _renderDashboardMain();
+        var savedScrollNow = localStorage.getItem('repScrollPos');
+        if (savedScrollNow) window.scrollTo(0, parseInt(savedScrollNow, 10));
+        if (user.role === 'admin') {
+          await Promise.all([_fetchDailyOptions(), _fetchUsers(), _fetchShipments(true, D.selectedDaily)]);
+          if (!D.archiveStats) _fetchArchiveStats();
+        } else {
+          await _fetchShipments(true);
+        }
+        _checkNotifications(D.shipments);
+        D._skipStatAnim = true;
+        _renderDashboardMain();
+      } else {
+        D.isLoading = true; _renderDashboardMain();
+        if (user.role === 'admin') {
+          await Promise.all([_fetchDailyOptions(), _fetchUsers(), _fetchShipments(false, D.selectedDaily)]);
+          if (!D.archiveStats) _fetchArchiveStats();
+        } else {
+          await _fetchShipments();
+        }
+        _checkNotifications(D.shipments);
+        _renderDashboardMain();
+        var savedScroll = localStorage.getItem('repScrollPos');
+        if (savedScroll) window.scrollTo(0, parseInt(savedScroll, 10));
+      }
+      _startPolling();
+      if (window.PwaPushManager) PwaPushManager.syncBackgroundConfig();
+      if (window.GpsTracker) GpsTracker.initAutoStartIfConsented();
+      if (user.role === 'admin' && D.adminTab === 'calls') {
+        D.callLogsLoading = true;
+        CallTracker.fetchLogs().then(function(logs) { D.callLogs = logs; D.callLogsLoading = false; _renderAdminTabPanel(); });
+      } else if (user.role === 'admin' && D.adminTab === 'gps') {
+        D.gpsLoading = true;
+        GpsTracker.fetchAllLocations().then(function(locs) { D.gpsLocations = locs; D.gpsLoading = false; _renderAdminTabPanel(); });
+      }
+    })();
+  }
+
+  function _renderAdminTabPanel() {
+    var panel = document.getElementById('admin-tab-panel');
+    if (!panel) { _renderDashboardMain(); return; }
+    panel.classList.remove('animate-fadeIn');
+    panel.innerHTML = _renderAdminTabContent();
+    void panel.offsetWidth;
+    panel.classList.add('animate-fadeIn');
+    D._skipStatAnim = false;
+    _bindAdminPanelEvents();
+  }
+
+  function _bindAdminTabButtons() {
+    document.querySelectorAll('[data-admin-tab]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var nextTab = this.getAttribute('data-admin-tab');
+        if (D.adminTab === nextTab) return;
+        D.adminTab = nextTab;
+        localStorage.setItem('adminActiveTab', D.adminTab);
+        document.querySelectorAll('[data-admin-tab]').forEach(function(b) {
+          var active = b.getAttribute('data-admin-tab') === D.adminTab;
+          b.className = 'flex-1 min-h-[40px] flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + (active ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main hover:bg-black/[0.03] dark:hover:bg-white/[0.04]');
+        });
+        if (D.adminTab === 'archive' && !D.archiveStats) {
+          var panel = document.getElementById('admin-tab-panel');
+          if (panel) panel.innerHTML = '<div class="text-center py-8"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div><p class="text-xs text-text-muted">جاري تحميل إحصائيات المؤرشفة...</p></div>';
+          _fetchArchiveStats().then(function() { _renderAdminTabPanel(); });
+        } else if (D.adminTab === 'calls') {
+          D.callLogsLoading = true;
+          _renderAdminTabPanel();
+          if (window.CallTracker) {
+            CallTracker.fetchLogs().then(function(logs) { D.callLogs = logs; D.callLogsLoading = false; _renderAdminTabPanel(); });
+          }
+        } else if (D.adminTab === 'gps') {
+          D.gpsLoading = true;
+          _renderAdminTabPanel();
+          if (window.GpsTracker) {
+            GpsTracker.fetchAllLocations().then(function(locs) { D.gpsLocations = locs; D.gpsLoading = false; _renderAdminTabPanel(); });
+          }
+        } else {
+          _renderAdminTabPanel();
+        }
+        if (D.adminTab === 'archive' && !D._archiveEntityRawRows && !D._archiveEntityLoading && !D._archiveEntityAttempted) {
+          D._archiveEntityAttempted = true;
+          _fetchArchiveEntityRows().then(function() {
+            if (D.adminTab === 'archive') _renderAdminTabPanel();
+          });
+        }
+      });
+    });
+  }
+
+  function _bindMainEvents() {
+    var user = Auth.user;
+    var isAdmin = user && user.role === 'admin';
+
+    if (isAdmin) {
+      _bindAdminTabButtons();
+      _bindAdminPanelEvents();
+    } else {
+      _bindRepEvents();
+    }
+  }
+
+  function _bindAdminPanelEvents() {
+      _closeCustomSelect();
+      if (D.adminTab === 'archive' && !D._archiveEntityRawRows && !D._archiveEntityLoading && !D._archiveEntityAttempted) {
+        D._archiveEntityAttempted = true;
+        _fetchArchiveEntityRows().then(function() {
+          if (D.adminTab === 'archive') _renderAdminTabPanel();
+        });
+      }
+
+      _bindCustomSelects({
+        'admin-daily': function(val) {
+          D.selectedDaily = val;
+          localStorage.setItem('adminDailyFilter', D.selectedDaily);
+          var panel = document.getElementById('admin-tab-panel');
+          if (panel) panel.style.opacity = '0.6';
+          _fetchShipments(true, D.selectedDaily).then(function() {
+            if (panel) panel.style.opacity = '';
+            _renderAdminTabPanel();
+          });
+        },
+        'courier-sort': function(val) {
+          D.courierSortBy = val;
+          D._skipStatAnim = true;
+          _renderAdminTabPanel();
+        },
+        'form-role': function(val, opt) {
+          D.formRole = val;
+          D.formGpsRequired = (val === 'rep');
+          var gpsChk = document.querySelector('[data-form-gps-required]');
+          if (gpsChk) gpsChk.checked = D.formGpsRequired;
+          var hidden = document.querySelector('[data-form-role]');
+          if (hidden) hidden.value = val;
+          var trig = document.querySelector('[data-cs-trigger="form-role"] span.truncate');
+          if (trig && opt) trig.textContent = opt.label;
+        },
+        'archive-rep-day': function(val) {
+          D._archiveRepDaySelected = val;
+          if (!D._archiveEntityRawRows && !D._archiveEntityLoading) {
+            _fetchArchiveEntityRows().then(function() { _renderAdminTabPanel(); });
+          } else {
+            _renderAdminTabPanel();
+          }
+        },
+        'archive-sender-day': function(val) {
+          D._archiveSenderDaySelected = val;
+          if (!D._archiveEntityRawRows && !D._archiveEntityLoading) {
+            _fetchArchiveEntityRows().then(function() { _renderAdminTabPanel(); });
+          } else {
+            _renderAdminTabPanel();
+          }
+        }
+      });
+
+      var archSel = document.querySelector('[data-admin-archive]');
+      if (archSel) archSel.addEventListener('click', function() { D.archiveFilter = D.archiveFilter === 'نشطة' ? 'مؤرشفة' : 'نشطة'; D.selectedDaily = 'الكل'; localStorage.setItem('adminArchiveFilter', D.archiveFilter); _renderAdminTabPanel(); });
+
+      document.querySelectorAll('[data-status-filter]').forEach(function(el) {
+        el.addEventListener('click', function() {
+          var key = this.getAttribute('data-status-filter');
+          D.courierStatusFilter = D.courierStatusFilter === key ? null : key;
+          _saveAdminFilters();
+          D._skipStatAnim = true;
+          _renderAdminTabPanel();
+        });
+      });
+
+      var clearBtn = document.querySelector('[data-clear-cfilter]');
+      if (clearBtn) clearBtn.addEventListener('click', function(e) { e.stopPropagation(); D.courierStatusFilter = null; _saveAdminFilters(); D._skipStatAnim = true; _renderAdminTabPanel(); });
+
+      var repSearch = document.querySelector('[data-admin-rep-search]');
+      if (repSearch) { var _rST; repSearch.addEventListener('input', function() { var self = this; D.adminRepSearch = self.value; clearTimeout(_rST); _rST = setTimeout(function() { _saveAdminFilters(); D._skipStatAnim = true; _renderAdminTabPanel(); var el = document.querySelector('[data-admin-rep-search]'); if (el) { el.focus(); el.setSelectionRange(self.value.length, self.value.length); } }, 250); }); }
+
+      document.querySelectorAll('[data-toggle-courier]').forEach(function(el) {
+        el.addEventListener('click', function() {
+          var name = this.getAttribute('data-toggle-courier');
+          if (D.expandedCouriers.has(name)) D.expandedCouriers.delete(name); else D.expandedCouriers.add(name);
+          D._skipStatAnim = true;
+          _renderAdminTabPanel();
+        });
+      });
+
+      var showFormBtn = document.querySelector('[data-show-user-form]');
+      if (showFormBtn) showFormBtn.addEventListener('click', function() { _resetUserForm(); D.showUserForm = true; _renderAdminTabPanel(); });
+
+      document.querySelectorAll('[data-cancel-user-form]').forEach(function(b) { b.addEventListener('click', function() { _resetUserForm(); _renderAdminTabPanel(); }); });
+
+      var toggleUserFormPw = document.querySelector('[data-toggle-user-form-pw]');
+      if (toggleUserFormPw) {
+        toggleUserFormPw.addEventListener('click', function() {
+          var pwInp = document.querySelector('[data-form-password]');
+          if (!pwInp) return;
+          var isHidden = pwInp.type === 'password';
+          pwInp.type = isHidden ? 'text' : 'password';
+          this.innerHTML = isHidden ? icon('eye-off', 'w-4 h-4') : icon('eye', 'w-4 h-4');
+        });
+      }
+
+      var userForm = document.querySelector('[data-user-form]');
+      if (userForm) {
+        userForm.addEventListener('submit', function(e) {
+          e.preventDefault();
+          var uEl = document.querySelector('[data-form-username]');
+          var pEl = document.querySelector('[data-form-phone]');
+          var eEl = document.querySelector('[data-form-email]');
+          var pwEl = document.querySelector('[data-form-password]');
+          var rEl = document.querySelector('[data-form-role]');
+          var aEl = document.querySelector('[data-form-approved]');
+          var gEl = document.querySelector('[data-form-gps-required]');
+          D.formUsername = uEl ? uEl.value : '';
+          D.formPhone = pEl ? pEl.value : '';
+          D.formEmail = eEl ? eEl.value : '';
+          D.formPassword = pwEl ? pwEl.value : '';
+          D.formRole = rEl ? rEl.value : D.formRole;
+          D.formApproved = aEl ? aEl.checked : true;
+          D.formGpsRequired = gEl ? gEl.checked : (D.formRole === 'rep');
+          _handleSaveUser(e);
+        });
+      }
+
+      var usersSearch = document.querySelector('[data-users-search]');
+      if (usersSearch) { var _uST; usersSearch.addEventListener('input', function() { var self = this; D.usersSearchQuery = self.value; clearTimeout(_uST); _uST = setTimeout(function() { _renderAdminTabPanel(); var el = document.querySelector('[data-users-search]'); if (el) { el.focus(); el.setSelectionRange(self.value.length, self.value.length); } }, 250); }); }
+
+      document.querySelectorAll('[data-role-tab]').forEach(function(btn) {
+        btn.addEventListener('click', function() { D.userRoleTab = this.getAttribute('data-role-tab'); _renderAdminTabPanel(); });
+      });
+
+      document.querySelectorAll('[data-toggle-approve]').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          var id = this.getAttribute('data-toggle-approve');
+          var u = D.usersList.find(function(x) { return x.id === id; });
+          if (u) _handleToggleApproved(u);
+        });
+      });
+      document.querySelectorAll('[data-toggle-user-gps]').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          var id = this.getAttribute('data-toggle-user-gps');
+          var u = D.usersList.find(function(x) { return x.id === id; });
+          if (u && typeof _handleToggleUserGps === 'function') _handleToggleUserGps(u);
+        });
+      });
+      document.querySelectorAll('[data-edit-user]').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          var id = this.getAttribute('data-edit-user');
+          var u = D.usersList.find(function(x) { return x.id === id; });
+          if (u) _startEditUser(u);
+        });
+      });
+      document.querySelectorAll('[data-delete-user]').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          var id = this.getAttribute('data-delete-user');
+          var name = this.getAttribute('data-username');
+          _handleDeleteUser(id, name);
+        });
+      });
+
+      if (D.adminTab === 'calls' && window.CallTracker) {
+        _bindCallLogEvents(function() { _renderAdminTabPanel(); });
+      }
+      if (D.adminTab === 'gps' && window.MapsTracker && window.GpsTracker) {
+        if (!D.gpsLoading) MapsTracker.mountMap(D.gpsLocations);
+        var gpsRepSel = document.querySelector('[data-gps-rep-filter]');
+        if (gpsRepSel) {
+          gpsRepSel.addEventListener('change', function() {
+            MapsTracker.selectedRep = this.value;
+            _renderAdminTabPanel();
+          });
+        }
+        var gpsRef = document.querySelector('[data-gps-refresh]');
+        if (gpsRef) {
+          gpsRef.addEventListener('click', function() {
+            D.gpsLoading = true;
+            _renderAdminTabPanel();
+            GpsTracker.fetchAllLocations().then(function(locs) { D.gpsLocations = locs; D.gpsLoading = false; _renderAdminTabPanel(); });
+          });
+        }
+        document.querySelectorAll('[data-gps-focus-rep]').forEach(function(b) {
+          b.addEventListener('click', function() {
+            MapsTracker.selectedRep = this.getAttribute('data-gps-focus-rep');
+            _renderAdminTabPanel();
+          });
+        });
+      }
+    }
+
+  function _bindCallLogEvents(rerenderFn) {
+    if (!window.CallTracker) return;
+    var cs = document.querySelector('[data-calllog-search]');
+    if (cs) {
+      var _clT;
+      cs.addEventListener('input', function() {
+        var val = this.value;
+        CallTracker.filters.search = val;
+        clearTimeout(_clT);
+        _clT = setTimeout(function() {
+          rerenderFn();
+          var el = document.querySelector('[data-calllog-search]');
+          if (el) { el.focus(); el.setSelectionRange(val.length, val.length); }
+        }, 220);
+      });
+    }
+    var cr = document.querySelector('[data-calllog-rep]');
+    if (cr) cr.addEventListener('change', function() { CallTracker.filters.rep = this.value; rerenderFn(); });
+    var cf = document.querySelector('[data-calllog-flag]');
+    if (cf) cf.addEventListener('change', function() { CallTracker.filters.flag = this.value; rerenderFn(); });
+    var cref = document.querySelector('[data-calllog-refresh]');
+    if (cref) {
+      cref.addEventListener('click', function() {
+        D.callLogsLoading = true;
+        rerenderFn();
+        var sName = (Auth.user && Auth.user.role === 'sender') ? (Auth.user.username || '') : '';
+        CallTracker.fetchLogs({ senderName: sName }).then(function(logs) {
+          D.callLogs = logs;
+          D.callLogsLoading = false;
+          rerenderFn();
+        });
+      });
+    }
+  }
+
+  function _bindRepEvents() {
+    _closeCustomSelect();
+
+    document.querySelectorAll('[data-follower-stat]').forEach(function(el) {
+      el.addEventListener('click', function() {
+        var key = this.getAttribute('data-follower-stat');
+        if (key === 'total') { D.filters = Object.assign({}, D.filters, { status: '', zone: '', sender: '', rep: '' }); D.filterNoRep = false; }
+        else if (key === 'followup') { D.filters.status = D.filters.status === 'بحاجة لمتابعة' ? '' : 'بحاجة لمتابعة'; D.filterNoRep = false; }
+        else if (key === 'done') { D.filters.status = D.filters.status === 'تم' ? '' : 'تم'; D.filterNoRep = false; }
+        _saveFilters(); D._skipStatAnim = true; _renderDashboardMain();
+      });
+    });
+
+    document.querySelectorAll('[data-grid-status]').forEach(function(el) {
+      el.addEventListener('click', function() {
+        var key = this.getAttribute('data-grid-status');
+        if (key === 'noRep') { D.filterNoRep = !D.filterNoRep; D.filters.status = ''; }
+        else { D.filters.status = D.filters.status === key ? '' : key; D.filterNoRep = false; }
+        _saveFilters(); D._skipStatAnim = true; _renderDashboardMain();
+      });
+    });
+
+    var searchEl = document.querySelector('[data-filter-search]');
+    if (searchEl) { var _sST; searchEl.addEventListener('input', function() { var self = this; D.filters.search = self.value; _saveFilters(); clearTimeout(_sST); _sST = setTimeout(function() { D._skipStatAnim = true; _renderDashboardMain(); var el = document.querySelector('[data-filter-search]'); if (el) { el.focus(); el.setSelectionRange(self.value.length, self.value.length); } }, 250); }); }
+
+    var toggleActions = document.querySelector('[data-toggle-actions]');
+    if (toggleActions) toggleActions.addEventListener('click', function() { D.actionsHidden = !D.actionsHidden; localStorage.setItem('rep-actions-hidden', D.actionsHidden ? 'true' : 'false'); D._skipStatAnim = true; _renderDashboardMain(); });
+
+    var archiveFilter = document.querySelector('[data-filter-archive]');
+    if (archiveFilter) archiveFilter.addEventListener('click', function() { D.repArchiveFilter = D.repArchiveFilter === 'نشطة' ? 'مؤرشفة' : 'نشطة'; localStorage.setItem('repArchiveFilter', D.repArchiveFilter); D.filters.daily = ''; _saveFilters(); _renderDashboardMain(); });
+
+    var clearFiltersBtn = document.querySelector('[data-clear-rep-filters]');
+    if (clearFiltersBtn) clearFiltersBtn.addEventListener('click', function() {
+      D.filters.status = '';
+      D.filters.zone = '';
+      D.filters.sender = '';
+      D.filters.search = '';
+      D.filterNoRep = false;
+      _saveFilters();
+      D._skipStatAnim = true;
+      _renderDashboardMain();
+    });
+
+    _bindCustomSelects({
+      'rep-daily': function(val) {
+        D.filters.daily = val;
+        _saveFilters();
+        _renderDashboardMain();
+      },
+      'rep-zone': function(val) {
+        D.filters.zone = val;
+        _saveFilters();
+        D._skipStatAnim = true;
+        _renderDashboardMain();
+      },
+      'rep-sender': function(val) {
+        D.filters.sender = val;
+        _saveFilters();
+        D._skipStatAnim = true;
+        _renderDashboardMain();
+      }
+    });
+
+    var showMore = document.querySelector('[data-show-more]');
+    if (showMore) showMore.addEventListener('click', function() { D.displayLimit += 20; D._skipStatAnim = true; _renderDashboardMain(); });
+
+    document.querySelectorAll('[data-rep-subtab]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var nxt = this.getAttribute('data-rep-subtab');
+        if (D.repSubTab === nxt) return;
+        D.repSubTab = nxt;
+        if (nxt === 'calls' && window.CallTracker) {
+          D.callLogsLoading = true;
+          _renderDashboardMain();
+          var sName = (Auth.user && Auth.user.role === 'sender') ? (Auth.user.username || '') : '';
+          CallTracker.fetchLogs({ senderName: sName }).then(function(logs) {
+            D.callLogs = logs;
+            D.callLogsLoading = false;
+            _renderDashboardMain();
+          });
+        } else if (nxt === 'updates' && window.ShipmentAuditTracker) {
+          D.shipmentLogsLoading = true;
+          _renderDashboardMain();
+          ShipmentAuditTracker.fetchLogs(D.shipments).then(function(logs) {
+            D.shipmentLogs = logs;
+            D.shipmentLogsLoading = false;
+            _renderDashboardMain();
+          });
+        } else {
+          _renderDashboardMain();
+        }
+      });
+    });
+
+    var gpsGateEnable = document.querySelector('[data-gps-gate-enable]');
+    if (gpsGateEnable && window.GpsTracker) {
+      gpsGateEnable.addEventListener('click', function() {
+        GpsTracker.requestMandatoryFix(false);
+      });
+    }
+    var gpsGateLogout = document.querySelector('[data-gps-gate-logout]');
+    if (gpsGateLogout) {
+      gpsGateLogout.addEventListener('click', function() { Auth.logout(); navigate('/login'); });
+    }
+
+    var gpsToggleBtn = document.querySelector('[data-gps-toggle]');
+    if (gpsToggleBtn && window.GpsTracker) {
+      gpsToggleBtn.addEventListener('click', function() {
+        if (GpsTracker.isActive) {
+          if (GpsTracker.stop()) Toast.info('تم إيقاف مشاركة الموقع');
+        } else {
+          GpsTracker.start(false);
+        }
+        D._skipStatAnim = true;
+        _renderDashboardMain();
+      });
+    }
+    var gpsPingBtn = document.querySelector('[data-gps-ping]');
+    if (gpsPingBtn && window.GpsTracker) {
+      gpsPingBtn.addEventListener('click', function() { GpsTracker.pingNow(); });
+    }
+
+    if (D.repSubTab === 'calls' && window.CallTracker) {
+      _bindCallLogEvents(function() { D._skipStatAnim = true; _renderDashboardMain(); });
+    }
+    if (D.repSubTab === 'updates' && window.ShipmentAuditTracker) {
+      _bindAuditLogEvents();
+    }
+
+    _bindCardEvents();
+  }
+
+  function _bindAuditLogEvents() {
+    if (!window.ShipmentAuditTracker) return;
+    var as = document.querySelector('[data-audit-search]');
+    if (as) {
+      var _auT;
+      as.addEventListener('input', function() {
+        var val = this.value;
+        ShipmentAuditTracker.filters.search = val;
+        clearTimeout(_auT);
+        _auT = setTimeout(function() {
+          D._skipStatAnim = true;
+          _renderDashboardMain();
+          var el = document.querySelector('[data-audit-search]');
+          if (el) { el.focus(); el.setSelectionRange(val.length, val.length); }
+        }, 220);
+      });
+    }
+    var ad = document.querySelector('[data-audit-day]');
+    if (ad) ad.addEventListener('change', function() { ShipmentAuditTracker.filters.day = this.value; _renderDashboardMain(); });
+    var aa = document.querySelector('[data-audit-action]');
+    if (aa) aa.addEventListener('change', function() { ShipmentAuditTracker.filters.action = this.value; _renderDashboardMain(); });
+    var ar = document.querySelector('[data-audit-refresh]');
+    if (ar) {
+      ar.addEventListener('click', function() {
+        D.shipmentLogsLoading = true;
+        _renderDashboardMain();
+        _fetchShipments(true).then(function() {
+          return ShipmentAuditTracker.fetchLogs(D.shipments);
+        }).then(function(logs) {
+          D.shipmentLogs = logs;
+          D.shipmentLogsLoading = false;
+          _renderDashboardMain();
+        });
+      });
+    }
+  }
+
+  function _showDialog(title, content) {
+    var container = document.getElementById('dialog-container');
+    if (!container) return;
+    container.innerHTML = _renderDialogOverlay(title, content);
+    _syncBodyScrollLock();
+    var overlay = container.querySelector('[data-dialog="overlay"]');
+    overlay.addEventListener('click', function(e) { if (e.target === this) _closeDialog(); });
+    overlay.addEventListener('touchmove', function(e) {
+      if (!e.target.closest('[data-dialog="content"]')) e.preventDefault();
+    }, { passive: false });
+    container.querySelector('[data-dialog="close"]').addEventListener('click', _closeDialog);
+  }
+
+  function _closeDialog() {
+    var container = document.getElementById('dialog-container');
+    if (container) container.innerHTML = '';
+    _syncBodyScrollLock();
+  }
+
+  function _showEditAccountDialog() {
+    var content = '<div class="text-right space-y-3">';
+    content += '<div><label class="text-xs font-bold text-text-muted mb-1 block">الاسم</label><input type="text" value="' + escHtml(Auth.user.username || '') + '" readonly class="w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm font-bold opacity-75 cursor-not-allowed focus:outline-none" /></div>';
+    content += '<div><label class="text-xs font-bold text-text-muted mb-1 block">رقم الهاتف</label><input type="tel" dir="ltr" data-edit-phone value="' + escHtml(D.editPhone) + '" class="w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm font-bold text-right focus:outline-none focus:ring-2 focus:ring-primary" /></div>';
+    content += '<div><label class="text-xs font-bold text-text-muted mb-1 block">كلمة المرور القديمة</label><div class="relative"><input type="password" dir="ltr" data-edit-old-pass value="" class="w-full p-2.5 pl-10 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary" placeholder="أدخل كلمة المرور القديمة" /><button type="button" data-toggle-edit-pw="data-edit-old-pass" class="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-main transition-colors cursor-pointer">' + icon('eye', 'w-4 h-4') + '</button></div></div>';
+    content += '<div><label class="text-xs font-bold text-text-muted mb-1 block">كلمة المرور الجديدة</label><div class="relative"><input type="password" dir="ltr" data-edit-pass value="' + escHtml(D.editPass) + '" class="w-full p-2.5 pl-10 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary" placeholder="أدخل كلمة المرور الجديدة" /><button type="button" data-toggle-edit-pw="data-edit-pass" class="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-main transition-colors cursor-pointer">' + icon('eye', 'w-4 h-4') + '</button></div></div>';
+    content += '<div><label class="text-xs font-bold text-text-muted mb-1 block">تأكيد كلمة المرور الجديدة</label><div class="relative"><input type="password" dir="ltr" data-edit-confirm-pass value="" class="w-full p-2.5 pl-10 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary" placeholder="أعد إدخال كلمة المرور الجديدة" /><button type="button" data-toggle-edit-pw="data-edit-confirm-pass" class="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-main transition-colors cursor-pointer">' + icon('eye', 'w-4 h-4') + '</button></div></div>';
+    content += '</div>';
+    content += '<div class="flex gap-2 mt-5">';
+    content += '<button data-edit-cancel class="flex-1 bg-bg-main border border-border-strong text-text-muted font-bold py-2.5 rounded-xl text-sm cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors">الغاء</button>';
+    content += '<button data-edit-save class="flex-1 bg-primary hover:bg-primary/90 text-white font-bold py-2.5 rounded-xl text-sm cursor-pointer transition-colors flex items-center justify-center gap-2">' + icon('save', 'w-4 h-4') + ' حفظ</button>';
+    content += '</div>';
+    _showDialog('تعديل الحساب', content);
+    document.querySelectorAll('[data-toggle-edit-pw]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var targetAttr = this.getAttribute('data-toggle-edit-pw');
+        var inp = document.querySelector('[' + targetAttr + ']');
+        if (!inp) return;
+        var isHidden = inp.type === 'password';
+        inp.type = isHidden ? 'text' : 'password';
+        this.innerHTML = isHidden ? icon('eye-off', 'w-4 h-4') : icon('eye', 'w-4 h-4');
+      });
+    });
+    document.querySelector('[data-edit-cancel]').addEventListener('click', function() { D.showEditAccount = false; _closeDialog(); });
+    document.querySelector('[data-edit-save]').addEventListener('click', async function() {
+      var phoneEl = document.querySelector('[data-edit-phone]');
+      var oldPassEl = document.querySelector('[data-edit-old-pass]');
+      var passEl = document.querySelector('[data-edit-pass]');
+      var confirmPassEl = document.querySelector('[data-edit-confirm-pass]');
+      var phone = phoneEl ? phoneEl.value.trim() : '';
+      var oldPass = oldPassEl ? oldPassEl.value.trim() : '';
+      var pass = passEl ? passEl.value.trim() : '';
+      var confirmPass = confirmPassEl ? confirmPassEl.value.trim() : '';
+      if (!phone) { Toast.error('يرجى إدخال رقم الهاتف'); return; }
+      var wantsPassChange = !!(oldPass || pass || confirmPass);
+      if (wantsPassChange) {
+        if (!oldPass) { Toast.error('يرجى إدخال كلمة المرور القديمة'); return; }
+        if (!pass) { Toast.error('يرجى إدخال كلمة المرور الجديدة'); return; }
+        if (!confirmPass) { Toast.error('يرجى إدخال تأكيد كلمة المرور الجديدة'); return; }
+        if (pass !== confirmPass) { Toast.error('كلمة المرور الجديدة وتأكيدها غير متطابقين'); return; }
+      }
+      try {
+        if (Auth.user.id === 'dev-account') {
+          if (wantsPassChange) {
+            var storedDevPass = localStorage.getItem('dev_pass');
+            var expectedDevPass = storedDevPass ? atob(storedDevPass).replace('__dev__', '') : DEV_PASS_DEFAULT;
+            if (oldPass !== expectedDevPass) { Toast.error('كلمة المرور القديمة غير صحيحة'); return; }
+            localStorage.setItem('dev_pass', btoa('__dev__' + pass));
+          }
+          localStorage.setItem('dev_phone', btoa('__dev__' + phone));
+          Auth.user.phone = phone;
+          localStorage.setItem('courier_user', JSON.stringify(Auth.user));
+          Toast.success('تم تحديث الحساب بنجاح');
+          D.showEditAccount = false;
+          _closeDialog();
+          return;
+        }
+        var tables = getTableNames();
+        if (wantsPassChange) {
+          var currentHash = Auth.user.password;
+          if (!currentHash && typeof Auth.user.id === 'number') {
+            var uRes = await supabaseClient.from(tables.users).select('password').eq('id', Auth.user.id).maybeSingle();
+            if (!uRes.error && uRes.data) currentHash = uRes.data.password || '';
+          }
+          var oldMatches = false;
+          if (currentHash) {
+            if (currentHash.startsWith('$2') && typeof bcrypt !== 'undefined') {
+              oldMatches = typeof bcrypt.compare === 'function'
+                ? await bcrypt.compare(oldPass, currentHash)
+                : bcrypt.compareSync(oldPass, currentHash);
+            } else {
+              oldMatches = currentHash === oldPass;
+            }
+          } else if (Auth.user.email && typeof getSupabaseConfig === 'function' && window.supabase) {
+            var cfg = getSupabaseConfig();
+            var verifier = window.supabase.createClient(cfg.url, cfg.key, {
+              auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+            });
+            var vRes = await verifier.auth.signInWithPassword({ email: Auth.user.email, password: oldPass });
+            oldMatches = !vRes.error && !!(vRes.data && vRes.data.user);
+          }
+          if (!oldMatches) { Toast.error('كلمة المرور القديمة غير صحيحة'); return; }
+          if (supabaseClient && supabaseClient.auth) {
+            var sessRes = await supabaseClient.auth.getSession();
+            if (sessRes && sessRes.data && sessRes.data.session) {
+              var updAuthRes = await supabaseClient.auth.updateUser({ password: pass });
+              if (updAuthRes.error) throw updAuthRes.error;
+            }
+          }
+        }
+        var updates = { phone: phone };
+        if (wantsPassChange) updates.password = pass;
+        if (typeof Auth.user.id === 'number') {
+          var r = await supabaseClient.from(tables.users).update(updates).eq('id', Auth.user.id);
+          if (r.error) throw r.error;
+        }
+        Auth.user.phone = phone;
+        if (wantsPassChange) Auth.user.password = pass;
+        if (localStorage.getItem('courier_user')) localStorage.setItem('courier_user', JSON.stringify(Auth.user));
+        if (sessionStorage.getItem('courier_user')) sessionStorage.setItem('courier_user', JSON.stringify(Auth.user));
+        if (wantsPassChange && localStorage.getItem('loginPassword') !== null) localStorage.setItem('loginPassword', pass);
+        Toast.success('تم تحديث الحساب بنجاح');
+        D.showEditAccount = false;
+        _closeDialog();
+      } catch(e) { Toast.error('فشل التحديث: ' + (e.message || 'خطأ')); }
+    });
+  }

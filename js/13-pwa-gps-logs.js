@@ -1,0 +1,1669 @@
+'use strict';
+
+/* ================================================================
+   SECTION 13: PWA / PUSH NOTIFICATIONS / CALL LOGS / GPS / MAPS
+   ================================================================ */
+
+(function () {
+  var CALL_LOGS_LS_KEY = 'courier_call_logs_v1';
+  var GPS_LOCS_LS_KEY = 'courier_rep_locations_v1';
+  var LIVE_GITHUB_URL = 'https://basemelsayed540.github.io/app/';
+
+  function _urlBase64ToUint8Array(base64String) {
+    var padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    var base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    var rawData = window.atob(base64);
+    var outputArray = new Uint8Array(rawData.length);
+    for (var i = 0; i < rawData.length; ++i) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  }
+
+  function _haversineMeters(lat1, lng1, lat2, lng2) {
+    var R = 6371000;
+    var toRad = Math.PI / 180;
+    var dLat = (lat2 - lat1) * toRad;
+    var dLng = (lng2 - lng1) * toRad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) *
+      Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function _formatTimeAgo(isoStr) {
+    if (!isoStr) return '—';
+    var ts = new Date(isoStr).getTime();
+    if (!ts || isNaN(ts)) return '—';
+    var diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 60) return 'منذ ' + enNum(diffSec) + ' ث';
+    var min = Math.floor(diffSec / 60);
+    if (min < 60) return 'منذ ' + enNum(min) + ' د';
+    var hr = Math.floor(min / 60);
+    if (hr < 24) return 'منذ ' + enNum(hr) + ' س';
+    return new Date(isoStr).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  }
+
+  function _isMissingTableErr(err) {
+    if (!err) return false;
+    var msg = String(err.message || err.details || '');
+    return err.code === '42P01' || err.code === 'PGRST205' || msg.indexOf('does not exist') !== -1 || msg.indexOf('Could not find the table') !== -1;
+  }
+
+  /* ================================================================
+     1. PWA & BACKGROUND / OS NOTIFICATIONS
+     ================================================================ */
+  var PwaPushManager = {
+    swRegistration: null,
+    deferredPrompt: null,
+    vapidPublicKey: '',
+    swUpdateWaiting: false,
+
+    init: function () {
+      var self = this;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        self.deferredPrompt = e;
+        if (typeof _updatePwaHeaderBadges === 'function') _updatePwaHeaderBadges();
+      });
+
+      window.addEventListener('appinstalled', function () {
+        self.deferredPrompt = null;
+        Toast.success('تم تثبيت التطبيق بنجاح على جهازك');
+        if (typeof _updatePwaHeaderBadges === 'function') _updatePwaHeaderBadges();
+      });
+
+      if ('serviceWorker' in navigator) {
+        var refreshing = false;
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (refreshing) return;
+          refreshing = true;
+          window.location.reload();
+        });
+        navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).then(function (reg) {
+          self.swRegistration = reg;
+          if (reg.waiting) {
+            self.swUpdateWaiting = true;
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          }
+          reg.addEventListener('updatefound', function () {
+            var newWorker = reg.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener('statechange', function () {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                self.swUpdateWaiting = true;
+                newWorker.postMessage({ type: 'SKIP_WAITING' });
+                Toast.info('جاري تطبيق التحديث الجديد تلقائياً...');
+              }
+            });
+          });
+          document.addEventListener('visibilitychange', function () {
+            if (!document.hidden && self.swRegistration) {
+              self.swRegistration.update().catch(function () {});
+            }
+          });
+          self.syncBackgroundConfig();
+        }).catch(function () {});
+      }
+    },
+
+    isStandalone: function () {
+      return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        window.navigator.standalone === true ||
+        document.referrer.indexOf('android-app://') === 0;
+    },
+
+    isIOS: function () {
+      return /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+    },
+
+    syncBackgroundConfig: async function () {
+      try {
+        if (!('caches' in window)) return;
+        var cfg = typeof getSupabaseConfig === 'function' ? getSupabaseConfig() : null;
+        var tables = typeof getTableNames === 'function' ? getTableNames() : { invoices: 'invoices' };
+        var user = typeof Auth !== 'undefined' ? Auth.user : null;
+        if (!cfg || !cfg.url || !cfg.key || !user) return;
+        var cache = await caches.open('courier-notif-cfg');
+        await cache.put('./__notif_cfg.json', new Response(JSON.stringify({
+          url: cfg.url,
+          key: cfg.key,
+          table: tables.invoices,
+          role: user.role,
+          username: user.username || ''
+        })));
+        if (this.swRegistration && 'periodicSync' in this.swRegistration) {
+          try {
+            var status = await navigator.permissions.query({ name: 'periodic-background-sync' });
+            if (status.state === 'granted') {
+              await this.swRegistration.periodicSync.register('check-shipments', { minInterval: 15 * 60 * 1000 });
+            }
+          } catch (e) {}
+        }
+      } catch (e) {}
+    },
+
+    triggerInstall: async function () {
+      if (this.deferredPrompt) {
+        this.deferredPrompt.prompt();
+        var choice = await this.deferredPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          this.deferredPrompt = null;
+          return true;
+        }
+        return false;
+      }
+      this.openPwaModal();
+      return false;
+    },
+
+    requestNotificationsAndPush: async function () {
+      if (!('Notification' in window)) {
+        Toast.error('هذا المتصفح لا يدعم إشعارات النظام');
+        return false;
+      }
+      var perm = Notification.permission;
+      if (perm !== 'granted') {
+        perm = await Notification.requestPermission();
+      }
+      if (perm !== 'granted') {
+        Toast.error('تم رفض إذن الإشعارات — فعّله من إعدادات الموقع في المتصفح');
+        return false;
+      }
+
+      await this.syncBackgroundConfig();
+
+      // Optional Web Push subscription when a VAPID Public Key is configured
+      try {
+        var cfgRes = await fetch('/api/maps-config');
+        var ct = cfgRes.headers.get('content-type') || '';
+        if (cfgRes.ok && ct.indexOf('application/json') !== -1) {
+          var json = await cfgRes.json();
+          if (json && json.vapidPublicKey) this.vapidPublicKey = json.vapidPublicKey;
+        }
+      } catch (e) {}
+
+      var customVapid = localStorage.getItem('dev_vapid_public_key') || this.vapidPublicKey;
+      if (customVapid && this.swRegistration && 'pushManager' in this.swRegistration) {
+        try {
+          var sub = await this.swRegistration.pushManager.getSubscription();
+          if (!sub) {
+            sub = await this.swRegistration.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: _urlBase64ToUint8Array(customVapid.trim())
+            });
+          }
+          if (sub && typeof supabaseClient !== 'undefined' && Auth.user && Auth.user.id !== 'demo-rep') {
+            var subJson = sub.toJSON();
+            await supabaseClient.from('push_subscriptions').upsert([{
+              user_id: String(Auth.user.id || ''),
+              username: Auth.user.username || '',
+              role: Auth.user.role || '',
+              endpoint: subJson.endpoint,
+              p256dh: subJson.keys ? subJson.keys.p256dh : '',
+              auth: subJson.keys ? subJson.keys.auth : ''
+            }], { onConflict: 'endpoint' });
+          }
+        } catch (e) {}
+      }
+
+      this.notifyOS('تم تفعيل إشعارات النظام', 'ستظهر تنبيهات تحديث الشحنات في شريط الإشعارات الآن.', 'notif-enabled');
+      Toast.success('تم تفعيل إشعارات النظام بنجاح');
+      return true;
+    },
+
+    notifyOS: async function (title, body, tag) {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      try {
+        var reg = this.swRegistration || (navigator.serviceWorker ? await navigator.serviceWorker.getRegistration() : null);
+        if (reg && typeof reg.showNotification === 'function') {
+          await reg.showNotification(title, {
+            body: body,
+            icon: './icons/icon-192.png',
+            badge: './icons/icon-192.png',
+            dir: 'rtl',
+            lang: 'ar',
+            tag: tag || ('courier-' + Date.now()),
+            renotify: true,
+            vibrate: [180, 80, 180],
+            data: { url: './' }
+          });
+          return;
+        }
+      } catch (e) {}
+      try {
+        new Notification(title, { body: body, icon: './icons/icon-192.png', dir: 'rtl', lang: 'ar' });
+      } catch (e2) {}
+    },
+
+    openPwaModal: function () {
+      var self = this;
+      var perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+      var isInstalled = this.isStandalone();
+      var canPrompt = !!this.deferredPrompt;
+      var isIOS = this.isIOS();
+
+      var h = '<div class="text-right space-y-3 max-h-[75vh] overflow-y-auto pr-0.5 text-xs">';
+      // 1) App install / APK section
+      h += '<div class="p-3 rounded-xl border border-primary/25 bg-primary/5 space-y-2">';
+      h += '<div class="font-bold text-text-main flex items-center gap-1.5 text-sm">' + icon('smartphone', 'w-4 h-4 text-primary') + ' تثبيت التطبيق وربطه بالمستودع</div>';
+      if (isInstalled) {
+        h += '<div class="text-emerald-500 font-bold flex items-center gap-1">' + icon('check-circle', 'w-3.5 h-3.5') + ' التطبيق مثبّت ويعمل كتطبيق مستقل الآن.</div>';
+      } else if (canPrompt) {
+        h += '<p class="text-text-muted leading-relaxed">ثبّت التطبيق مباشرة على شاشة الموبايل ليفتح بدون متصفح ويتحدّث تلقائياً مع كل تعديل على GitHub.</p>';
+        h += '<button type="button" data-pwa-do-install class="w-full py-2.5 px-3 rounded-xl bg-primary hover:bg-primary-hover text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer">' + icon('download', 'w-4 h-4') + ' تثبيت التطبيق الآن</button>';
+      } else if (isIOS) {
+        h += '<p class="text-text-muted leading-relaxed">على آيفون (Safari): اضغط على زر <b>مشاركة (Share)</b> بالأسفل ثم اختر <b>إضافة إلى الشاشة الرئيسية (Add to Home Screen)</b>.</p>';
+      } else {
+        h += '<p class="text-text-muted leading-relaxed">من قائمة المتصفح (⋮) اختر <b>تثبيت التطبيق / Install app</b> أو <b>الإضافة للشاشة الرئيسية</b> ليتم تثبيته كتطبيق أندرويد متكامل.</p>';
+      }
+      h += '</div>';
+
+      // 2) Closed-app OS Notifications section
+      h += '<div class="p-3 rounded-xl border border-border-strong bg-bg-main space-y-2">';
+      h += '<div class="flex items-center justify-between gap-2">';
+      h += '<span class="font-bold text-text-main flex items-center gap-1.5">' + icon('bell-ring', 'w-4 h-4 text-amber-500') + ' إشعارات النظام (خارج التطبيق)</span>';
+      var permLbl = perm === 'granted' ? '<span class="text-emerald-500 font-bold">مفعّلة</span>' : (perm === 'denied' ? '<span class="text-red-500 font-bold">محظورة</span>' : '<span class="text-amber-500 font-bold">غير مفعّلة</span>');
+      h += permLbl + '</div>';
+      h += '<p class="text-[11px] text-text-muted leading-relaxed">يستخدم التطبيق Service Worker لعرض إشعارات الهاتف الرسمية ودعم المزامنة الدورية في الخلفية. ملاحظة: لاستلام إشعار فوري والجهاز مغلق تماماً، يلزم ربط خادم إرسال Web Push (VAPID) لحفظ اشتراك الجهاز.</p>';
+      h += '<div class="flex gap-2">';
+      h += '<button type="button" data-pwa-enable-notif class="flex-1 py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-600 dark:text-amber-400 font-bold cursor-pointer">' + (perm === 'granted' ? 'إعادة التحقق واختبار إشعار' : 'تفعيل الإشعارات الآن') + '</button>';
+      h += '</div></div>';
+
+      // 3) Live-syncing Android APK (TWA) Guide — One-time install
+      h += '<div class="p-3 rounded-xl border border-border-strong bg-bg-main space-y-2">';
+      h += '<div class="font-bold text-text-main flex items-center gap-1.5">' + icon('package', 'w-4 h-4 text-sky-500') + ' تثبيت APK مرة واحدة فقط (تحديث تلقائي مباشر)</div>';
+      h += '<p class="text-[11px] text-text-muted leading-relaxed">يعمل هذا التطبيق بتقنية <b>PWA / Trusted Web Activity</b>؛ لذلك يُثبَّت الـ APK على الهاتف <b>مرة واحدة فقط</b>، ومع تفعيل تحديث الشبكة المباشر يظهر أي تعديل ترفعه على مستودع GitHub فوراً داخل التطبيق دون الحاجة لإعادة تثبيت الـ APK:</p>';
+      h += '<ol class="list-decimal list-inside space-y-1 text-[11px] text-text-muted">';
+      h += '<li>ارفع ملفات المشروع (شاملة <code class="text-primary">sw.js</code> و <code class="text-primary">manifest.json</code> و <code class="text-primary">.well-known/assetlinks.json</code>) إلى مستودع GitHub.</li>';
+      h += '<li>أنشئ ملف APK لمرة واحدة عبر <a href="https://www.pwabuilder.com/" target="_blank" rel="noopener noreferrer" class="text-primary underline font-bold">PWABuilder.com</a> ← أدخل رابط المستودع بالأسفل ← <b>Package For Stores → Android → Generate</b>.</li>';
+      h += '<li>أو بأمر الطرفية: <code dir="ltr" class="block mt-1 p-1.5 rounded bg-bg-surface border border-border-subtle text-[10px] select-all">npx @bubblewrap/cli init --manifest ' + LIVE_GITHUB_URL + 'manifest.json</code></li>';
+      h += '</ol>';
+      h += '<div class="flex items-center gap-1.5 pt-1">';
+      h += '<input type="text" readonly dir="ltr" value="' + LIVE_GITHUB_URL + '" class="flex-1 min-w-0 bg-bg-surface border border-border-subtle rounded-lg px-2 py-1.5 text-[11px] font-mono text-text-main" />';
+      h += '<button type="button" data-copy-gh-url class="px-2.5 py-1.5 rounded-lg bg-primary/15 text-primary font-bold cursor-pointer shrink-0">نسخ الرابط</button>';
+      h += '</div></div>';
+
+      h += '</div>';
+      _showDialog('التطبيق والـ APK والإشعارات', h);
+
+      var instBtn = document.querySelector('[data-pwa-do-install]');
+      if (instBtn) instBtn.addEventListener('click', function () { self.triggerInstall(); });
+      var notifBtn = document.querySelector('[data-pwa-enable-notif]');
+      if (notifBtn) notifBtn.addEventListener('click', async function () {
+        await self.requestNotificationsAndPush();
+        self.openPwaModal();
+      });
+      var copyBtn = document.querySelector('[data-copy-gh-url]');
+      if (copyBtn) copyBtn.addEventListener('click', function () {
+        navigator.clipboard.writeText(LIVE_GITHUB_URL).then(function () { Toast.success('تم نسخ رابط المستودع'); });
+      });
+    }
+  };
+
+  /* ================================================================
+     2. REP CALL & WHATSAPP ATTEMPT TRACKER (ANTI-FAKE AUDIT)
+     ================================================================ */
+  var CallTracker = {
+    tableMissing: false,
+    _pendingCall: null,
+    _visBound: false,
+    filters: { rep: '', channel: 'all', flag: 'all', search: '' },
+
+    init: function () {
+      if (this._visBound) return;
+      this._visBound = true;
+      var self = this;
+      document.addEventListener('visibilitychange', function () {
+        if (!self._pendingCall) return;
+        if (document.hidden) {
+          self._pendingCall.leftAppAt = Date.now();
+        } else {
+          self._handleReturnFromCall();
+        }
+      });
+    },
+
+    _readLocal: function () {
+      try {
+        var raw = localStorage.getItem(CALL_LOGS_LS_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) { return []; }
+    },
+
+    _writeLocal: function (arr) {
+      try {
+        localStorage.setItem(CALL_LOGS_LS_KEY, JSON.stringify((arr || []).slice(0, 300)));
+      } catch (e) {}
+    },
+
+    logAttempt: async function (shipment, phone, channel) {
+      this.init();
+      var user = typeof Auth !== 'undefined' ? Auth.user : null;
+      var nowIso = new Date().toISOString();
+      var cleanPhone = (typeof _formatPhoneWA === 'function' ? _formatPhoneWA(phone) : '') || String(phone || '').trim();
+      var localId = 'cl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+      var entry = {
+        local_id: localId,
+        id: null,
+        shipment_id: String((shipment && (shipment.id || shipment.m)) || ''),
+        shipment_code: String((shipment && shipment['كود الشحنة']) || ''),
+        customer_name: String((shipment && shipment['اسم العميل']) || ''),
+        phone: String(phone || cleanPhone || ''),
+        channel: channel || 'call',
+        rep_name: String((user && user.username) || (shipment && shipment['المندوب']) || 'غير محدد'),
+        rep_phone: String((user && user.phone) || ''),
+        sender_name: String((shipment && shipment['الراسل']) || 'غير محدد'),
+        duration_sec: null,
+        outcome: channel === 'whatsapp' ? 'فتح واتساب' : 'جاري الاتصال',
+        status_flag: channel === 'whatsapp' ? 'whatsapp_opened' : 'pending',
+        created_at: nowIso
+      };
+
+      var list = this._readLocal();
+      list.unshift(entry);
+      this._writeLocal(list);
+
+      if (channel === 'call') {
+        this._pendingCall = {
+          localId: localId,
+          supabaseId: null,
+          shipment: shipment,
+          phone: entry.phone,
+          startedAt: Date.now(),
+          leftAppAt: null,
+          handled: false
+        };
+        // Fallback check in case browser dialer sheet doesn't trigger visibilitychange hidden
+        setTimeout(function () {
+          if (CallTracker._pendingCall && CallTracker._pendingCall.localId === localId && !CallTracker._pendingCall.handled && !document.hidden) {
+            // Only show quick check if user didn't leave after 1.5s (desktop / blocked dialer)
+            CallTracker._openOutcomePrompt(CallTracker._pendingCall, 0, true);
+          }
+        }, 2200);
+      }
+
+      if (user && user.id !== 'demo-rep' && !this.tableMissing && typeof supabaseClient !== 'undefined') {
+        try {
+          var payload = {
+            shipment_id: entry.shipment_id,
+            shipment_code: entry.shipment_code,
+            customer_name: entry.customer_name,
+            phone: entry.phone,
+            channel: entry.channel,
+            rep_name: entry.rep_name,
+            rep_phone: entry.rep_phone,
+            sender_name: entry.sender_name,
+            duration_sec: entry.duration_sec,
+            outcome: entry.outcome,
+            status_flag: entry.status_flag,
+            created_at: entry.created_at
+          };
+          var res = await supabaseClient.from('rep_call_logs').insert([payload]).select('id').maybeSingle();
+          if (res.error) {
+            if (_isMissingTableErr(res.error)) this.tableMissing = true;
+          } else if (res.data && res.data.id) {
+            entry.id = res.data.id;
+            if (this._pendingCall && this._pendingCall.localId === localId) {
+              this._pendingCall.supabaseId = res.data.id;
+            }
+            var cur = this._readLocal();
+            var idx = cur.findIndex(function (x) { return x.local_id === localId; });
+            if (idx !== -1) { cur[idx].id = res.data.id; this._writeLocal(cur); }
+          }
+        } catch (e) {}
+      }
+      return entry;
+    },
+
+    _handleReturnFromCall: function () {
+      var p = this._pendingCall;
+      if (!p || p.handled) return;
+      var refTime = p.leftAppAt || p.startedAt;
+      var awaySec = Math.max(0, Math.round((Date.now() - refTime) / 1000));
+      p.handled = true;
+      var flag = awaySec < 3 ? 'suspicious' : 'verified';
+      this._updateLogEntry(p.localId, p.supabaseId, {
+        duration_sec: awaySec,
+        status_flag: flag,
+        outcome: awaySec < 3 ? 'ارتداد سريع (<3ث)' : 'انتهى الاتصال'
+      });
+      this._openOutcomePrompt(p, awaySec, false);
+    },
+
+    _updateLogEntry: async function (localId, supabaseId, patch) {
+      var list = this._readLocal();
+      var idx = list.findIndex(function (x) { return x.local_id === localId || (supabaseId && x.id === supabaseId); });
+      if (idx !== -1) {
+        Object.assign(list[idx], patch);
+        this._writeLocal(list);
+      }
+      if (supabaseId && !this.tableMissing && typeof supabaseClient !== 'undefined') {
+        try {
+          await supabaseClient.from('rep_call_logs').update(patch).eq('id', supabaseId);
+        } catch (e) {}
+      }
+    },
+
+    _openOutcomePrompt: function (pending, awaySec, isQuickFallback) {
+      if (!pending || pending._promptShown) return;
+      pending._promptShown = true;
+      if (isQuickFallback) pending.handled = true;
+      var cust = (pending.shipment && pending.shipment['اسم العميل']) || pending.phone;
+      var isSusp = awaySec < 3;
+      var h = '<div class="text-right space-y-3 text-xs">';
+      h += '<div class="p-2.5 rounded-xl bg-bg-main border border-border-subtle flex items-center justify-between gap-2">';
+      h += '<div><div class="font-bold text-text-main">' + escHtml(cust) + '</div><div class="text-[11px] text-text-muted" dir="ltr">' + escHtml(pending.phone) + '</div></div>';
+      h += '<span class="px-2 py-1 rounded-lg text-[10px] font-bold ' + (isSusp ? 'bg-red-500/15 text-red-500' : 'bg-emerald-500/15 text-emerald-500') + '">' + (isQuickFallback ? 'تأكيد الحالة' : ('مدة الخروج: ' + enNum(awaySec) + ' ث')) + '</span>';
+      h += '</div>';
+      h += '<p class="text-text-muted font-semibold">سجّل نتيجة المكالمة ليتم توثيقها للإدارة والراسل:</p>';
+      h += '<div class="grid grid-cols-2 gap-2">';
+      var outcomes = [
+        { label: 'تم الرد', flag: 'verified', cls: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20' },
+        { label: 'لا يرد', flag: isSusp ? 'suspicious' : 'verified', cls: 'border-amber-500/40 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20' },
+        { label: 'مغلق', flag: isSusp ? 'suspicious' : 'verified', cls: 'border-orange-500/40 bg-orange-500/10 text-orange-500 hover:bg-orange-500/20' },
+        { label: 'رقم خطأ', flag: isSusp ? 'suspicious' : 'verified', cls: 'border-red-500/40 bg-red-500/10 text-red-500 hover:bg-red-500/20' }
+      ];
+      outcomes.forEach(function (o) {
+        h += '<button type="button" data-call-outcome="' + escHtml(o.label) + '" data-call-flag="' + o.flag + '" class="py-2.5 px-3 rounded-xl border font-bold cursor-pointer transition-colors ' + o.cls + '">' + escHtml(o.label) + '</button>';
+      });
+      h += '</div></div>';
+      _showDialog('توثيق نتيجة المكالمة', h);
+      document.querySelectorAll('[data-call-outcome]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var out = this.getAttribute('data-call-outcome');
+          var flg = this.getAttribute('data-call-flag');
+          CallTracker._updateLogEntry(pending.localId, pending.supabaseId, {
+            outcome: out,
+            status_flag: flg,
+            duration_sec: pending.duration_sec !== undefined ? pending.duration_sec : awaySec
+          });
+          CallTracker._pendingCall = null;
+          _closeDialog();
+          Toast.success('تم توثيق نتيجة المكالمة: ' + out);
+        });
+      });
+    },
+
+    fetchLogs: async function (opts) {
+      opts = opts || {};
+      var user = typeof Auth !== 'undefined' ? Auth.user : null;
+      var localLogs = this._readLocal();
+      var remoteLogs = [];
+      if (user && user.id !== 'demo-rep' && typeof supabaseClient !== 'undefined') {
+        try {
+          var q = supabaseClient.from('rep_call_logs').select('*').order('created_at', { ascending: false }).limit(opts.limit || 200);
+          if (opts.senderName) q = q.eq('sender_name', opts.senderName);
+          if (opts.repName) q = q.eq('rep_name', opts.repName);
+          var res = await q;
+          if (res.error) {
+            if (_isMissingTableErr(res.error)) this.tableMissing = true;
+          } else if (Array.isArray(res.data)) {
+            this.tableMissing = false;
+            remoteLogs = res.data;
+          }
+        } catch (e) {}
+      }
+
+      // Merge remote + unsynced local logs
+      var seen = {};
+      var merged = [];
+      remoteLogs.forEach(function (r) {
+        var key = 'id_' + r.id;
+        seen[key] = true;
+        seen['sig_' + r.phone + '_' + String(r.created_at || '').slice(0, 16)] = true;
+        merged.push(r);
+      });
+      localLogs.forEach(function (l) {
+        if (opts.senderName && (l.sender_name || '').trim() !== opts.senderName.trim()) return;
+        if (opts.repName && (l.rep_name || '').trim() !== opts.repName.trim()) return;
+        var sig = 'sig_' + l.phone + '_' + String(l.created_at || '').slice(0, 16);
+        if ((l.id && seen['id_' + l.id]) || seen[sig]) return;
+        merged.push(l);
+      });
+      merged.sort(function (a, b) {
+        return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+      });
+      return merged;
+    },
+
+    renderLogsPanelHtml: function (logs, opts) {
+      opts = opts || {};
+      var allLogs = Array.isArray(logs) ? logs : [];
+      var repsSet = {};
+      allLogs.forEach(function (l) { if (l.rep_name) repsSet[l.rep_name] = true; });
+      var repsList = Object.keys(repsSet).sort();
+
+      var filtered = allLogs.filter(function (l) {
+        if (CallTracker.filters.rep && l.rep_name !== CallTracker.filters.rep) return false;
+        if (CallTracker.filters.channel !== 'all' && l.channel !== CallTracker.filters.channel) return false;
+        if (CallTracker.filters.flag !== 'all' && l.status_flag !== CallTracker.filters.flag) return false;
+        if (CallTracker.filters.search.trim()) {
+          var q = CallTracker.filters.search.toLowerCase();
+          var hay = [l.customer_name, l.phone, l.shipment_code, l.rep_name, l.sender_name, l.outcome].join(' ').toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        return true;
+      });
+
+      var totalCalls = allLogs.filter(function (l) { return l.channel === 'call'; }).length;
+      var verifiedCalls = allLogs.filter(function (l) { return l.status_flag === 'verified'; }).length;
+      var suspiciousCalls = allLogs.filter(function (l) { return l.status_flag === 'suspicious'; }).length;
+      var waCount = allLogs.filter(function (l) { return l.channel === 'whatsapp'; }).length;
+
+      var h = '<div class="space-y-3">';
+      if (this.tableMissing && Auth.user && Auth.user.role === 'admin') {
+        h += '<div class="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300 text-xs flex items-start gap-2">' + icon('alert-triangle', 'w-4 h-4 shrink-0 mt-0.5') + '<div><b>ملاحظة الإعداد:</b> يتم الحفظ محلياً الآن. لتخزين سجل المكالمات ومواقع المناديب مركزياً في Supabase، شغّل ملف <code class="font-mono">supabase/tracking_and_logs.sql</code> في SQL Editor.</div></div>';
+      }
+
+      h += '<div class="p-3 rounded-xl border border-border-subtle bg-bg-surface text-[11px] text-text-muted flex items-start gap-2">' + icon('shield-alert', 'w-4 h-4 text-primary shrink-0 mt-0.5') + '<span>يقيس النظام مدة مغادرة المندوب للتطبيق بعد الضغط على «اتصال» مع توثيق نتيجة المكالمة؛ الرجوع خلال أقل من 3 ثوانٍ يُميَّز كـ <b class="text-red-500">ارتداد سريع مشبوه</b> (المتصفحات لا تملك صلاحية قراءة سجل مكالمات نظام الهاتف).</span></div>';
+
+      // Compact KPI strip
+      h += '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">';
+      h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-2.5 flex items-center justify-between"><div><span class="text-[11px] text-text-muted font-bold block">إجمالي الاتصالات</span><span class="text-base font-black text-primary tabular-nums">' + enNum(totalCalls) + '</span></div><span class="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">' + icon('phone', 'w-3.5 h-3.5') + '</span></div>';
+      h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-2.5 flex items-center justify-between"><div><span class="text-[11px] text-text-muted font-bold block">مكالمات فعلية</span><span class="text-base font-black text-emerald-500 tabular-nums">' + enNum(verifiedCalls) + '</span></div><span class="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-500 flex items-center justify-center">' + icon('check-circle', 'w-3.5 h-3.5') + '</span></div>';
+      h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-2.5 flex items-center justify-between"><div><span class="text-[11px] text-text-muted font-bold block">ارتداد سريع (مشبوه)</span><span class="text-base font-black text-red-500 tabular-nums">' + enNum(suspiciousCalls) + '</span></div><span class="w-7 h-7 rounded-lg bg-red-500/15 text-red-500 flex items-center justify-center">' + icon('alert-triangle', 'w-3.5 h-3.5') + '</span></div>';
+      h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-2.5 flex items-center justify-between"><div><span class="text-[11px] text-text-muted font-bold block">واتساب</span><span class="text-base font-black text-green-500 tabular-nums">' + enNum(waCount) + '</span></div><span class="w-7 h-7 rounded-lg bg-green-500/15 text-green-500 flex items-center justify-center">' + icon('message-circle', 'w-3.5 h-3.5') + '</span></div>';
+      h += '</div>';
+
+      // Filters
+      h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 space-y-2">';
+      h += '<div class="grid grid-cols-1 sm:grid-cols-4 gap-2">';
+      h += '<input type="text" data-calllog-search value="' + escHtml(this.filters.search) + '" placeholder="بحث بالرقم، العميل، الكود..." class="bg-bg-main text-xs text-text-main border border-border-strong rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary" />';
+      if (!opts.hideRepFilter) {
+        h += '<select data-calllog-rep class="bg-bg-main text-xs font-bold text-text-main border border-border-strong rounded-xl px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-primary">';
+        h += '<option value="">كل المناديب</option>';
+        repsList.forEach(function (rn) {
+          h += '<option value="' + escHtml(rn) + '"' + (CallTracker.filters.rep === rn ? ' selected' : '') + '>' + escHtml(rn) + '</option>';
+        });
+        h += '</select>';
+      }
+      h += '<select data-calllog-flag class="bg-bg-main text-xs font-bold text-text-main border border-border-strong rounded-xl px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-primary">';
+      h += '<option value="all"' + (this.filters.flag === 'all' ? ' selected' : '') + '>كل الحالات</option>';
+      h += '<option value="verified"' + (this.filters.flag === 'verified' ? ' selected' : '') + '>اتصال فعلي / موثق</option>';
+      h += '<option value="suspicious"' + (this.filters.flag === 'suspicious' ? ' selected' : '') + '>ارتداد سريع (مشبوه)</option>';
+      h += '<option value="whatsapp_opened"' + (this.filters.flag === 'whatsapp_opened' ? ' selected' : '') + '>واتساب</option>';
+      h += '</select>';
+      h += '<button type="button" data-calllog-refresh class="py-2 px-3 rounded-xl bg-primary/10 hover:bg-primary/20 border border-primary/30 text-primary text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">' + icon('refresh-cw', 'w-3.5 h-3.5') + ' تحديث السجل</button>';
+      h += '</div></div>';
+
+      // Rows
+      if (filtered.length === 0) {
+        h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-8 text-center text-xs text-text-muted">لا توجد محاولات اتصال مسجلة بعد وفق الفلاتر الحالية.</div>';
+      } else {
+        h += '<div class="space-y-2">';
+        filtered.slice(0, 120).forEach(function (l) {
+          var isSusp = l.status_flag === 'suspicious';
+          var isVer = l.status_flag === 'verified';
+          var isWA = l.channel === 'whatsapp';
+          var badgeCls = isWA ? 'bg-green-500/15 text-green-500' : (isSusp ? 'bg-red-500/15 text-red-500' : (isVer ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'));
+          var badgeTxt = isWA ? 'واتساب' : (isSusp ? 'مشبوه (<3ث)' : (isVer ? 'اتصال فعلي' : 'جاري/معلق'));
+
+          h += '<div class="bg-bg-surface border ' + (isSusp ? 'border-red-500/35' : 'border-border-subtle') + ' rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">';
+          h += '<div class="space-y-1 min-w-0">';
+          h += '<div class="flex flex-wrap items-center gap-1.5">';
+          h += '<span class="px-2 py-0.5 rounded-lg text-[10px] font-bold ' + badgeCls + '">' + badgeTxt + '</span>';
+          h += '<span class="text-xs font-bold text-text-main truncate">' + escHtml(l.customer_name || 'عميل') + '</span>';
+          if (l.shipment_code) h += '<span class="text-[10px] font-mono text-primary bg-primary/10 px-1.5 py-0.5 rounded">' + escHtml(l.shipment_code) + '</span>';
+          h += '</div>';
+          h += '<div class="flex flex-wrap items-center gap-2 text-[11px] text-text-muted">';
+          h += '<span dir="ltr" class="font-mono font-bold text-text-main">' + escHtml(l.phone) + '</span>';
+          h += '<span>·</span><span>المندوب: <b class="text-text-main">' + escHtml(l.rep_name) + '</b></span>';
+          if (l.sender_name && l.sender_name !== 'غير محدد') h += '<span>·</span><span>الراسل: ' + escHtml(l.sender_name) + '</span>';
+          h += '</div></div>';
+          h += '<div class="flex sm:flex-col items-center sm:items-end justify-between gap-1 shrink-0 text-[11px]">';
+          h += '<span class="font-bold ' + (isSusp ? 'text-red-500' : 'text-text-main') + '">' + escHtml(l.outcome || '—') + (l.duration_sec != null ? (' (' + enNum(l.duration_sec) + 'ث)') : '') + '</span>';
+          h += '<span class="text-[10px] text-text-muted tabular-nums">' + _formatTimeAgo(l.created_at) + '</span>';
+          h += '</div></div>';
+        });
+        h += '</div>';
+      }
+      h += '</div>';
+      return h;
+    }
+  };
+
+  /* ================================================================
+     3. REP GPS ENFORCEMENT, CONSENT & LIVE TRACKING
+     ================================================================ */
+  var GpsTracker = {
+    watchId: null,
+    isActive: false,
+    verified: false,
+    checkingGate: false,
+    lastSentAt: 0,
+    lastVerifiedAt: 0,
+    lastLat: null,
+    lastLng: null,
+    lastAccuracy: null,
+    lastError: '',
+    tableMissing: false,
+    _enforceTimer: null,
+    _enforceVisBound: false,
+    _permWatcherBound: false,
+
+    _consentKey: function () {
+      var u = typeof Auth !== 'undefined' && Auth.user ? (Auth.user.id || Auth.user.username || 'rep') : 'rep';
+      return 'rep_gps_consent_' + u;
+    },
+
+    hasConsent: function () {
+      return localStorage.getItem(this._consentKey()) === 'true';
+    },
+
+    isMandatory: function () {
+      var u = typeof Auth !== 'undefined' ? Auth.user : null;
+      return !!(u && u.role === 'rep' && u.tracking_enabled === true);
+    },
+
+    isVerifiedActive: function () {
+      return !!(this.isActive && this.verified && !this.lastError && this.lastLat != null);
+    },
+
+    shouldBlockDashboard: function () {
+      return this.isMandatory() && !this.isVerifiedActive();
+    },
+
+    _bindEnforcementWatchers: function () {
+      var self = this;
+      if (!this._permWatcherBound && navigator.permissions && navigator.permissions.query) {
+        this._permWatcherBound = true;
+        navigator.permissions.query({ name: 'geolocation' }).then(function (status) {
+          status.onchange = function () {
+            if (status.state === 'denied') {
+              self.verified = false;
+              self.isActive = false;
+              self.lastError = 'تم إيقاف أو رفض صلاحية الموقع من المتصفح';
+              if (self.watchId !== null && 'geolocation' in navigator) {
+                navigator.geolocation.clearWatch(self.watchId);
+                self.watchId = null;
+              }
+              if (self.isMandatory()) Toast.error('تم تعطيل GPS — أعد تفعيله لعرض الشحنات');
+              if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+            } else if (status.state === 'granted' && self.isMandatory() && !self.isVerifiedActive()) {
+              self.requestMandatoryFix(true);
+            }
+          };
+        }).catch(function () {});
+      }
+
+      if (!this._enforceVisBound) {
+        this._enforceVisBound = true;
+        document.addEventListener('visibilitychange', function () {
+          if (!document.hidden && typeof Auth !== 'undefined' && Auth.user && Auth.user.role === 'rep') {
+            self._verifyMandatoryAlive();
+          }
+        });
+      }
+
+      if (this._enforceTimer) clearInterval(this._enforceTimer);
+      this._enforceTimer = setInterval(function () {
+        if (typeof Auth !== 'undefined' && Auth.user && Auth.user.role === 'rep') {
+          self._verifyMandatoryAlive();
+        }
+      }, 25000);
+    },
+
+    _verifyMandatoryAlive: async function () {
+      var prevMandatory = this.isMandatory();
+      if (typeof Auth !== 'undefined' && typeof Auth.refreshCurrentUser === 'function') {
+        await Auth.refreshCurrentUser();
+      }
+      var nowMandatory = this.isMandatory();
+      if (prevMandatory !== nowMandatory) {
+        if (nowMandatory && !this.isActive) this.requestMandatoryFix(true);
+        if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+        return;
+      }
+      if (!nowMandatory) return;
+
+      if (!this.isActive || !this.verified || (Date.now() - this.lastVerifiedAt) > 90000) {
+        var self = this;
+        if (!('geolocation' in navigator)) {
+          self.verified = false;
+          self.lastError = 'الجهاز لا يدعم GPS';
+          if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          function (pos) {
+            var wasBlocked = !self.isVerifiedActive();
+            self.isActive = true;
+            self._recordPoint(pos, false);
+            if (wasBlocked && typeof _rerenderDashboard === 'function') _rerenderDashboard();
+          },
+          function (err) {
+            self.verified = false;
+            self.isActive = false;
+            self.lastError = err && err.code === 1
+              ? 'تم رفض إذن الموقع — فعّله لمتابعة الشحنات'
+              : 'تم إغلاق GPS على الهاتف — أعد تشغيله لعرض الشحنات';
+            Toast.error(self.lastError);
+            if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+          },
+          { enableHighAccuracy: true, maximumAge: 15000, timeout: 12000 }
+        );
+      }
+    },
+
+    initAutoStartIfConsented: function () {
+      var user = typeof Auth !== 'undefined' ? Auth.user : null;
+      if (!user || user.role !== 'rep') return;
+      this._bindEnforcementWatchers();
+      if (this.isMandatory()) {
+        if (!this.isVerifiedActive()) {
+          this.requestMandatoryFix(true);
+        }
+        return;
+      }
+      if (this.hasConsent() && !this.isActive) {
+        this.start(true);
+      }
+    },
+
+    requestMandatoryFix: function (silent) {
+      var self = this;
+      if (!('geolocation' in navigator)) {
+        this.lastError = 'الجهاز لا يدعم تحديد الموقع GPS';
+        this.verified = false;
+        this.checkingGate = false;
+        if (!silent) Toast.error(this.lastError);
+        if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+        return;
+      }
+      this.checkingGate = true;
+      this.lastError = '';
+      if (!silent && typeof _rerenderDashboard === 'function') _rerenderDashboard();
+
+      navigator.geolocation.getCurrentPosition(
+        function (pos) {
+          self.checkingGate = false;
+          self.start(true);
+          self._recordPoint(pos, true);
+          if (!silent) Toast.success('تم تأكيد تفعيل GPS — تم فتح الشحنات');
+          if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+        },
+        function (err) {
+          self.checkingGate = false;
+          self.verified = false;
+          self.isActive = false;
+          self.lastError = err && err.code === 1
+            ? 'تم رفض صلاحية الموقع — يرجى السماح للمتصفح بالوصول إلى الموقع GPS'
+            : 'تعذر تشغيل GPS — تأكد من فتح خدمة الموقع (Location) على هاتفك ثم أعد المحاولة';
+          if (!silent) Toast.error(self.lastError);
+          if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+        },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+      );
+    },
+
+    _readLocalMap: function () {
+      try {
+        var raw = localStorage.getItem(GPS_LOCS_LS_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) { return []; }
+    },
+
+    _saveLocalPoint: function (pt) {
+      var arr = this._readLocalMap();
+      arr.unshift(pt);
+      // Keep max 200 recent points
+      try { localStorage.setItem(GPS_LOCS_LS_KEY, JSON.stringify(arr.slice(0, 200))); } catch (e) {}
+    },
+
+    _recordPoint: async function (pos, force) {
+      var lat = Number(pos.coords.latitude);
+      var lng = Number(pos.coords.longitude);
+      var accuracy = pos.coords.accuracy != null ? Math.round(pos.coords.accuracy) : null;
+      var speed = pos.coords.speed != null ? Number((pos.coords.speed * 3.6).toFixed(1)) : 0;
+
+      var now = Date.now();
+      this.lastVerifiedAt = now;
+      var firstUnlock = !this.verified;
+      this.verified = true;
+      this.lastError = '';
+
+      var moved = (this.lastLat != null && this.lastLng != null)
+        ? _haversineMeters(this.lastLat, this.lastLng, lat, lng)
+        : 999;
+
+      if (!force && !firstUnlock && (now - this.lastSentAt) < 20000 && moved < 25) return;
+
+      this.lastSentAt = now;
+      this.lastLat = lat;
+      this.lastLng = lng;
+      this.lastAccuracy = accuracy;
+
+      var user = typeof Auth !== 'undefined' ? Auth.user : null;
+      if (!user) return;
+      var pt = {
+        rep_name: user.username || 'مندوب',
+        rep_phone: user.phone || '',
+        lat: lat,
+        lng: lng,
+        accuracy: accuracy,
+        speed: speed,
+        recorded_at: new Date().toISOString()
+      };
+      this._saveLocalPoint(pt);
+
+      if (user.id !== 'demo-rep' && !this.tableMissing && typeof supabaseClient !== 'undefined') {
+        try {
+          var res = await supabaseClient.from('rep_locations').insert([pt]);
+          if (res.error && _isMissingTableErr(res.error)) this.tableMissing = true;
+        } catch (e) {}
+      }
+
+      var statusEl = document.getElementById('rep-gps-coords');
+      if (statusEl) {
+        statusEl.textContent = lat.toFixed(5) + ', ' + lng.toFixed(5) + (accuracy ? (' (±' + accuracy + 'م)') : '');
+      }
+      if (firstUnlock && this.isMandatory() && typeof _rerenderDashboard === 'function') {
+        _rerenderDashboard();
+      }
+    },
+
+    start: function (silent) {
+      var self = this;
+      if (!('geolocation' in navigator)) {
+        this.lastError = 'الجهاز لا يدعم GPS';
+        this.verified = false;
+        if (!silent) Toast.error('هذا المتصفح لا يدعم تحديد الموقع GPS');
+        return;
+      }
+      localStorage.setItem(this._consentKey(), 'true');
+      this.isActive = true;
+      this.lastError = '';
+      if (this.watchId !== null) navigator.geolocation.clearWatch(this.watchId);
+      this.watchId = navigator.geolocation.watchPosition(
+        function (pos) { self._recordPoint(pos, false); },
+        function (err) {
+          self.verified = false;
+          self.lastError = err && err.code === 1 ? 'تم رفض إذن الموقع من المتصفح' : 'تعذر التقاط إشارة GPS';
+          if (err && err.code === 1) {
+            self.stop(true);
+            Toast.error('يرجى السماح بصلاحية الموقع GPS من إعدادات المتصفح');
+          } else if (self.isMandatory()) {
+            self.isActive = false;
+            Toast.error('انقطع اتصال GPS — يجب تفعيل الموقع لمتابعة الشحنات');
+          }
+          if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+        },
+        { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 }
+      );
+      if (!silent) Toast.success('تم تفعيل مشاركة موقع GPS المباشر');
+    },
+
+    stop: function (force) {
+      if (!force && this.isMandatory()) {
+        Toast.error('لا يمكن إيقاف GPS لأن الإدارة فعّلت التتبع الإلزامي لحسابك');
+        return false;
+      }
+      if (this.watchId !== null && 'geolocation' in navigator) {
+        navigator.geolocation.clearWatch(this.watchId);
+      }
+      this.watchId = null;
+      this.isActive = false;
+      this.verified = false;
+      localStorage.setItem(this._consentKey(), 'false');
+      return true;
+    },
+
+    pingNow: function () {
+      var self = this;
+      if (!('geolocation' in navigator)) { Toast.error('الجهاز لا يدعم GPS'); return; }
+      Toast.info('جاري تحديد الموقع...');
+      navigator.geolocation.getCurrentPosition(
+        function (pos) {
+          self.isActive = true;
+          self._recordPoint(pos, true);
+          Toast.success('تم تحديث موقعك للإدارة');
+          if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+        },
+        function (err) {
+          if (self.isMandatory()) {
+            self.verified = false;
+            self.isActive = false;
+            self.lastError = err && err.code === 1 ? 'تم رفض إذن الموقع' : 'خدمة GPS مغلقة على الهاتف';
+            if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+          }
+          Toast.error('تعذر التقاط الإحداثيات — تأكد من تفعيل GPS');
+        },
+        { enableHighAccuracy: true, timeout: 15000 }
+      );
+    },
+
+    fetchAllLocations: async function () {
+      var localPts = this._readLocalMap();
+      var remotePts = [];
+      if (Auth.user && Auth.user.id !== 'demo-rep' && typeof supabaseClient !== 'undefined') {
+        try {
+          var res = await supabaseClient.from('rep_locations').select('*').order('recorded_at', { ascending: false }).limit(500);
+          if (res.error) {
+            if (_isMissingTableErr(res.error)) this.tableMissing = true;
+          } else if (Array.isArray(res.data)) {
+            this.tableMissing = false;
+            remotePts = res.data;
+          }
+        } catch (e) {}
+      }
+      var all = remotePts.length ? remotePts.concat(localPts) : localPts;
+      // Deduplicate closely timed points
+      var seen = {};
+      var out = [];
+      all.forEach(function (pt) {
+        if (pt.lat == null || pt.lng == null) return;
+        var k = (pt.rep_name || '') + '_' + String(pt.recorded_at || '').slice(0, 19);
+        if (seen[k]) return;
+        seen[k] = true;
+        out.push(pt);
+      });
+      out.sort(function (a, b) {
+        return new Date(b.recorded_at || 0).getTime() - new Date(a.recorded_at || 0).getTime();
+      });
+      return out;
+    }
+  };
+
+  /* ================================================================
+     4. GOOGLE MAPS PLATFORM ADMIN LIVE TRACKING MAP + QUOTA GUARD
+     ================================================================ */
+  var MapsTracker = {
+    _apiKeyPromise: null,
+    _mapsLoadPromise: null,
+    _quotaGuardBound: false,
+    _map: null,
+    _infoWindow: null,
+    _markers: [],
+    _polyline: null,
+    selectedRep: 'الكل',
+    locationsCache: [],
+
+    setupQuotaGuards: function () {
+      if (this._quotaGuardBound) return;
+      this._quotaGuardBound = true;
+
+      window.gm_authFailure = function () {
+        window.dispatchEvent(new CustomEvent('gmp-quota-exceeded', { detail: { reason: 'AuthFailure' } }));
+      };
+
+      var origErr = console.error;
+      console.error = function () {
+        try {
+          var joined = Array.prototype.slice.call(arguments).map(function (a) { return String(a); }).join(' ');
+          if (joined.indexOf('OverQuotaMapError') !== -1 || joined.indexOf('QuotaExceededError') !== -1) {
+            window.dispatchEvent(new CustomEvent('gmp-quota-exceeded', { detail: { reason: joined } }));
+          }
+        } catch (e) {}
+        return origErr.apply(console, arguments);
+      };
+
+      window.addEventListener('gmp-quota-exceeded', function () {
+        var b = document.getElementById('gmp-quota-banner');
+        if (b) b.classList.remove('hidden');
+      });
+
+      var dis = document.getElementById('gmp-quota-dismiss');
+      if (dis) {
+        dis.addEventListener('click', function () {
+          var b = document.getElementById('gmp-quota-banner');
+          if (b) b.classList.add('hidden');
+        });
+      }
+    },
+
+    getApiKey: async function () {
+      if (this._apiKeyPromise) return this._apiKeyPromise;
+      this._apiKeyPromise = (async function () {
+        try {
+          var res = await fetch('/api/maps-config', { cache: 'no-store' });
+          var ct = res.headers.get('content-type') || '';
+          if (res.ok && ct.indexOf('application/json') !== -1) {
+            var json = await res.json();
+            if (json && json.apiKey) return String(json.apiKey).trim();
+          }
+        } catch (e) {}
+        return '';
+      })();
+      return this._apiKeyPromise;
+    },
+
+    loadGoogleMaps: async function () {
+      this.setupQuotaGuards();
+      if (window.google && window.google.maps && typeof window.google.maps.importLibrary === 'function') {
+        return window.google.maps;
+      }
+      if (this._mapsLoadPromise) return this._mapsLoadPromise;
+
+      var self = this;
+      this._mapsLoadPromise = (async function () {
+        var key = await self.getApiKey();
+        if (!key) throw new Error('NO_MAPS_KEY');
+
+        // Official Google Maps JS Dynamic Library Import bootstrap
+        (function (g) {
+          var h, a, k, p = 'The Google Maps JavaScript API', c = 'google', l = 'importLibrary', q = '__ib__', m = document, b = window;
+          b = b[c] || (b[c] = {});
+          var d = b.maps || (b.maps = {}), r = new Set(), e = new URLSearchParams(),
+            u = function () {
+              return h || (h = new Promise(async function (f, n) {
+                await (a = m.createElement('script'));
+                e.set('libraries', [].concat(Array.from(r)).join(','));
+                for (k in g) e.set(k.replace(/[A-Z]/g, function (t) { return '_' + t[0].toLowerCase(); }), g[k]);
+                e.set('callback', c + '.maps.' + q);
+                a.src = 'https://maps.googleapis.com/maps/api/js?' + e;
+                d[q] = f;
+                a.onerror = function () { h = n(new Error(p + ' could not load.')); };
+                a.nonce = (m.querySelector('script[nonce]') && m.querySelector('script[nonce]').nonce) || '';
+                m.head.append(a);
+              }));
+            };
+          d[l] ? console.warn(p + ' only loads once.') : d[l] = function (f) {
+            var rest = Array.prototype.slice.call(arguments, 1);
+            r.add(f);
+            return u().then(function () { return d[l].apply(d, [f].concat(rest)); });
+          };
+        })({ key: key, v: 'weekly', language: 'ar', region: 'EG' });
+
+        await Promise.all([
+          window.google.maps.importLibrary('maps'),
+          window.google.maps.importLibrary('marker')
+        ]);
+        return window.google.maps;
+      })();
+
+      try {
+        return await this._mapsLoadPromise;
+      } catch (e) {
+        this._mapsLoadPromise = null;
+        throw e;
+      }
+    },
+
+    renderAdminGpsSectionHtml: function (locations) {
+      var locs = Array.isArray(locations) ? locations : this.locationsCache;
+      var byRep = {};
+      locs.forEach(function (pt) {
+        var rn = pt.rep_name || 'مندوب';
+        if (!byRep[rn]) byRep[rn] = [];
+        byRep[rn].push(pt);
+      });
+      var repNames = Object.keys(byRep).sort();
+
+      var h = '<div class="space-y-4">';
+      h += '<div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-border-subtle pb-3 gap-2">';
+      h += '<div><h2 class="text-lg font-bold text-text-main flex items-center gap-2">' + icon('compass', 'w-5 h-5 text-primary') + ' تتبع تحركات المناديب (GPS)</h2><p class="text-[11px] text-text-muted mt-0.5">يتطلب التتبع موافقة المندوب الصريحة من داخل حسابه مع إمكانية الإيقاف في أي وقت.</p></div>';
+      h += '<div class="flex items-center gap-2">';
+      h += '<select data-gps-rep-filter class="bg-bg-surface text-xs font-bold text-text-main border border-border-strong rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary">';
+      h += '<option value="الكل"' + (this.selectedRep === 'الكل' ? ' selected' : '') + '>جميع المناديب (' + repNames.length + ')</option>';
+      repNames.forEach(function (rn) {
+        h += '<option value="' + escHtml(rn) + '"' + (MapsTracker.selectedRep === rn ? ' selected' : '') + '>' + escHtml(rn) + ' (' + byRep[rn].length + ' نقطة)</option>';
+      });
+      h += '</select>';
+      h += '<button type="button" data-gps-refresh class="px-3 py-2 rounded-xl bg-primary/10 hover:bg-primary/20 border border-primary/30 text-primary text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0">' + icon('refresh-cw', 'w-3.5 h-3.5') + ' تحديث</button>';
+      h += '</div></div>';
+
+      if (GpsTracker.tableMissing) {
+        h += '<div class="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300 text-xs flex items-start gap-2">' + icon('alert-triangle', 'w-4 h-4 shrink-0 mt-0.5') + '<div><b>تنبيه قاعدة البيانات:</b> لعرض مواقع المناديب الحقيقية من جميع الأجهزة، نفّذ ملف <code class="font-mono">supabase/tracking_and_logs.sql</code> في Supabase.</div></div>';
+      }
+
+      // Google Map container (explicit height per Maps JS API compliance)
+      h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl overflow-hidden shadow-sm">';
+      h += '<div id="admin-gps-map-status" class="px-3 py-2 border-b border-border-subtle text-[11px] text-text-muted flex items-center justify-between gap-2"><span>جاري تهيئة خريطة جوجل...</span><span class="tabular-nums">' + enNum(repNames.length) + ' مندوب متاح</span></div>';
+      h += '<div id="admin-gps-map" class="w-full h-[380px] sm:h-[460px] bg-bg-main"></div>';
+      h += '</div>';
+
+      // Rep latest locations list
+      h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-4 space-y-2.5">';
+      h += '<h3 class="text-xs font-bold text-text-main flex items-center gap-1.5">' + icon('map-pin', 'w-4 h-4 text-primary') + ' آخر مواقع المناديب المسجلة</h3>';
+      if (repNames.length === 0) {
+        h += '<p class="text-xs text-text-muted text-center py-6">لا توجد إحداثيات GPS مسجلة بعد. عند تفعيل المندوب لزر «تفعيل GPS» من صفحته سيظهر هنا وعلى الخريطة فوراً.</p>';
+      } else {
+        h += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">';
+        repNames.forEach(function (rn) {
+          var latest = byRep[rn][0];
+          var ageMin = Math.floor((Date.now() - new Date(latest.recorded_at || 0).getTime()) / 60000);
+          var isLive = ageMin < 10;
+          var gLink = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(latest.lat + ',' + latest.lng);
+          h += '<div class="p-3 rounded-xl border border-border-subtle bg-bg-main flex items-center justify-between gap-2">';
+          h += '<div class="min-w-0 space-y-0.5">';
+          h += '<div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full ' + (isLive ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400') + '"></span><span class="text-xs font-bold text-text-main truncate">' + escHtml(rn) + '</span></div>';
+          h += '<div class="text-[11px] text-text-muted tabular-nums" dir="ltr">' + Number(latest.lat).toFixed(5) + ', ' + Number(latest.lng).toFixed(5) + (latest.speed ? (' · ' + latest.speed + ' km/h') : '') + '</div>';
+          h += '<div class="text-[10px] text-text-muted">' + _formatTimeAgo(latest.recorded_at) + ' · ' + enNum(byRep[rn].length) + ' نقطة مسار</div>';
+          h += '</div>';
+          h += '<div class="flex items-center gap-1 shrink-0">';
+          h += '<button type="button" data-gps-focus-rep="' + escHtml(rn) + '" class="px-2.5 py-1.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-[11px] font-bold cursor-pointer">المسار</button>';
+          h += '<a href="' + escHtml(gLink) + '" target="_blank" rel="noopener noreferrer" class="p-1.5 rounded-lg border border-border-strong text-text-muted hover:text-primary no-underline" title="فتح في خرائط جوجل">' + icon('external-link', 'w-3.5 h-3.5') + '</a>';
+          h += '</div></div>';
+        });
+        h += '</div>';
+      }
+      h += '</div></div>';
+      return h;
+    },
+
+    mountMap: async function (locations) {
+      var container = document.getElementById('admin-gps-map');
+      var statusEl = document.getElementById('admin-gps-map-status');
+      if (!container) return;
+
+      var locs = Array.isArray(locations) ? locations : this.locationsCache;
+      this.locationsCache = locs;
+
+      try {
+        var gmaps = await this.loadGoogleMaps();
+        var mapsLib = await gmaps.importLibrary('maps');
+        var markerLib = await gmaps.importLibrary('marker');
+        var Map = mapsLib.Map;
+        var Polyline = mapsLib.Polyline;
+        var InfoWindow = mapsLib.InfoWindow;
+        var AdvancedMarkerElement = markerLib.AdvancedMarkerElement;
+
+        // Re-check container exists after async await
+        container = document.getElementById('admin-gps-map');
+        statusEl = document.getElementById('admin-gps-map-status');
+        if (!container) return;
+
+        var defaultCenter = { lat: 30.0444, lng: 31.2357 }; // Cairo default
+        this._markers.forEach(function (m) { m.map = null; });
+        this._markers = [];
+        if (this._polyline) { this._polyline.setMap(null); this._polyline = null; }
+
+        this._map = new Map(container, {
+          center: defaultCenter,
+          zoom: 11,
+          mapId: 'DEMO_MAP_ID',
+          internalUsageAttributionIds: ['gmp_mcp_codeassist_v1_aistudio'],
+          mapTypeControl: false,
+          streetViewControl: false
+        });
+        this._infoWindow = new InfoWindow();
+
+        var byRep = {};
+        locs.forEach(function (pt) {
+          var rn = pt.rep_name || 'مندوب';
+          if (!byRep[rn]) byRep[rn] = [];
+          byRep[rn].push(pt);
+        });
+
+        var bounds = new gmaps.LatLngBounds();
+        var hasPoints = false;
+        var selected = this.selectedRep;
+        var repNames = selected === 'الكل' ? Object.keys(byRep) : (byRep[selected] ? [selected] : []);
+        var self = this;
+
+        repNames.forEach(function (rn) {
+          var pts = byRep[rn];
+          if (!pts || !pts.length) return;
+          var latest = pts[0];
+          var pos = { lat: Number(latest.lat), lng: Number(latest.lng) };
+          bounds.extend(pos);
+          hasPoints = true;
+
+          var ageMin = Math.floor((Date.now() - new Date(latest.recorded_at || 0).getTime()) / 60000);
+          var badgeBg = ageMin < 10 ? '#10b981' : (ageMin < 60 ? '#f59e0b' : '#64748b');
+
+          var pinEl = document.createElement('div');
+          pinEl.style.cssText = 'background:' + badgeBg + ';color:#fff;padding:4px 9px;border-radius:999px;font-family:Cairo,sans-serif;font-size:11px;font-weight:800;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.35);white-space:nowrap;cursor:pointer;';
+          pinEl.textContent = rn;
+
+          var marker = new AdvancedMarkerElement({
+            map: self._map,
+            position: pos,
+            content: pinEl,
+            title: rn
+          });
+
+          marker.addListener('click', function () {
+            var dirHref = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(latest.lat + ',' + latest.lng);
+            var infoDiv = document.createElement('div');
+            infoDiv.setAttribute('dir', 'rtl');
+            infoDiv.style.cssText = 'font-family:Cairo,sans-serif;min-width:170px;color:#0f172a;text-align:right;font-size:12px;';
+            infoDiv.innerHTML =
+              '<div style="font-weight:800;font-size:13px;margin-bottom:4px">' + escHtml(rn) + '</div>' +
+              (latest.rep_phone ? ('<div style="color:#475569;margin-bottom:2px" dir="ltr">' + escHtml(latest.rep_phone) + '</div>') : '') +
+              '<div style="color:#475569;margin-bottom:4px">آخر تحديث: ' + escHtml(_formatTimeAgo(latest.recorded_at)) + '</div>' +
+              (latest.accuracy ? ('<div style="color:#64748b;font-size:11px;margin-bottom:6px">الدقة: ±' + enNum(latest.accuracy) + 'م' + (latest.speed ? (' | ' + latest.speed + ' km/h') : '') + '</div>') : '') +
+              '<a href="' + escHtml(dirHref) + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;color:#0284c7;font-weight:700;text-decoration:underline">فتح في خرائط جوجل</a>';
+            self._infoWindow.setContent(infoDiv);
+            self._infoWindow.open({ anchor: marker, map: self._map });
+          });
+
+          self._markers.push(marker);
+
+          // Draw movement polyline if inspecting a specific rep with >= 2 points
+          if (selected !== 'الكل' && pts.length >= 2) {
+            var pathCoords = pts.slice().reverse().map(function (p) {
+              var c = { lat: Number(p.lat), lng: Number(p.lng) };
+              bounds.extend(c);
+              return c;
+            });
+            self._polyline = new Polyline({
+              path: pathCoords,
+              geodesic: true,
+              strokeColor: '#0ea5e9',
+              strokeOpacity: 0.9,
+              strokeWeight: 4,
+              map: self._map
+            });
+          }
+        });
+
+        if (hasPoints) {
+          if (repNames.length === 1 && byRep[repNames[0]].length === 1) {
+            this._map.setCenter(bounds.getCenter());
+            this._map.setZoom(15);
+          } else {
+            this._map.fitBounds(bounds, 48);
+          }
+        }
+        if (statusEl) {
+          statusEl.innerHTML = '<span class="text-emerald-500 font-bold">الخريطة جاهزة · ' + (hasPoints ? ('معروض ' + enNum(repNames.length) + ' مندوب') : 'بانتظار إرسال مواقع المناديب') + '</span><span class="tabular-nums">' + enNum(locs.length) + ' نقطة مسجلة</span>';
+        }
+      } catch (err) {
+        if (!container) return;
+        var msg = (err && err.message === 'NO_MAPS_KEY')
+          ? 'مفتاح خرائط جوجل متاح عبر خادم التطبيق الرسمي (/api/maps-config). عند التشغيل الساكن يمكن فتح إحداثيات كل مندوب مباشرة عبر خرائط جوجل بالأسفل.'
+          : 'تعذر تحميل خريطة جوجل الآن. يمكنك استخدام أزرار «فتح في خرائط جوجل» بالأسفل.';
+        if (statusEl) statusEl.innerHTML = '<span class="text-amber-500 font-bold">عرض بديل (بدون خريطة تفاعلية)</span>';
+        container.innerHTML = '<div class="h-full flex flex-col items-center justify-center p-6 text-center gap-2 text-xs text-text-muted">' + icon('map', 'w-10 h-10 text-primary/60') + '<p class="max-w-md leading-relaxed">' + escHtml(msg) + '</p></div>';
+      }
+    }
+  };
+
+  /* ================================================================
+     5. REP SHIPMENT ADDITION & MODIFICATION AUDIT TRACKER (BY DAY)
+     ================================================================ */
+  var ShipmentAuditTracker = {
+    tableMissing: false,
+    _localRepUpdated: {},
+    filters: { day: 'all', action: 'all', search: '' },
+
+    _userSuffix: function () {
+      var u = typeof Auth !== 'undefined' ? Auth.user : null;
+      return u ? String(u.id || u.username || 'rep') : 'rep';
+    },
+
+    _snapKey: function () {
+      return 'rep_ship_audit_snap_' + this._userSuffix();
+    },
+
+    _logsKey: function () {
+      return 'rep_ship_audit_logs_' + this._userSuffix();
+    },
+
+    markLocalRepChange: function (shipmentId) {
+      if (!shipmentId) return;
+      this._localRepUpdated[String(shipmentId)] = Date.now();
+    },
+
+    _readLogsLocal: function () {
+      try {
+        var raw = localStorage.getItem(this._logsKey());
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) { return []; }
+    },
+
+    _writeLogsLocal: function (arr) {
+      try {
+        localStorage.setItem(this._logsKey(), JSON.stringify((arr || []).slice(0, 400)));
+      } catch (e) {}
+    },
+
+    _dayOfIso: function (isoOrDate) {
+      if (!isoOrDate) return new Date().toISOString().slice(0, 10);
+      var str = String(isoOrDate).trim();
+      var m = str.match(/(\d{4}-\d{2}-\d{2})/);
+      if (m) return m[1];
+      var d = new Date(str);
+      if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+      return new Date().toISOString().slice(0, 10);
+    },
+
+    _buildDetailsFromShipment: function (s) {
+      return {
+        phone: String(s['الهاتف'] || ''),
+        zone: String(s['الزون'] || ''),
+        address: String(s['العنوان'] || ''),
+        amount: s['المبلغ'] != null ? String(s['المبلغ']) : '',
+        paid: s['المدفوع'] != null ? String(s['المدفوع']) : '',
+        status: String(s['الحالة'] || ''),
+        daily: String(s['اليومية'] || ''),
+        sender: String(s['الراسل'] || ''),
+        notes: String(s['ملاحظات'] || '')
+      };
+    },
+
+    _pickSnapFields: function (s) {
+      return {
+        'المندوب': String(s['المندوب'] || ''),
+        'الحالة': String(s['الحالة'] || ''),
+        'المبلغ': s['المبلغ'] != null ? String(s['المبلغ']) : '',
+        'المدفوع': s['المدفوع'] != null ? String(s['المدفوع']) : '',
+        'العنوان': String(s['العنوان'] || ''),
+        'الزون': String(s['الزون'] || ''),
+        'الهاتف': String(s['الهاتف'] || ''),
+        'المنتج': String(s['المنتج'] || ''),
+        'ملاحظات': String(s['ملاحظات'] || ''),
+        'اليومية': String(s['اليومية'] || ''),
+        'سبب الحالة': String(s['سبب الحالة'] || ''),
+        'حدث': String(s['حدث'] || ''),
+        'الموظف': String(s['الموظف'] || '')
+      };
+    },
+
+    syncFromShipments: function (shipments) {
+      var user = typeof Auth !== 'undefined' ? Auth.user : null;
+      if (!user || user.role !== 'rep' || !Array.isArray(shipments)) return;
+
+      var prevRaw = null;
+      try { prevRaw = localStorage.getItem(this._snapKey()); } catch (e) {}
+      var prevMap = prevRaw ? JSON.parse(prevRaw) : null;
+      var existingLogs = this._readLogsLocal();
+      var nowIso = new Date().toISOString();
+      var todayDay = nowIso.slice(0, 10);
+      var addedLogs = [];
+      var nextMap = {};
+
+      var fieldOrder = ['الحالة', 'المبلغ', 'المدفوع', 'العنوان', 'الزون', 'الهاتف', 'المنتج', 'ملاحظات', 'اليومية', 'سبب الحالة', 'حدث'];
+      var self = this;
+
+      shipments.forEach(function (s) {
+        var sid = String(s.id || s.m || '');
+        if (!sid) return;
+        var snap = self._pickSnapFields(s);
+        nextMap[sid] = snap;
+
+        if (!prevMap) return; // First baseline build handled below
+        var old = prevMap[sid];
+        var repTouchedRecently = self._localRepUpdated[sid] && (Date.now() - self._localRepUpdated[sid]) < 15000;
+
+        if (!old) {
+          addedLogs.push({
+            local_id: 'aud_add_' + sid + '_' + Date.now(),
+            shipment_id: sid,
+            shipment_code: String(s['كود الشحنة'] || ''),
+            customer_name: String(s['اسم العميل'] || 'عميل'),
+            rep_name: String(s['المندوب'] || user.username || ''),
+            actor_name: String(s['الموظف'] || 'الإدارة / التسكين'),
+            action_type: 'assigned',
+            changes: [{ field: 'تسكين وإضافة شحنة', oldVal: '', newVal: (s['الحالة'] || 'قيد التوصيل') }],
+            details: self._buildDetailsFromShipment(s),
+            log_day: self._dayOfIso(s['التاريخ'] || s.created_at || todayDay),
+            created_at: nowIso
+          });
+        } else if (!repTouchedRecently) {
+          var diffs = [];
+          fieldOrder.forEach(function (f) {
+            var ov = String(old[f] || '').trim();
+            var nv = String(snap[f] || '').trim();
+            if (ov !== nv) {
+              diffs.push({ field: f, oldVal: ov || '—', newVal: nv || '—' });
+            }
+          });
+          if (diffs.length > 0) {
+            addedLogs.push({
+              local_id: 'aud_upd_' + sid + '_' + Date.now(),
+              shipment_id: sid,
+              shipment_code: String(s['كود الشحنة'] || ''),
+              customer_name: String(s['اسم العميل'] || 'عميل'),
+              rep_name: String(s['المندوب'] || user.username || ''),
+              actor_name: String(s['الموظف'] || 'الإدارة'),
+              action_type: 'updated',
+              changes: diffs,
+              details: self._buildDetailsFromShipment(s),
+              log_day: todayDay,
+              created_at: nowIso
+            });
+          }
+        }
+      });
+
+      try { localStorage.setItem(this._snapKey(), JSON.stringify(nextMap)); } catch (e) {}
+      if (addedLogs.length > 0) {
+        this._writeLogsLocal(addedLogs.concat(existingLogs));
+      }
+    },
+
+    fetchLogs: async function (shipments) {
+      var user = typeof Auth !== 'undefined' ? Auth.user : null;
+      if (!user) return [];
+      var remoteLogs = [];
+      if (user.id !== 'demo-rep' && typeof supabaseClient !== 'undefined') {
+        try {
+          var q = supabaseClient
+            .from('shipment_audit_logs')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .limit(300);
+          if (user.role === 'rep' && user.username) {
+            q = q.eq('rep_name', user.username.trim());
+          }
+          var res = await q;
+          if (res.error) {
+            if (_isMissingTableErr(res.error)) this.tableMissing = true;
+          } else if (Array.isArray(res.data)) {
+            this.tableMissing = false;
+            remoteLogs = res.data;
+          }
+        } catch (e) {}
+      }
+
+      var localLogs = this._readLogsLocal();
+      var merged = [];
+      var seen = {};
+      var self = this;
+
+      function addItem(item) {
+        var key = item.id ? ('db_' + item.id) : (item.local_id || (item.shipment_id + '_' + item.action_type + '_' + String(item.created_at || '').slice(0, 16)));
+        if (seen[key]) return;
+        seen[key] = true;
+        if (!item.log_day) item.log_day = self._dayOfIso(item.created_at);
+        merged.push(item);
+      }
+
+      remoteLogs.forEach(addItem);
+      localLogs.forEach(addItem);
+
+      // Include shipment creation/dispatch baseline from invoices rows when not already captured
+      if (Array.isArray(shipments)) {
+        var hasBaselineForSid = {};
+        merged.forEach(function (m) {
+          if (m.action_type === 'added' || m.action_type === 'assigned') hasBaselineForSid[String(m.shipment_id)] = true;
+        });
+        shipments.slice(0, 250).forEach(function (s) {
+          var sid = String(s.id || s.m || '');
+          if (!sid || hasBaselineForSid[sid]) return;
+          var day = self._dayOfIso(s['التاريخ'] || s.created_at);
+          var actor = String(s['الموظف'] || '').trim() || 'الإدارة / التسكين';
+          var changes = [{ field: 'إضافة وتسكين شحنة', oldVal: '', newVal: String(s['الحالة'] || 'جديدة') }];
+          if (s['حدث']) {
+            changes.push({ field: 'حدث مسجل', oldVal: '', newVal: String(s['حدث']) });
+          }
+          addItem({
+            local_id: 'base_' + sid,
+            shipment_id: sid,
+            shipment_code: String(s['كود الشحنة'] || ''),
+            customer_name: String(s['اسم العميل'] || 'عميل'),
+            rep_name: String(s['المندوب'] || ''),
+            actor_name: actor,
+            action_type: s['حدث'] ? 'updated' : 'added',
+            changes: changes,
+            details: self._buildDetailsFromShipment(s),
+            log_day: day,
+            created_at: s.created_at || (day + 'T12:00:00Z')
+          });
+        });
+      }
+
+      merged.sort(function (a, b) {
+        var dayCmp = String(b.log_day || '').localeCompare(String(a.log_day || ''));
+        if (dayCmp !== 0) return dayCmp;
+        return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+      });
+      return merged;
+    },
+
+    getTodayCount: function (shipments) {
+      var today = new Date().toISOString().slice(0, 10);
+      var logs = this._readLogsLocal();
+      var cnt = logs.filter(function (l) { return (l.log_day || '').slice(0, 10) === today; }).length;
+      if (!cnt && Array.isArray(shipments)) {
+        cnt = shipments.filter(function (s) {
+          return String(s['التاريخ'] || s.created_at || '').slice(0, 10) === today;
+        }).length;
+      }
+      return cnt;
+    },
+
+    _formatDayLabel: function (dayStr) {
+      if (!dayStr) return 'غير محدد';
+      var today = new Date().toISOString().slice(0, 10);
+      var yest = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+      if (dayStr === today) return 'اليوم · ' + dayStr;
+      if (dayStr === yest) return 'أمس · ' + dayStr;
+      return dayStr;
+    },
+
+    renderLogsHtml: function (logs) {
+      var all = Array.isArray(logs) ? logs : [];
+      var daysMap = {};
+      all.forEach(function (l) {
+        var d = String(l.log_day || '').slice(0, 10);
+        if (d) daysMap[d] = (daysMap[d] || 0) + 1;
+      });
+      var dayKeys = Object.keys(daysMap).sort(function (a, b) { return b.localeCompare(a); });
+      var todayStr = new Date().toISOString().slice(0, 10);
+
+      var filtered = all.filter(function (l) {
+        var d = String(l.log_day || '').slice(0, 10);
+        if (ShipmentAuditTracker.filters.day === 'today' && d !== todayStr) return false;
+        if (ShipmentAuditTracker.filters.day !== 'all' && ShipmentAuditTracker.filters.day !== 'today' && d !== ShipmentAuditTracker.filters.day) return false;
+        if (ShipmentAuditTracker.filters.action !== 'all') {
+          if (ShipmentAuditTracker.filters.action === 'added' && l.action_type !== 'added' && l.action_type !== 'assigned') return false;
+          if (ShipmentAuditTracker.filters.action === 'updated' && l.action_type !== 'updated') return false;
+        }
+        if (ShipmentAuditTracker.filters.search.trim()) {
+          var q = ShipmentAuditTracker.filters.search.toLowerCase();
+          var det = l.details || {};
+          var chgTxt = Array.isArray(l.changes) ? l.changes.map(function (c) { return (c.field || '') + ' ' + (c.oldVal || '') + ' ' + (c.newVal || ''); }).join(' ') : '';
+          var hay = [l.customer_name, l.shipment_code, l.actor_name, det.phone, det.zone, det.address, det.daily, chgTxt].join(' ').toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        return true;
+      });
+
+      var h = '<div class="space-y-2.5">';
+      h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-2.5 space-y-2 shadow-sm">';
+      h += '<div class="flex items-center justify-between gap-2">';
+      h += '<div class="flex items-center gap-1.5 text-xs font-bold text-text-main">' + icon('history', 'w-4 h-4 text-primary') + '<span>سجل إضافات وتعديلات الإدارة والتسكين</span></div>';
+      h += '<button type="button" data-audit-refresh class="px-2.5 py-1.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0">' + icon('refresh-cw', 'w-3.5 h-3.5') + ' تحديث</button>';
+      h += '</div>';
+
+      // Day filter + action filter + search
+      h += '<div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">';
+      h += '<input type="text" data-audit-search value="' + escHtml(this.filters.search) + '" placeholder="بحث بالعميل، الكود، الموظف، المنطقة..." class="bg-bg-main text-xs text-text-main border border-border-strong rounded-lg px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-primary" />';
+      h += '<select data-audit-day class="bg-bg-main text-xs font-bold text-text-main border border-border-strong rounded-lg px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-primary">';
+      h += '<option value="all"' + (this.filters.day === 'all' ? ' selected' : '') + '>كل الأيام (' + enNum(all.length) + ')</option>';
+      h += '<option value="today"' + (this.filters.day === 'today' ? ' selected' : '') + '>اليوم فقط (' + enNum(daysMap[todayStr] || 0) + ')</option>';
+      dayKeys.forEach(function (dk) {
+        h += '<option value="' + escHtml(dk) + '"' + (ShipmentAuditTracker.filters.day === dk ? ' selected' : '') + '>' + escHtml(ShipmentAuditTracker._formatDayLabel(dk)) + ' (' + enNum(daysMap[dk]) + ')</option>';
+      });
+      h += '</select>';
+      h += '<select data-audit-action class="bg-bg-main text-xs font-bold text-text-main border border-border-strong rounded-lg px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-primary">';
+      h += '<option value="all"' + (this.filters.action === 'all' ? ' selected' : '') + '>كل العمليات</option>';
+      h += '<option value="added"' + (this.filters.action === 'added' ? ' selected' : '') + '>إضافة وتسكين شحنات</option>';
+      h += '<option value="updated"' + (this.filters.action === 'updated' ? ' selected' : '') + '>تعديل وتحديث بيانات</option>';
+      h += '</select>';
+      h += '</div></div>';
+
+      if (filtered.length === 0) {
+        h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-8 text-center text-xs text-text-muted">لا توجد حركات إضافة أو تعديل مسجلة وفق الفلتر المختار.</div>';
+        h += '</div>';
+        return h;
+      }
+
+      // Group filtered items by day (YYYY-MM-DD)
+      var groups = {};
+      var groupOrder = [];
+      filtered.slice(0, 150).forEach(function (item) {
+        var d = String(item.log_day || '').slice(0, 10) || 'غير محدد';
+        if (!groups[d]) { groups[d] = []; groupOrder.push(d); }
+        groups[d].push(item);
+      });
+
+      groupOrder.forEach(function (dayKey) {
+        var items = groups[dayKey];
+        h += '<div class="space-y-1.5">';
+        h += '<div class="flex items-center justify-between px-2 py-1 rounded-lg bg-bg-surface border border-border-subtle text-[11px] font-bold">';
+        h += '<span class="text-primary flex items-center gap-1.5">' + icon('calendar', 'w-3.5 h-3.5') + '<span>' + escHtml(ShipmentAuditTracker._formatDayLabel(dayKey)) + '</span></span>';
+        h += '<span class="text-text-muted tabular-nums">' + enNum(items.length) + ' سجل</span>';
+        h += '</div>';
+
+        items.forEach(function (it) {
+          var isUpd = it.action_type === 'updated';
+          var isAssg = it.action_type === 'assigned';
+          var tagCls = isUpd ? 'bg-amber-500/15 text-amber-500' : (isAssg ? 'bg-sky-500/15 text-sky-500' : 'bg-emerald-500/15 text-emerald-500');
+          var tagTxt = isUpd ? 'تعديل / تحديث' : (isAssg ? 'تسكين شحنة' : 'شحنة جديدة');
+          var det = it.details || {};
+          var timeLbl = '';
+          try {
+            var dt = new Date(it.created_at);
+            if (!isNaN(dt.getTime())) timeLbl = dt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+          } catch (e) {}
+
+          h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-2.5 space-y-1.5 shadow-sm">';
+          h += '<div class="flex items-center justify-between gap-2">';
+          h += '<div class="flex flex-wrap items-center gap-1.5 min-w-0">';
+          h += '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ' + tagCls + '">' + tagTxt + '</span>';
+          h += '<span class="text-xs font-bold text-text-main truncate">' + escHtml(it.customer_name || 'عميل') + '</span>';
+          if (it.shipment_code) h += '<span class="text-[10px] font-mono text-primary bg-primary/10 px-1.5 py-0.5 rounded shrink-0">' + escHtml(it.shipment_code) + '</span>';
+          h += '</div>';
+          h += '<span class="text-[10px] text-text-muted tabular-nums shrink-0">' + escHtml(timeLbl || dayKey) + '</span>';
+          h += '</div>';
+
+          h += '<div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-text-muted">';
+          h += '<span>بواسطة: <b class="text-text-main">' + escHtml(it.actor_name || 'الإدارة') + '</b></span>';
+          if (det.zone) h += '<span>· ' + escHtml(det.zone) + '</span>';
+          if (det.amount) h += '<span>· <b class="text-primary tabular-nums">' + enNum(det.amount) + ' ج</b></span>';
+          if (det.daily) h += '<span>· يومية ' + escHtml(det.daily) + '</span>';
+          h += '</div>';
+
+          if (det.address || det.phone) {
+            h += '<div class="text-[10px] text-text-muted truncate">' + (det.phone ? ('<span dir="ltr" class="font-mono text-text-main">' + escHtml(det.phone) + '</span>') : '') + (det.phone && det.address ? ' — ' : '') + escHtml(det.address || '') + '</div>';
+          }
+
+          if (Array.isArray(it.changes) && it.changes.length > 0) {
+            h += '<div class="pt-1 border-t border-border-subtle space-y-1">';
+            it.changes.forEach(function (ch) {
+              h += '<div class="text-[11px] flex flex-wrap items-center gap-1">';
+              h += '<span class="font-bold text-text-main">' + escHtml(ch.field || 'تحديث') + ':</span>';
+              if (ch.oldVal) {
+                h += '<span class="text-red-500/90 line-through">' + escHtml(ch.oldVal) + '</span>';
+                h += '<span class="text-text-muted">←</span>';
+              }
+              h += '<span class="text-emerald-600 dark:text-emerald-400 font-bold">' + escHtml(ch.newVal || '—') + '</span>';
+              h += '</div>';
+            });
+            h += '</div>';
+          }
+          h += '</div>';
+        });
+        h += '</div>';
+      });
+
+      h += '</div>';
+      return h;
+    }
+  };
+
+  window.PwaPushManager = PwaPushManager;
+  window.CallTracker = CallTracker;
+  window.GpsTracker = GpsTracker;
+  window.MapsTracker = MapsTracker;
+  window.ShipmentAuditTracker = ShipmentAuditTracker;
+
+  MapsTracker.setupQuotaGuards();
+  PwaPushManager.init();
+  CallTracker.init();
+})();
