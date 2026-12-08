@@ -97,7 +97,7 @@ function loadAuthModule(opts: {
   };
 }
 
-test('Supabase config resolves to configured base URL and publishable key', () => {
+test('Supabase config resolves to restored original base URL and anon JWT key', () => {
   const { exports, createdWith } = loadConfigAndService();
   const cfg = exports.getSupabaseConfig();
   const expectedUrl = 'https://ezplykexaagissypwltx.supabase.co';

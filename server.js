@@ -10,6 +10,16 @@ app.use('/js', express.static(path.join(__dirname, 'js')));
 app.use('/icons', express.static(path.join(__dirname, 'icons')));
 app.use('/.well-known', express.static(path.join(__dirname, '.well-known')));
 
+app.get('/api/runtime-config.js', (req, res) => {
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  const cfg = {
+    url: (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim(),
+    key: (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '').trim()
+  };
+  res.send('window.__ENV_SUPABASE__ = ' + JSON.stringify(cfg) + ';');
+});
+
 app.get('/api/maps-config', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json({

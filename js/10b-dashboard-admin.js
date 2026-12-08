@@ -108,15 +108,16 @@
 
   async function _handleSaveUser(e) {
     e.preventDefault();
-    if (!D.formUsername.trim() || !D.formPhone.trim() || !D.formEmail.trim()) { Toast.error('يرجى ملء جميع الخانات الأساسية'); return; }
-    if (!D.formEmail.includes('@')) { Toast.error('يرجى إدخال بريد إلكتروني صحيح'); return; }
+    if (!D.formUsername.trim() || !D.formPhone.trim()) { Toast.error('يرجى إدخال الاسم ورقم الموبايل'); return; }
+    if (D.formEmail.trim() && !D.formEmail.includes('@')) { Toast.error('يرجى إدخال بريد إلكتروني صحيح'); return; }
     if (!D.editingUser && !D.formPassword) { Toast.error('يرجى تعيين كلمة مرور للحساب الجديد'); return; }
     try {
       D.isUsersLoading = true; _renderDashboardMain();
       var tables = getTableNames();
       var gpsReq = D.formRole === 'rep' ? !!D.formGpsRequired : false;
+      var cleanEmail = D.formEmail.trim() || null;
       if (D.editingUser) {
-        var upd = { username: D.formUsername.trim(), phone: D.formPhone.trim(), email: D.formEmail.trim(), role: D.formRole, approved: D.formApproved, tracking_enabled: gpsReq };
+        var upd = { username: D.formUsername.trim(), phone: D.formPhone.trim(), email: cleanEmail, role: D.formRole, approved: D.formApproved, tracking_enabled: gpsReq };
         if (D.formPassword.trim()) upd.password = D.formPassword.trim();
         var r = await supabaseClient.from(tables.users).update(upd).eq('id', D.editingUser.id);
         if (r.error && String(r.error.message || '').indexOf('tracking_enabled') !== -1) {
@@ -126,7 +127,7 @@
         if (r.error) throw r.error;
         Toast.success('تم تعديل حساب المندوب بنجاح');
       } else {
-        var newUser = { username: D.formUsername.trim(), phone: D.formPhone.trim(), email: D.formEmail.trim(), password: D.formPassword.trim(), role: D.formRole, approved: D.formApproved, tracking_enabled: gpsReq };
+        var newUser = { username: D.formUsername.trim(), phone: D.formPhone.trim(), email: cleanEmail, password: D.formPassword.trim(), role: D.formRole, approved: D.formApproved, tracking_enabled: gpsReq };
         var r = await supabaseClient.from(tables.users).insert([newUser]);
         if (r.error && String(r.error.message || '').indexOf('tracking_enabled') !== -1) {
           delete newUser.tracking_enabled;
@@ -428,7 +429,7 @@
       h += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">';
       h += '<div><label class="block text-xs font-bold text-text-muted mb-1">اسم المندوب (الكامل)</label><div class="relative"><span class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted pointer-events-none">' + icon('users', 'w-4 h-4') + '</span><input type="text" data-form-username value="' + escHtml(D.formUsername) + '" class="w-full bg-bg-main text-sm text-text-main border border-border-strong rounded-xl pr-10 pl-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all" placeholder="أحمد علي محمد" required /></div></div>';
       h += '<div><label class="block text-xs font-bold text-text-muted mb-1">رقم الموبايل</label><div class="relative"><span class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted pointer-events-none">' + icon('phone', 'w-4 h-4') + '</span><input type="tel" dir="ltr" data-form-phone value="' + escHtml(D.formPhone) + '" class="w-full bg-bg-main text-sm text-text-main border border-border-strong rounded-xl pr-10 pl-3 py-2.5 text-right focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all" placeholder="01xxxxxxxxx" required /></div></div>';
-      h += '<div><label class="block text-xs font-bold text-text-muted mb-1">البريد الإلكتروني</label><div class="relative"><span class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted pointer-events-none">' + icon('mail', 'w-4 h-4') + '</span><input type="email" dir="ltr" data-form-email value="' + escHtml(D.formEmail) + '" class="w-full bg-bg-main text-sm text-text-main border border-border-strong rounded-xl pr-10 pl-3 py-2.5 text-right focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all" placeholder="rep@apptest.com" required /></div></div>';
+      h += '<div><label class="block text-xs font-bold text-text-muted mb-1">البريد الإلكتروني <span class="font-normal opacity-75">(اختياري)</span></label><div class="relative"><span class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted pointer-events-none">' + icon('mail', 'w-4 h-4') + '</span><input type="email" dir="ltr" data-form-email value="' + escHtml(D.formEmail) + '" class="w-full bg-bg-main text-sm text-text-main border border-border-strong rounded-xl pr-10 pl-3 py-2.5 text-right focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all" placeholder="اختياري — rep@example.com" /></div></div>';
       h += '<div><label class="block text-xs font-bold text-text-muted mb-1">' + (D.editingUser ? 'كلمة المرور الجديدة (اتركه فارغاً بعدم التعديل)' : 'كلمة المرور') + '</label><div class="relative"><span class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted pointer-events-none">' + icon('lock', 'w-4 h-4') + '</span><input type="password" dir="ltr" data-form-password value="' + escHtml(D.formPassword) + '" class="w-full bg-bg-main text-sm text-text-main border border-border-strong rounded-xl pr-10 pl-10 py-2.5 text-right focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all" placeholder="' + (D.editingUser ? 'بلا تغيير' : '••••••••') + '"' + (!D.editingUser ? ' required' : '') + ' /><button type="button" data-toggle-user-form-pw class="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-main transition-colors cursor-pointer">' + icon('eye', 'w-4 h-4') + '</button></div></div>';
       h += '<div><label class="block text-xs font-bold text-text-muted mb-1">صلاحية الحساب</label>' + _renderCustomSelect({
         id: 'form-role',

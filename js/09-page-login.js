@@ -69,10 +69,10 @@
             </div>
           </div>
           <div>
-            <label class="block text-sm font-medium text-text-muted mb-1.5" for="reg-email">البريد الإلكتروني</label>
+            <label class="block text-sm font-medium text-text-muted mb-1.5" for="reg-email">البريد الإلكتروني <span class="text-xs opacity-75">(اختياري)</span></label>
             <div class="relative">
               <span class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted pointer-events-none">${icon('mail', 'w-5 h-5')}</span>
-              <input id="reg-email" type="email" dir="ltr" class="w-full bg-bg-main text-text-main border border-border-strong rounded-xl pr-10 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all" placeholder="">
+              <input id="reg-email" type="email" dir="ltr" class="w-full bg-bg-main text-text-main border border-border-strong rounded-xl pr-10 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all" placeholder="اختياري">
             </div>
           </div>
           <div>
@@ -99,10 +99,36 @@
           </div>
         </form>
 
-        <div class="mt-6 text-center">
+        <div class="mt-6 text-center space-y-2">
           <button id="login-toggle-mode" class="text-sm text-primary hover:text-primary-hover transition-colors cursor-pointer">
             ليس لديك حساب؟ إنشاء حساب جديد
           </button>
+          <div>
+            <button type="button" id="login-toggle-supa" class="text-[11px] text-text-muted hover:text-primary transition-colors cursor-pointer inline-flex items-center gap-1">
+              ${icon('database', 'w-3.5 h-3.5')}
+              <span>إعدادات ربط Supabase</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="login-supa-panel" class="hidden mt-4 p-4 rounded-xl bg-bg-main border border-border-strong space-y-3 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-text-main">ربط مشروع Supabase</span>
+            <span id="login-supa-badge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-primary/15 text-primary"></span>
+          </div>
+          <div>
+            <label class="block text-[11px] text-text-muted mb-1" for="login-supa-url">Supabase URL</label>
+            <input id="login-supa-url" type="text" dir="ltr" class="w-full bg-bg-surface text-text-main border border-border-strong rounded-lg px-3 py-2 text-[11px] font-mono focus:outline-none focus:ring-1 focus:ring-primary" placeholder="https://your-project.supabase.co">
+          </div>
+          <div>
+            <label class="block text-[11px] text-text-muted mb-1" for="login-supa-key">Supabase Anon Key</label>
+            <input id="login-supa-key" type="text" dir="ltr" class="w-full bg-bg-surface text-text-main border border-border-strong rounded-lg px-3 py-2 text-[11px] font-mono focus:outline-none focus:ring-1 focus:ring-primary" placeholder="eyJ...">
+          </div>
+          <div class="flex gap-2">
+            <button type="button" id="login-supa-save" class="flex-1 bg-primary hover:bg-primary-hover text-white font-bold py-2 px-3 rounded-lg cursor-pointer">حفظ واختبار الاتصال</button>
+            <button type="button" id="login-supa-reset" class="px-3 py-2 rounded-lg border border-border-strong text-text-muted hover:text-text-main font-bold cursor-pointer">افتراضي</button>
+          </div>
+          <div id="login-supa-msg" class="hidden text-[11px] leading-relaxed"></div>
         </div>
       </div>
     </div>`;
@@ -247,8 +273,12 @@
       const pw = document.getElementById('reg-password').value.trim();
       const confirm = document.getElementById('reg-confirm').value.trim();
 
-      if (!name || !phone || !email || !pw || !confirm) {
-        Toast.error('الرجاء ملء جميع الحقول');
+      if (!name || !phone || !pw || !confirm) {
+        Toast.error('الرجاء ملء جميع الحقول المطلوبة');
+        return;
+      }
+      if (email && !email.includes('@')) {
+        Toast.error('يرجى إدخال بريد إلكتروني صحيح');
         return;
       }
       if (pw !== confirm) {
@@ -266,7 +296,7 @@
         const { error } = await supabaseClient.from(tables.users).insert([{
           username: name,
           phone: phone,
-          email: email,
+          email: email || null,
           password: pw,
           role: 'rep',
           approved: false,
@@ -299,5 +329,72 @@
         btn.disabled = false;
         btn.innerHTML = icon('user-plus', 'w-5 h-5') + '<span>إنشاء حساب جديد</span>';
       }
+    });
+
+    const supaPanel = document.getElementById('login-supa-panel');
+    const supaUrlIn = document.getElementById('login-supa-url');
+    const supaKeyIn = document.getElementById('login-supa-key');
+    const supaBadge = document.getElementById('login-supa-badge');
+    const supaMsg = document.getElementById('login-supa-msg');
+
+    function refreshSupaPanelFields() {
+      const cfg = getSupabaseConfig();
+      const isCustom = !!(localStorage.getItem('dev_supabase_url') || localStorage.getItem('dev_supabase_key'));
+      supaUrlIn.value = cfg.url || '';
+      supaKeyIn.value = cfg.key || '';
+      supaBadge.textContent = isCustom ? 'مخصص' : 'افتراضي';
+      supaBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded ' + (isCustom ? 'bg-amber-500/15 text-amber-500' : 'bg-primary/15 text-primary');
+    }
+
+    document.getElementById('login-toggle-supa').addEventListener('click', function() {
+      supaPanel.classList.toggle('hidden');
+      if (!supaPanel.classList.contains('hidden')) {
+        refreshSupaPanelFields();
+      }
+    });
+
+    document.getElementById('login-supa-save').addEventListener('click', async function() {
+      const rawUrl = normalizeSupabaseUrl(supaUrlIn.value);
+      const rawKey = supaKeyIn.value.trim();
+      if (!rawUrl || !rawKey) {
+        Toast.error('يرجى إدخال رابط Supabase والمفتاح');
+        return;
+      }
+      const enc = encryptConfig(rawUrl, rawKey);
+      localStorage.setItem('dev_supabase_url', enc.url);
+      localStorage.setItem('dev_supabase_key', enc.key);
+      recreateClient();
+      refreshSupaPanelFields();
+
+      supaMsg.className = 'text-[11px] text-primary leading-relaxed';
+      supaMsg.textContent = 'جاري فحص الاتصال بجدول المستخدمين...';
+      supaMsg.classList.remove('hidden');
+
+      try {
+        const tables = getTableNames();
+        const res = await supabaseClient.from(tables.users).select('id').limit(1);
+        if (res.error) {
+          supaMsg.className = 'text-[11px] text-red-500 leading-relaxed';
+          supaMsg.textContent = 'تعذر الوصول لجدول المستخدمين (' + tables.users + '): ' + res.error.message;
+        } else {
+          supaMsg.className = 'text-[11px] text-emerald-500 leading-relaxed';
+          supaMsg.textContent = 'تم الربط بنجاح! يمكنك تسجيل الدخول الآن.';
+          Toast.success('تم ربط قاعدة البيانات بنجاح');
+        }
+      } catch (err) {
+        supaMsg.className = 'text-[11px] text-red-500 leading-relaxed';
+        supaMsg.textContent = 'فشل الاتصال: ' + (err.message || '');
+      }
+    });
+
+    document.getElementById('login-supa-reset').addEventListener('click', function() {
+      localStorage.removeItem('dev_supabase_url');
+      localStorage.removeItem('dev_supabase_key');
+      recreateClient();
+      refreshSupaPanelFields();
+      supaMsg.className = 'text-[11px] text-text-muted leading-relaxed';
+      supaMsg.textContent = 'تمت الاستعادة إلى الإعداد الافتراضي.';
+      supaMsg.classList.remove('hidden');
+      Toast.info('تمت استعادة إعدادات Supabase الافتراضية');
     });
   }

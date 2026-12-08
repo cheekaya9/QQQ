@@ -43,8 +43,13 @@
     async login(phone, password, remember) {
       this.isLoading = true;
       try {
-        const cleanInput = phone.trim();
-        const cleanPassword = password.trim();
+        const rawInput = String(phone || '').trim().replace(/[\u0660-\u0669]/g, function(d) {
+          return String('\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d));
+        }).replace(/[\u06F0-\u06F9]/g, function(d) {
+          return String('\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(d));
+        });
+        const cleanInput = rawInput;
+        const cleanPassword = String(password || '').trim();
         const tables = getTableNames();
         const looksLikeEmail = cleanInput.includes('@');
 
@@ -53,11 +58,24 @@
         let lookupError = null;
 
         try {
-          const { data, error } = await supabaseClient
+          const orFilter = 'phone.eq."' + cleanInput + '",username.eq."' + cleanInput + '",email.eq."' + cleanInput + '"';
+          let { data, error } = await supabaseClient
             .from(tables.users)
             .select('*')
-            .or('phone.eq."' + cleanInput + '",username.eq."' + cleanInput + '",email.eq."' + cleanInput + '"')
+            .or(orFilter)
             .maybeSingle();
+
+          if (error && (error.code === 'PGRST116' || String(error.message || '').includes('multiple'))) {
+            const multiRes = await supabaseClient
+              .from(tables.users)
+              .select('*')
+              .or(orFilter)
+              .limit(1);
+            if (!multiRes.error && Array.isArray(multiRes.data)) {
+              data = multiRes.data[0] || null;
+              error = null;
+            }
+          }
 
           if (error) {
             if (error.message.includes('relation "public.users" does not exist') || error.message.includes('Could not find the table') || error.code === '42P01' || error.code === 'PGRST205') {
@@ -85,19 +103,23 @@
 
         if (publicUser && publicUser.password) {
           let passwordMatch = false;
-          const storedPass = publicUser.password || '';
-          if (storedPass.startsWith('$2') && typeof bcrypt !== 'undefined') {
+          const storedPass = String(publicUser.password || '');
+          if (storedPass.startsWith('$2')) {
+            if (typeof bcrypt === 'undefined') {
+              return { success: false, error: 'مكتبة التحقق من كلمة المرور غير محملة، يرجى تحديث الصفحة والمحاولة مجدداً.' };
+            }
             passwordMatch = typeof bcrypt.compare === 'function'
               ? await bcrypt.compare(cleanPassword, storedPass)
               : bcrypt.compareSync(cleanPassword, storedPass);
           } else {
             passwordMatch = storedPass === cleanPassword;
           }
-          if (!passwordMatch) {
-            return { success: false, error: 'بيانات الدخول غير صحيحة (رقم الهاتف أو كلمة المرور خاطئة).' };
+          if (passwordMatch) {
+            finalUser = publicUser;
           }
-          finalUser = publicUser;
-        } else if (resolvedEmail && supabaseClient && supabaseClient.auth) {
+        }
+
+        if (!finalUser && resolvedEmail && supabaseClient && supabaseClient.auth) {
           const { data: authData, error: authErr } = await supabaseClient.auth.signInWithPassword({
             email: resolvedEmail,
             password: cleanPassword
@@ -119,13 +141,15 @@
               parent_id: null,
               created_at: au.created_at || new Date().toISOString()
             };
-          } else {
+          } else if (!publicUser || !publicUser.password) {
             if (authErr && String(authErr.message || '').toLowerCase().includes('email not confirmed')) {
               return { success: false, error: 'البريد الإلكتروني غير مؤكد في Supabase Authentication.' };
             }
             return { success: false, error: 'بيانات الدخول غير صحيحة (البريد/الموبايل أو كلمة المرور خاطئة).' };
           }
-        } else {
+        }
+
+        if (!finalUser) {
           if (publicTableMissing) {
             return { success: false, error: 'جدول المستخدمين "users" غير موجود في قاعدة بيانات Supabase الخاصة بك.' };
           }
