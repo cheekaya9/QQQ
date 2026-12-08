@@ -179,7 +179,7 @@ A single-page application (SPA) for managing courier shipments in Arabic, featur
 ### Supabase Configuration (in `01-config.js`)
 ```javascript
 const CONFIG = {
-  SUPABASE_URL: 'https://iodyohssotttmbrapgbk.supabase.co', // Base64 encoded
+  SUPABASE_URL: 'https://ezplykexaagissypwltx.supabase.co', // Base64 encoded
   SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...', // Base64 encoded
   TABLES: {
     INVOICES: 'invoices',

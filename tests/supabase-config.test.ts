@@ -97,11 +97,11 @@ function loadAuthModule(opts: {
   };
 }
 
-test('Supabase config resolves to restored original base URL and anon JWT key', () => {
+test('Supabase config resolves to configured base URL and publishable key', () => {
   const { exports, createdWith } = loadConfigAndService();
   const cfg = exports.getSupabaseConfig();
-  const expectedUrl = 'https://iodyohssotttmbrapgbk.supabase.co';
-  const expectedKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlvZHlvaHNzb3R0dG1icmFwZ2JrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQyMDQ0NTUsImV4cCI6MjA5OTc4MDQ1NX0.ShnO651T3bZeov86r1XsymT-Q5JE454SX_yD01WQvZ4';
+  const expectedUrl = 'https://ezplykexaagissypwltx.supabase.co';
+  const expectedKey = 'sb_publishable__vHtWmCiLe3r93plldKS2A_hHwsY7_r';
   assert.equal(cfg.url, expectedUrl);
   assert.equal(cfg.key, expectedKey);
   assert.deepEqual(createdWith, {

@@ -19,8 +19,8 @@
   }
 
   function getConfig() {
-    const envUrl = normalizeSupabaseUrl(decode(ENC_URL) || 'https://iodyohssotttmbrapgbk.supabase.co');
-    const envKey = decode(ENC_KEY) || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlvZHlvaHNzb3R0dG1icmFwZ2JrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQyMDQ0NTUsImV4cCI6MjA5OTc4MDQ1NX0.ShnO651T3bZeov86r1XsymT-Q5JE454SX_yD01WQvZ4';
+    const envUrl = normalizeSupabaseUrl(decode(ENC_URL) || 'https://ezplykexaagissypwltx.supabase.co');
+    const envKey = decode(ENC_KEY) || 'sb_publishable__vHtWmCiLe3r93plldKS2A_hHwsY7_r';
     return {
       url: envUrl,
       key: envKey,
