@@ -813,6 +813,7 @@
 
       if (window.GpsTracker) {
         var gpsOn = GpsTracker.isActive;
+        var gpsMand = GpsTracker.isMandatory();
         var gpsText = GpsTracker.lastLat != null ? (GpsTracker.lastLat.toFixed(5) + ', ' + GpsTracker.lastLng.toFixed(5)) : (GpsTracker.lastError || (gpsOn ? 'جاري تحديد الموقع...' : 'متوقف — اضغط لتفعيل التتبع'));
         h += '<div class="bg-bg-surface border ' + (gpsOn ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-border-subtle') + ' rounded-xl px-2.5 py-1.5 mb-2 shadow-sm flex items-center justify-between gap-2">';
         h += '<div class="flex items-center gap-1.5 min-w-0">';
