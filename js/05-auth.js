@@ -52,6 +52,38 @@
         const cleanPassword = String(password || '').trim();
         const tables = getTableNames();
         const looksLikeEmail = cleanInput.includes('@');
+        const USER_COLS = 'id,auth_id,username,phone,email,role,approved,tracking_enabled,parent_id,created_at';
+
+        // (1) Supabase Auth أولاً: جلسة حقيقية تحميها سياسات الأمان؛ البريد يُستخرج من الدالة login_email
+        try {
+          let authEmail = '';
+          try {
+            const er = await supabaseClient.rpc('login_email', { p_identifier: cleanInput });
+            if (!er.error && er.data) authEmail = String(er.data);
+          } catch (e) {}
+          if (!authEmail) authEmail = looksLikeEmail ? cleanInput : (/^[0-9+]{6,20}$/.test(cleanInput) ? cleanInput + '@qqq.app' : '');
+          if (authEmail && supabaseClient && supabaseClient.auth) {
+            const ar = await supabaseClient.auth.signInWithPassword({ email: authEmail, password: cleanPassword });
+            if (ar.error && /not confirmed/i.test(String(ar.error.message || ''))) {
+              return { success: false, error: 'البريد الإلكتروني غير مؤكد في Supabase Authentication.' };
+            }
+            if (!ar.error && ar.data && ar.data.user) {
+              const pr = await supabaseClient.from(tables.users).select(USER_COLS).eq('auth_id', ar.data.user.id).maybeSingle();
+              const prof = pr && pr.data;
+              if (prof) {
+                if (prof.approved !== true) {
+                  supabaseClient.auth.signOut().catch(function() {});
+                  return { success: false, error: 'حسابك موجود ولكنه غير مفعل بعد من قبل الإدارة.' };
+                }
+                this.user = prof;
+                if (remember) localStorage.setItem('courier_user', JSON.stringify(prof));
+                else sessionStorage.setItem('courier_user', JSON.stringify(prof));
+                return { success: true };
+              }
+              supabaseClient.auth.signOut().catch(function() {});
+            }
+          }
+        } catch (e) { /* ننتقل للمسار القديم أدناه */ }
 
         let publicUser = null;
         let publicTableMissing = false;
@@ -163,6 +195,7 @@
           return { success: false, error: 'حسابك موجود ولكنه غير مفعل بعد من قبل الإدارة.' };
         }
 
+        finalUser = Object.assign({}, finalUser); delete finalUser.password; // لا نحفظ كلمة المرور في المتصفح
         this.user = finalUser;
         if (remember) {
           localStorage.setItem('courier_user', JSON.stringify(finalUser));
@@ -183,13 +216,13 @@
         const tables = getTableNames();
         let res = await supabaseClient
           .from(tables.users)
-          .select('*')
+          .select('id,auth_id,username,phone,email,role,approved,tracking_enabled,parent_id,created_at')
           .eq('id', this.user.id)
           .maybeSingle();
         if ((res.error || !res.data) && this.user.email) {
           res = await supabaseClient
             .from(tables.users)
-            .select('*')
+            .select('id,auth_id,username,phone,email,role,approved,tracking_enabled,parent_id,created_at')
             .eq('email', this.user.email)
             .maybeSingle();
         }

@@ -62,6 +62,19 @@
     };
   }
 
+  // استدعاء دوال الخادم (admin-users / self-register) — جلسة Auth الحالية تُرسل تلقائياً
+  async function callEdgeFunction(name, body) {
+    const r = await supabaseClient.functions.invoke(name, { body: body });
+    if (r.error) {
+      let msg = r.error.message || 'فشلت العملية';
+      try { const j = await r.error.context.json(); if (j && j.error) msg = j.error; } catch (e) {}
+      throw new Error(msg);
+    }
+    if (r.data && r.data.error) throw new Error(r.data.error);
+    return r.data;
+  }
+  function callAdminUsers(body) { return callEdgeFunction('admin-users', body); }
+
   function encryptConfig(rawUrl, rawKey) {
     return { url: encode(rawUrl), key: encode(rawKey) };
   }

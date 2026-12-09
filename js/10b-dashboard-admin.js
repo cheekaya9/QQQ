@@ -99,7 +99,7 @@
     D.isUsersLoading = true;
     try {
       var tables = getTableNames();
-      var result = await supabaseClient.from(tables.users).select('*').order('created_at', { ascending: false });
+      var result = await supabaseClient.from(tables.users).select('id,auth_id,username,phone,email,role,approved,tracking_enabled,parent_id,created_at').order('created_at', { ascending: false });
       if (result.error) { Toast.error('حدث خطأ أثناء جلب حسابات المناديب'); }
       else { D.usersList = result.data || []; }
     } catch(e) { Toast.error('أخفق الاتصال بالخادم لجلب المناديب'); }
@@ -113,27 +113,16 @@
     if (!D.editingUser && !D.formPassword) { Toast.error('يرجى تعيين كلمة مرور للحساب الجديد'); return; }
     try {
       D.isUsersLoading = true; _renderDashboardMain();
-      var tables = getTableNames();
       var gpsReq = D.formRole === 'rep' ? !!D.formGpsRequired : false;
-      var cleanEmail = D.formEmail.trim() || null;
       if (D.editingUser) {
-        var upd = { username: D.formUsername.trim(), phone: D.formPhone.trim(), email: cleanEmail, role: D.formRole, approved: D.formApproved, tracking_enabled: gpsReq };
+        var upd = { action: 'update', id: D.editingUser.id, username: D.formUsername.trim(), phone: D.formPhone.trim(), role: D.formRole, approved: D.formApproved };
         if (D.formPassword.trim()) upd.password = D.formPassword.trim();
-        var r = await supabaseClient.from(tables.users).update(upd).eq('id', D.editingUser.id);
-        if (r.error && String(r.error.message || '').indexOf('tracking_enabled') !== -1) {
-          delete upd.tracking_enabled;
-          r = await supabaseClient.from(tables.users).update(upd).eq('id', D.editingUser.id);
-        }
-        if (r.error) throw r.error;
+        await callAdminUsers(upd);
+        if (D.formRole === 'rep') await callAdminUsers({ action: 'gps', id: D.editingUser.id, enabled: gpsReq });
         Toast.success('تم تعديل حساب المندوب بنجاح');
       } else {
-        var newUser = { username: D.formUsername.trim(), phone: D.formPhone.trim(), email: cleanEmail, password: D.formPassword.trim(), role: D.formRole, approved: D.formApproved, tracking_enabled: gpsReq };
-        var r = await supabaseClient.from(tables.users).insert([newUser]);
-        if (r.error && String(r.error.message || '').indexOf('tracking_enabled') !== -1) {
-          delete newUser.tracking_enabled;
-          r = await supabaseClient.from(tables.users).insert([newUser]);
-        }
-        if (r.error) throw r.error;
+        var created = await callAdminUsers({ action: 'create', username: D.formUsername.trim(), phone: D.formPhone.trim(), password: D.formPassword.trim(), role: D.formRole, approved: D.formApproved });
+        if (D.formRole === 'rep' && !gpsReq && created && created.id) await callAdminUsers({ action: 'gps', id: created.id, enabled: false });
         Toast.success('تم إنشاء حساب المندوب الجديد بنجاح');
       }
       _resetUserForm();
@@ -147,9 +136,7 @@
     if (!confirm('هل أنت متأكد من حذف حساب المندوب "' + username + '" نهائياً؟')) return;
     try {
       D.isUsersLoading = true; _renderDashboardMain();
-      var tables = getTableNames();
-      var r = await supabaseClient.from(tables.users).delete().eq('id', userId);
-      if (r.error) throw r.error;
+      await callAdminUsers({ action: 'delete', id: userId });
       Toast.success('تم حذف حساب المندوب بنجاح');
       await _fetchUsers();
       _renderDashboardMain();
@@ -162,9 +149,7 @@
     D.usersList = D.usersList.map(function(x) { return x.id === u.id ? Object.assign({}, x, { approved: newVal }) : x; });
     _renderDashboardMain();
     try {
-      var tables = getTableNames();
-      var r = await supabaseClient.from(tables.users).update({ approved: newVal }).eq('id', u.id);
-      if (r.error) throw r.error;
+      await callAdminUsers({ action: 'approve', id: u.id, approved: newVal });
       Toast.success(newVal ? 'تم تفعيل الحساب بنجاح' : 'تم إيقاف الحساب بنجاح');
     } catch(e) {
       Toast.error('فشل تغيير حالة الحساب: ' + (e.message || ''));
@@ -178,9 +163,7 @@
     D.usersList = D.usersList.map(function(x) { return x.id === u.id ? Object.assign({}, x, { tracking_enabled: newVal }) : x; });
     _renderDashboardMain();
     try {
-      var tables = getTableNames();
-      var r = await supabaseClient.from(tables.users).update({ tracking_enabled: newVal }).eq('id', u.id);
-      if (r.error) throw r.error;
+      await callAdminUsers({ action: 'gps', id: u.id, enabled: newVal });
       Toast.success(newVal ? ('تم إجبار تفعيل GPS لحساب ' + (u.username || '')) : ('تم تجاهل إلزام GPS لحساب ' + (u.username || '')));
     } catch(e) {
       Toast.error('فشل تغيير إعداد GPS: ' + (e.message || ''));

@@ -1086,21 +1086,9 @@
         }
         var tables = getTableNames();
         if (wantsPassChange) {
-          var currentHash = Auth.user.password;
-          if (!currentHash && typeof Auth.user.id === 'number') {
-            var uRes = await supabaseClient.from(tables.users).select('password').eq('id', Auth.user.id).maybeSingle();
-            if (!uRes.error && uRes.data) currentHash = uRes.data.password || '';
-          }
+          // التحقق من كلمة المرور القديمة عبر Supabase Auth (جلسة منفصلة لا تمس الجلسة الحالية)
           var oldMatches = false;
-          if (currentHash) {
-            if (currentHash.startsWith('$2') && typeof bcrypt !== 'undefined') {
-              oldMatches = typeof bcrypt.compare === 'function'
-                ? await bcrypt.compare(oldPass, currentHash)
-                : bcrypt.compareSync(oldPass, currentHash);
-            } else {
-              oldMatches = currentHash === oldPass;
-            }
-          } else if (Auth.user.email && typeof getSupabaseConfig === 'function' && window.supabase) {
+          if (Auth.user.email && typeof getSupabaseConfig === 'function' && window.supabase) {
             var cfg = getSupabaseConfig();
             var verifier = window.supabase.createClient(cfg.url, cfg.key, {
               auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
@@ -1109,22 +1097,18 @@
             oldMatches = !vRes.error && !!(vRes.data && vRes.data.user);
           }
           if (!oldMatches) { Toast.error('كلمة المرور القديمة غير صحيحة'); return; }
-          if (supabaseClient && supabaseClient.auth) {
-            var sessRes = await supabaseClient.auth.getSession();
-            if (sessRes && sessRes.data && sessRes.data.session) {
-              var updAuthRes = await supabaseClient.auth.updateUser({ password: pass });
-              if (updAuthRes.error) throw updAuthRes.error;
-            }
-          }
+          var sessRes = await supabaseClient.auth.getSession();
+          if (!(sessRes && sessRes.data && sessRes.data.session)) { Toast.error('انتهت الجلسة، سجّل الدخول من جديد'); return; }
+          var updAuthRes = await supabaseClient.auth.updateUser({ password: pass });
+          if (updAuthRes.error) throw updAuthRes.error;
         }
         var updates = { phone: phone };
-        if (wantsPassChange) updates.password = pass;
-        if (typeof Auth.user.id === 'number') {
+        if (wantsPassChange) updates.password = ''; // كلمة المرور تُحفظ في Auth فقط
+        if (Auth.user.id) {
           var r = await supabaseClient.from(tables.users).update(updates).eq('id', Auth.user.id);
           if (r.error) throw r.error;
         }
         Auth.user.phone = phone;
-        if (wantsPassChange) Auth.user.password = pass;
         if (localStorage.getItem('courier_user')) localStorage.setItem('courier_user', JSON.stringify(Auth.user));
         if (sessionStorage.getItem('courier_user')) sessionStorage.setItem('courier_user', JSON.stringify(Auth.user));
         if (wantsPassChange && localStorage.getItem('loginPassword') !== null) localStorage.setItem('loginPassword', pass);

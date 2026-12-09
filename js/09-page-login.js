@@ -292,22 +292,17 @@
       btn.innerHTML = '<svg class="w-5 h-5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" stroke-dasharray="31.42" stroke-dashoffset="10" /></svg>';
 
       try {
-        const tables = getTableNames();
-        const { error } = await supabaseClient.from(tables.users).insert([{
-          username: name,
-          phone: phone,
-          email: email || null,
-          password: pw,
-          role: 'rep',
-          approved: false,
-        }]);
-
-        if (error) {
-          if (error.message.includes('duplicate')) {
-            Toast.error('رقم الموبايل أو البريد الإلكتروني مسجل بالفعل');
-          } else {
-            Toast.error('حدث خطأ أثناء إنشاء الحساب: ' + error.message);
-          }
+        if (pw.length < 8) {
+          Toast.error('كلمة المرور يجب ألا تقل عن 8 أحرف');
+          btn.disabled = false;
+          btn.innerHTML = icon('user-plus', 'w-5 h-5') + '<span>إنشاء حساب جديد</span>';
+          return;
+        }
+        let regError = null;
+        try { await callEdgeFunction('self-register', { name: name, phone: phone, password: pw }); }
+        catch (re) { regError = re; }
+        if (regError) {
+          Toast.error('حدث خطأ أثناء إنشاء الحساب: ' + (regError.message || ''));
           btn.disabled = false;
           btn.innerHTML = icon('user-plus', 'w-5 h-5') + '<span>إنشاء حساب جديد</span>';
           return;
