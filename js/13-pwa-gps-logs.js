@@ -1846,27 +1846,34 @@
 
       var h = '<div class="space-y-2.5">';
       h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-2.5 space-y-2 shadow-sm">';
-      h += '<div class="flex items-center justify-between gap-2">';
       h += '<div class="flex items-center gap-1.5 text-xs font-bold text-text-main">' + icon('history', 'w-4 h-4 text-primary') + '<span>سجل إضافات وتعديلات الإدارة والتسكين</span></div>';
-      h += '<button type="button" data-audit-refresh class="px-2.5 py-1.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0">' + icon('refresh-cw', 'w-3.5 h-3.5') + ' تحديث</button>';
-      h += '</div>';
 
-      // Day filter + action filter + search
-      h += '<div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">';
-      h += '<input type="text" data-audit-search value="' + escHtml(this.filters.search) + '" placeholder="بحث بالعميل، الكود، الموظف، الزون..." class="bg-bg-main text-xs text-text-main border border-border-strong rounded-lg px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-primary" />';
-      h += '<select data-audit-day class="bg-bg-main text-xs font-bold text-text-main border border-border-strong rounded-lg px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-primary">';
-      h += '<option value="all"' + (this.filters.day === 'all' ? ' selected' : '') + '>كل الأيام (' + enNum(all.length) + ')</option>';
-      h += '<option value="today"' + (this.filters.day === 'today' ? ' selected' : '') + '>اليوم فقط (' + enNum(daysMap[todayStr] || 0) + ')</option>';
-      dayKeys.forEach(function (dk) {
-        h += '<option value="' + escHtml(dk) + '"' + (ShipmentAuditTracker.filters.day === dk ? ' selected' : '') + '>' + escHtml(ShipmentAuditTracker._formatDayLabel(dk)) + ' (' + enNum(daysMap[dk]) + ')</option>';
+      // بحث + قائمتان منسدلتان (الأيام / العمليات) بجانب بعض بنفس تصميم قوائم الزون والراسل واليومية
+      h += '<div class="space-y-1.5">';
+      h += '<input type="text" data-audit-search value="' + escHtml(this.filters.search) + '" placeholder="بحث بالعميل، الكود، الموظف، الزون..." class="w-full bg-bg-main text-xs text-text-main border border-border-strong rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary" />';
+      h += '<div class="grid grid-cols-2 gap-1.5">';
+      var auditDayOpts = [
+        { value: 'today', label: 'اليوم فقط', count: daysMap[todayStr] || 0 }
+      ].concat(dayKeys.map(function (dk) {
+        return { value: dk, label: ShipmentAuditTracker._formatDayLabel(dk), count: daysMap[dk] };
+      }));
+      var auditActionOpts = [
+        { value: 'added', label: 'إضافة وتسكين شحنات' },
+        { value: 'updated', label: 'تعديل وتحديث بيانات' }
+      ];
+      h += _renderCustomSelect({
+        id: 'audit-day', label: 'الأيام', placeholder: 'كل الأيام (' + enNum(all.length) + ')', iconName: 'calendar',
+        value: this.filters.day || 'all', variant: 'filter', compact: true,
+        emptyOption: { value: 'all', label: 'كل الأيام', count: all.length },
+        options: auditDayOpts, searchPlaceholder: 'ابحث عن اليوم...'
       });
-      h += '</select>';
-      h += '<select data-audit-action class="bg-bg-main text-xs font-bold text-text-main border border-border-strong rounded-lg px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-primary">';
-      h += '<option value="all"' + (this.filters.action === 'all' ? ' selected' : '') + '>كل العمليات</option>';
-      h += '<option value="added"' + (this.filters.action === 'added' ? ' selected' : '') + '>إضافة وتسكين شحنات</option>';
-      h += '<option value="updated"' + (this.filters.action === 'updated' ? ' selected' : '') + '>تعديل وتحديث بيانات</option>';
-      h += '</select>';
-      h += '</div></div>';
+      h += _renderCustomSelect({
+        id: 'audit-action', label: 'العمليات', placeholder: 'كل العمليات', iconName: 'sliders',
+        value: this.filters.action || 'all', variant: 'filter', compact: true,
+        emptyOption: { value: 'all', label: 'كل العمليات' },
+        options: auditActionOpts, searchable: false
+      });
+      h += '</div></div></div>';
 
       if (filtered.length === 0) {
         h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-8 text-center text-xs text-text-muted">لا توجد حركات إضافة أو تعديل مسجلة وفق الفلتر المختار.</div>';

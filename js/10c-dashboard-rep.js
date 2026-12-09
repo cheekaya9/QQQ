@@ -813,7 +813,6 @@
 
       if (window.GpsTracker) {
         var gpsOn = GpsTracker.isActive;
-        var gpsMand = GpsTracker.isMandatory();
         var gpsText = GpsTracker.lastLat != null ? (GpsTracker.lastLat.toFixed(5) + ', ' + GpsTracker.lastLng.toFixed(5)) : (GpsTracker.lastError || (gpsOn ? 'جاري تحديد الموقع...' : 'متوقف — اضغط لتفعيل التتبع'));
         h += '<div class="bg-bg-surface border ' + (gpsOn ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-border-subtle') + ' rounded-xl px-2.5 py-1.5 mb-2 shadow-sm flex items-center justify-between gap-2">';
         h += '<div class="flex items-center gap-1.5 min-w-0">';
@@ -821,10 +820,6 @@
         h += '<div class="min-w-0"><div class="text-[10px] font-bold text-text-main flex items-center gap-1">' + (gpsOn ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span><span>GPS نشط</span>' : '<span>مشاركة GPS</span>') + (gpsMand ? '<span class="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-500 text-[9px] font-bold">إلزامي من الإدارة</span>' : '') + '</div>';
         h += '<div id="rep-gps-coords" class="text-[9px] text-text-muted truncate tabular-nums" dir="ltr">' + escHtml(gpsText) + '</div></div></div>';
         h += '<div class="flex items-center gap-1 shrink-0">';
-        if (gpsOn) h += '<button type="button" data-gps-ping class="px-2 py-1 rounded-lg border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary text-[10px] font-bold cursor-pointer">تحديث</button>';
-        if (!gpsMand) {
-          h += '<button type="button" data-gps-toggle class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition-colors ' + (gpsOn ? 'bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-500' : 'bg-emerald-600 hover:bg-emerald-500 text-white') + '">' + (gpsOn ? 'إيقاف' : 'تفعيل GPS') + '</button>';
-        }
         h += '</div></div>';
       }
     }

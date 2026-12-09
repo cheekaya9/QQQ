@@ -457,7 +457,13 @@
         if (window.GpsTracker && GpsTracker.isMandatory() && !GpsTracker.isVerifiedActive()) {
           GpsTracker.requestMandatoryFix(true);
         }
+        if (Auth.user && Auth.user.role === 'rep' && window.ShipmentAuditTracker) {
+          return ShipmentAuditTracker.fetchLogs(D.shipments).then(function(logs) { D.shipmentLogs = logs; });
+        }
+      }).then(function() {
         _renderDashboardMain();
+        if (btn) btn.classList.remove('animate-spin', 'text-primary');
+      }).catch(function() {
         if (btn) btn.classList.remove('animate-spin', 'text-primary');
       });
     });
@@ -911,6 +917,18 @@
         _saveFilters();
         D._skipStatAnim = true;
         _renderDashboardMain();
+      },
+      'audit-day': function(val) {
+        if (!window.ShipmentAuditTracker) return;
+        ShipmentAuditTracker.filters.day = val || 'all';
+        D._skipStatAnim = true;
+        _renderDashboardMain();
+      },
+      'audit-action': function(val) {
+        if (!window.ShipmentAuditTracker) return;
+        ShipmentAuditTracker.filters.action = val || 'all';
+        D._skipStatAnim = true;
+        _renderDashboardMain();
       }
     });
 
@@ -956,23 +974,6 @@
       gpsGateLogout.addEventListener('click', function() { Auth.logout(); navigate('/login'); });
     }
 
-    var gpsToggleBtn = document.querySelector('[data-gps-toggle]');
-    if (gpsToggleBtn && window.GpsTracker) {
-      gpsToggleBtn.addEventListener('click', function() {
-        if (GpsTracker.isActive) {
-          if (GpsTracker.stop()) Toast.info('تم إيقاف مشاركة الموقع');
-        } else {
-          GpsTracker.start(false);
-        }
-        D._skipStatAnim = true;
-        _renderDashboardMain();
-      });
-    }
-    var gpsPingBtn = document.querySelector('[data-gps-ping]');
-    if (gpsPingBtn && window.GpsTracker) {
-      gpsPingBtn.addEventListener('click', function() { GpsTracker.pingNow(); });
-    }
-
     if (D.repSubTab === 'calls' && window.CallTracker) {
       _bindCallLogEvents(function() { D._skipStatAnim = true; _renderDashboardMain(); });
     }
@@ -998,24 +999,6 @@
           var el = document.querySelector('[data-audit-search]');
           if (el) { el.focus(); el.setSelectionRange(val.length, val.length); }
         }, 220);
-      });
-    }
-    var ad = document.querySelector('[data-audit-day]');
-    if (ad) ad.addEventListener('change', function() { ShipmentAuditTracker.filters.day = this.value; _renderDashboardMain(); });
-    var aa = document.querySelector('[data-audit-action]');
-    if (aa) aa.addEventListener('change', function() { ShipmentAuditTracker.filters.action = this.value; _renderDashboardMain(); });
-    var ar = document.querySelector('[data-audit-refresh]');
-    if (ar) {
-      ar.addEventListener('click', function() {
-        D.shipmentLogsLoading = true;
-        _renderDashboardMain();
-        _fetchShipments(true).then(function() {
-          return ShipmentAuditTracker.fetchLogs(D.shipments);
-        }).then(function(logs) {
-          D.shipmentLogs = logs;
-          D.shipmentLogsLoading = false;
-          _renderDashboardMain();
-        });
       });
     }
   }
