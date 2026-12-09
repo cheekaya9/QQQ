@@ -411,7 +411,7 @@
 
     root_html += '<header id="app-header" class="bg-bg-surface border-b border-border-subtle sticky top-0 z-40 h-12 sm:h-14 px-2.5 sm:px-4 flex items-center shadow-sm transition-colors duration-200">';
     root_html += '<div class="max-w-5xl mx-auto w-full flex justify-between items-center gap-2">';
-    root_html += '<div class="flex items-center gap-2 min-w-0"><div class="bg-primary/15 border border-primary/25 p-1.5 rounded-lg shrink-0">' + icon('truck', 'w-4 h-4 sm:w-5 sm:h-5 text-primary') + '</div><div class="min-w-0"><h1 class="font-extrabold text-text-main text-xs sm:text-base leading-tight truncate">إدارة الشحنات</h1><p class="text-[10px] sm:text-xs text-text-muted truncate leading-tight">مرحباً، ' + escHtml(user.username) + '</p></div></div>';
+    root_html += '<div class="flex items-center gap-2 min-w-0"><div class="bg-primary/15 border border-primary/25 p-1.5 rounded-lg shrink-0">' + icon('truck', 'w-4 h-4 sm:w-5 sm:h-5 text-primary') + '</div><div class="min-w-0"><h1 class="font-extrabold text-text-main text-xs sm:text-base leading-tight truncate">' + escHtml(getPanelTitle(user && user.role)) + '</h1><p class="text-[10px] sm:text-xs text-text-muted truncate leading-tight">مرحباً، ' + escHtml(user.username) + '</p></div></div>';
     root_html += '<div class="flex items-center gap-1.5 sm:gap-2 shrink-0">';
     root_html += '<div class="relative notif-container"><button id="notif-btn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-border-subtle bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors relative cursor-pointer" title="الإشعارات">' + icon('bell', 'w-4 h-4') + '<span id="notif-badge" class="hidden absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-bold min-w-[15px] h-[15px] rounded-full flex items-center justify-center px-1 shadow-sm">0</span></button><div id="notif-panel" class="hidden absolute left-0 top-full mt-2 w-72 max-h-80 overflow-y-auto bg-bg-surface border border-border-strong rounded-2xl shadow-xl z-50"><div class="text-center py-6 text-text-muted text-sm">لا توجد إشعارات</div></div></div>';
     root_html += '<button id="dash-refresh" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-border-subtle bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer" title="تحديث البيانات">' + icon('refresh-cw', 'w-4 h-4') + '</button>';
@@ -784,6 +784,9 @@
         if (gpsRepSel) {
           gpsRepSel.addEventListener('change', function() {
             MapsTracker.selectedRep = this.value;
+            MapsTracker.selectedDay = '';
+            MapsTracker._calMonth = '';
+            MapsTracker._calOpen = false;
             _renderAdminTabPanel();
           });
         }
@@ -798,9 +801,15 @@
         document.querySelectorAll('[data-gps-focus-rep]').forEach(function(b) {
           b.addEventListener('click', function() {
             MapsTracker.selectedRep = this.getAttribute('data-gps-focus-rep');
+            MapsTracker.selectedDay = '';
+            MapsTracker._calMonth = '';
+            MapsTracker._calOpen = false;
             _renderAdminTabPanel();
           });
         });
+        if (typeof MapsTracker.bindPanelEvents === 'function') {
+          MapsTracker.bindPanelEvents(function() { _renderAdminTabPanel(); });
+        }
       }
     }
 
@@ -836,6 +845,9 @@
           rerenderFn();
         });
       });
+    }
+    if (typeof CallTracker.bindDeleteEvents === 'function') {
+      CallTracker.bindDeleteEvents(rerenderFn);
     }
   }
 

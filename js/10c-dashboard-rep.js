@@ -872,14 +872,14 @@
     h += _renderCustomSelect({
       id: 'rep-zone',
       label: 'الزون',
-      placeholder: 'المناطق',
+      placeholder: 'الزون',
       iconName: 'map-pin',
       value: D.filters.zone || '',
       variant: 'filter',
       compact: true,
-      emptyOption: { value: '', label: 'كل المناطق' },
+      emptyOption: { value: '', label: 'كل الزون' },
       options: zoneOptsList,
-      searchPlaceholder: 'ابحث عن المنطقة...'
+      searchPlaceholder: 'ابحث عن الزون...'
     });
 
     var senderOptsList = filterOpts.sender.map(function(opt) {

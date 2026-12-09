@@ -50,6 +50,29 @@
     return err.code === '42P01' || err.code === 'PGRST205' || msg.indexOf('does not exist') !== -1 || msg.indexOf('Could not find the table') !== -1;
   }
 
+  function _isAdminOrManager() {
+    var u = typeof Auth !== 'undefined' ? Auth.user : null;
+    var r = u ? String(u.role || '').trim().toLowerCase() : '';
+    return r === 'admin' || r === 'manager';
+  }
+
+  function _toCairoDay(isoStr) {
+    if (!isoStr) return '';
+    var d = new Date(isoStr);
+    if (isNaN(d.getTime())) return '';
+    try {
+      var formatted = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Africa/Cairo',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(d);
+      var clean = typeof enNum === 'function' ? enNum(formatted).trim() : String(formatted).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) return clean;
+    } catch (e) {}
+    return new Date(d.getTime() + 2 * 3600000).toISOString().slice(0, 10);
+  }
+
   /* ================================================================
      1. PWA & BACKGROUND / OS NOTIFICATIONS
      ================================================================ */
@@ -527,12 +550,67 @@
       return merged;
     },
 
+    deleteRepLogs: function (repName, rerenderFn) {
+      var self = this;
+      if (!_isAdminOrManager() || !repName) return;
+      var h = '<div class="text-right space-y-3 text-xs">';
+      h += '<p class="text-text-main leading-relaxed">هل أنت متأكد من حذف جميع سجلات مكالمات المندوب <b class="text-red-500">' + escHtml(repName) + '</b> نهائياً؟</p>';
+      h += '<p class="text-[11px] text-text-muted">لا يمكن التراجع عن هذا الإجراء بعد التنفيذ.</p>';
+      h += '<div class="flex items-center justify-end gap-2 pt-1">';
+      h += '<button type="button" data-calllog-del-cancel class="px-3 py-2 rounded-xl border border-border-strong bg-bg-main text-text-main font-bold cursor-pointer">إلغاء</button>';
+      h += '<button type="button" data-calllog-del-confirm class="px-3.5 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white font-bold flex items-center gap-1.5 cursor-pointer">' + icon('trash', 'w-3.5 h-3.5') + ' تأكيد الحذف</button>';
+      h += '</div></div>';
+      _showDialog('تأكيد حذف سجل المكالمات', h);
+
+      var cancelBtn = document.querySelector('[data-calllog-del-cancel]');
+      if (cancelBtn) cancelBtn.addEventListener('click', function () { _closeDialog(); });
+
+      var confirmBtn = document.querySelector('[data-calllog-del-confirm]');
+      if (confirmBtn) {
+        confirmBtn.addEventListener('click', async function () {
+          confirmBtn.disabled = true;
+          confirmBtn.textContent = 'جاري الحذف...';
+          try {
+            if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+              var res = await supabaseClient.from('rep_call_logs').delete().eq('rep_name', repName);
+              if (res && res.error) throw res.error;
+            }
+            var localRemaining = self._readLocal().filter(function (x) { return x.rep_name !== repName; });
+            self._writeLocal(localRemaining);
+            if (self.filters.rep === repName) self.filters.rep = '';
+            var sName = (typeof Auth !== 'undefined' && Auth.user && Auth.user.role === 'sender') ? (Auth.user.username || '') : '';
+            var fresh = await self.fetchLogs({ senderName: sName });
+            if (typeof D !== 'undefined') D.callLogs = fresh;
+            _closeDialog();
+            Toast.success('تم حذف سجل مكالمات المندوب: ' + repName);
+            if (typeof rerenderFn === 'function') rerenderFn();
+          } catch (err) {
+            confirmBtn.disabled = false;
+            confirmBtn.innerHTML = icon('trash', 'w-3.5 h-3.5') + ' تأكيد الحذف';
+            Toast.error('تعذر حذف سجل المكالمات: ' + ((err && err.message) || 'حدث خطأ'));
+          }
+        });
+      }
+    },
+
+    bindDeleteEvents: function (rerenderFn) {
+      var self = this;
+      document.querySelectorAll('[data-calllog-delete-rep]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var repName = this.getAttribute('data-calllog-delete-rep');
+          self.deleteRepLogs(repName, rerenderFn);
+        });
+      });
+    },
+
     renderLogsPanelHtml: function (logs, opts) {
       opts = opts || {};
       var allLogs = Array.isArray(logs) ? logs : [];
-      var repsSet = {};
-      allLogs.forEach(function (l) { if (l.rep_name) repsSet[l.rep_name] = true; });
-      var repsList = Object.keys(repsSet).sort();
+      var repsCounts = {};
+      allLogs.forEach(function (l) {
+        if (l.rep_name) repsCounts[l.rep_name] = (repsCounts[l.rep_name] || 0) + 1;
+      });
+      var repsList = Object.keys(repsCounts).sort();
 
       var filtered = allLogs.filter(function (l) {
         if (CallTracker.filters.rep && l.rep_name !== CallTracker.filters.rep) return false;
@@ -557,6 +635,7 @@
       }
 
       h += '<div class="p-3 rounded-xl border border-border-subtle bg-bg-surface text-[11px] text-text-muted flex items-start gap-2">' + icon('shield-alert', 'w-4 h-4 text-primary shrink-0 mt-0.5') + '<span>يقيس النظام مدة مغادرة المندوب للتطبيق بعد الضغط على «اتصال» مع توثيق نتيجة المكالمة؛ الرجوع خلال أقل من 3 ثوانٍ يُميَّز كـ <b class="text-red-500">ارتداد سريع مشبوه</b> (المتصفحات لا تملك صلاحية قراءة سجل مكالمات نظام الهاتف).</span></div>';
+      h += '<div class="px-3 py-2 rounded-xl border border-border-subtle bg-bg-surface text-[11px] text-text-muted flex items-center gap-1.5">' + icon('clock', 'w-3.5 h-3.5 text-primary shrink-0') + '<span>تُحفظ المكالمات 30 يوماً فقط</span></div>';
 
       // Compact KPI strip
       h += '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">';
@@ -586,6 +665,20 @@
       h += '</select>';
       h += '<button type="button" data-calllog-refresh class="py-2 px-3 rounded-xl bg-primary/10 hover:bg-primary/20 border border-primary/30 text-primary text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">' + icon('refresh-cw', 'w-3.5 h-3.5') + ' تحديث السجل</button>';
       h += '</div></div>';
+
+      // Per-rep delete controls (admin / manager only)
+      if (!opts.hideRepFilter && _isAdminOrManager() && repsList.length > 0) {
+        h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 space-y-2">';
+        h += '<div class="text-xs font-bold text-text-main flex items-center gap-1.5">' + icon('users', 'w-4 h-4 text-primary') + '<span>إدارة سجلات مكالمات المناديب</span></div>';
+        h += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">';
+        repsList.forEach(function (rn) {
+          h += '<div class="p-2.5 rounded-xl border border-border-subtle bg-bg-main flex items-center justify-between gap-2">';
+          h += '<div class="min-w-0"><div class="text-xs font-bold text-text-main truncate">' + escHtml(rn) + '</div><div class="text-[10px] text-text-muted tabular-nums">' + enNum(repsCounts[rn]) + ' سجل</div></div>';
+          h += '<button type="button" data-calllog-delete-rep="' + escHtml(rn) + '" class="px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-500 text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0">' + icon('trash', 'w-3.5 h-3.5') + '<span>حذف سجل مكالمات المندوب</span></button>';
+          h += '</div>';
+        });
+        h += '</div></div>';
+      }
 
       // Rows
       if (filtered.length === 0) {
@@ -974,7 +1067,226 @@
     _markers: [],
     _polyline: null,
     selectedRep: 'الكل',
+    selectedDay: '',
+    _calMonth: '',
+    _calOpen: false,
     locationsCache: [],
+
+    _getRepDayGroups: function (pts) {
+      var daysMap = {};
+      (pts || []).forEach(function (pt) {
+        var day = _toCairoDay(pt.recorded_at);
+        if (!day) return;
+        if (!daysMap[day]) daysMap[day] = [];
+        daysMap[day].push(pt);
+      });
+      var daysDesc = Object.keys(daysMap).sort(function (a, b) {
+        return b.localeCompare(a);
+      });
+      return { daysMap: daysMap, daysDesc: daysDesc };
+    },
+
+    _resolveSelectedDay: function (daysDesc) {
+      if (!daysDesc || !daysDesc.length) {
+        this.selectedDay = '';
+        if (!this._calMonth) {
+          this._calMonth = _toCairoDay(new Date().toISOString()).slice(0, 7);
+        }
+        return '';
+      }
+      if (!this.selectedDay || daysDesc.indexOf(this.selectedDay) === -1) {
+        this.selectedDay = daysDesc[0];
+        this._calMonth = this.selectedDay.slice(0, 7);
+      } else if (!this._calMonth || !/^\d{4}-\d{2}$/.test(this._calMonth)) {
+        this._calMonth = this.selectedDay.slice(0, 7);
+      }
+      return this.selectedDay;
+    },
+
+    _shiftMonth: function (ym, delta) {
+      var parts = String(ym || '').split('-');
+      var y = parseInt(parts[0], 10) || new Date().getFullYear();
+      var m = parseInt(parts[1], 10) || (new Date().getMonth() + 1);
+      var dt = new Date(Date.UTC(y, m - 1 + delta, 1));
+      var ny = dt.getUTCFullYear();
+      var nm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+      return ny + '-' + nm;
+    },
+
+    _renderCalendarHtml: function (daysMap, daysDesc) {
+      var ym = this._calMonth || (this.selectedDay ? this.selectedDay.slice(0, 7) : _toCairoDay(new Date().toISOString()).slice(0, 7));
+      var parts = ym.split('-');
+      var year = parseInt(parts[0], 10);
+      var month = parseInt(parts[1], 10);
+      var monthNames = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+      var weekDays = ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
+      var firstDow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+      var daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+      var ymStr = year + '-' + String(month).padStart(2, '0');
+
+      var h = '<div id="gps-date-calendar" class="bg-bg-surface border border-border-strong rounded-2xl p-3 space-y-2.5 shadow-sm">';
+      h += '<div class="flex items-center justify-between gap-2">';
+      h += '<div class="flex items-center gap-1.5">';
+      h += '<button type="button" data-gps-cal-prev class="w-7 h-7 rounded-lg border border-border-strong bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center cursor-pointer" title="الشهر السابق">' + icon('arrow-right', 'w-3.5 h-3.5') + '</button>';
+      h += '<span class="text-xs font-bold text-text-main px-1.5">' + escHtml(monthNames[month - 1] + ' ' + enNum(year)) + '</span>';
+      h += '<button type="button" data-gps-cal-next class="w-7 h-7 rounded-lg border border-border-strong bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center cursor-pointer" title="الشهر التالي">' + icon('chevron-left', 'w-3.5 h-3.5') + '</button>';
+      h += '</div>';
+      h += '<div class="flex items-center gap-2 text-[10px] text-text-muted">';
+      h += '<span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>يوم به مسار (' + enNum(daysDesc.length) + ')</span>';
+      h += '</div></div>';
+
+      h += '<div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-text-muted">';
+      weekDays.forEach(function (wd) { h += '<div class="py-1">' + wd + '</div>'; });
+      h += '</div>';
+
+      h += '<div class="grid grid-cols-7 gap-1">';
+      for (var blank = 0; blank < firstDow; blank++) {
+        h += '<div class="h-9"></div>';
+      }
+      for (var dayNum = 1; dayNum <= daysInMonth; dayNum++) {
+        var dayKey = ymStr + '-' + String(dayNum).padStart(2, '0');
+        var ptsCount = (daysMap[dayKey] || []).length;
+        var hasRoute = ptsCount > 0;
+        var isSelected = dayKey === this.selectedDay;
+        if (hasRoute) {
+          var btnCls = isSelected
+            ? 'bg-primary text-white border-primary shadow-sm'
+            : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 border-emerald-500/40';
+          var dotCls = isSelected ? 'bg-white' : 'bg-emerald-500';
+          h += '<button type="button" data-gps-pick-day="' + dayKey + '" title="' + escHtml(dayKey + ' — ' + enNum(ptsCount) + ' نقطة') + '" class="h-9 rounded-lg border text-xs font-extrabold flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ' + btnCls + '">';
+          h += '<span class="leading-none tabular-nums">' + enNum(dayNum) + '</span>';
+          h += '<span class="w-1.5 h-1.5 rounded-full ' + dotCls + '"></span>';
+          h += '</button>';
+        } else {
+          h += '<button type="button" disabled class="h-9 rounded-lg border border-transparent text-xs text-text-muted opacity-30 flex items-center justify-center cursor-not-allowed tabular-nums">' + enNum(dayNum) + '</button>';
+        }
+      }
+      h += '</div>';
+
+      if (daysDesc.length > 0) {
+        h += '<div class="pt-2 border-t border-border-subtle flex flex-wrap items-center gap-1.5">';
+        h += '<span class="text-[10px] text-text-muted font-bold">الأيام المسجلة:</span>';
+        daysDesc.slice(0, 15).forEach(function (dk) {
+          var active = dk === MapsTracker.selectedDay;
+          h += '<button type="button" data-gps-pick-day="' + dk + '" class="px-2 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1 cursor-pointer tabular-nums ' + (active ? 'bg-primary text-white border-primary' : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/35') + '"><span class="w-1.5 h-1.5 rounded-full ' + (active ? 'bg-white' : 'bg-emerald-500') + '"></span><span>' + dk + ' (' + enNum(daysMap[dk].length) + ')</span></button>';
+        });
+        h += '</div>';
+      }
+      h += '</div>';
+      return h;
+    },
+
+    deleteRepLocations: function (repName, rerenderFn) {
+      var self = this;
+      if (!_isAdminOrManager() || !repName || repName === 'الكل') return;
+      var h = '<div class="text-right space-y-3 text-xs">';
+      h += '<p class="text-text-main leading-relaxed">هل أنت متأكد من حذف جميع مسارات وإحداثيات المندوب <b class="text-red-500">' + escHtml(repName) + '</b> نهائياً؟</p>';
+      h += '<p class="text-[11px] text-text-muted">لا يمكن التراجع عن هذا الإجراء بعد التنفيذ.</p>';
+      h += '<div class="flex items-center justify-end gap-2 pt-1">';
+      h += '<button type="button" data-gps-del-cancel class="px-3 py-2 rounded-xl border border-border-strong bg-bg-main text-text-main font-bold cursor-pointer">إلغاء</button>';
+      h += '<button type="button" data-gps-del-confirm class="px-3.5 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white font-bold flex items-center gap-1.5 cursor-pointer">' + icon('trash', 'w-3.5 h-3.5') + ' تأكيد الحذف</button>';
+      h += '</div></div>';
+      _showDialog('تأكيد حذف سجل المسارات', h);
+
+      var cancelBtn = document.querySelector('[data-gps-del-cancel]');
+      if (cancelBtn) cancelBtn.addEventListener('click', function () { _closeDialog(); });
+
+      var confirmBtn = document.querySelector('[data-gps-del-confirm]');
+      if (confirmBtn) {
+        confirmBtn.addEventListener('click', async function () {
+          confirmBtn.disabled = true;
+          confirmBtn.textContent = 'جاري الحذف...';
+          try {
+            if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+              var res = await supabaseClient.from('rep_locations').delete().eq('rep_name', repName);
+              if (res && res.error) throw res.error;
+            }
+            if (typeof GpsTracker !== 'undefined') {
+              var localRemaining = GpsTracker._readLocalMap().filter(function (pt) { return (pt.rep_name || 'مندوب') !== repName; });
+              try { localStorage.setItem(GPS_LOCS_LS_KEY, JSON.stringify(localRemaining)); } catch (e) {}
+              var fresh = await GpsTracker.fetchAllLocations();
+              if (typeof D !== 'undefined') D.gpsLocations = fresh;
+              self.locationsCache = fresh;
+            }
+            self.selectedDay = '';
+            self._calMonth = '';
+            self._calOpen = false;
+            _closeDialog();
+            Toast.success('تم حذف سجل مسارات المندوب: ' + repName);
+            if (typeof rerenderFn === 'function') rerenderFn();
+          } catch (err) {
+            confirmBtn.disabled = false;
+            confirmBtn.innerHTML = icon('trash', 'w-3.5 h-3.5') + ' تأكيد الحذف';
+            Toast.error('تعذر حذف سجل مسارات المندوب: ' + ((err && err.message) || 'حدث خطأ'));
+          }
+        });
+      }
+    },
+
+    _refreshCalendarInPlace: function (rerenderFn) {
+      var wrap = document.getElementById('gps-date-cal-wrap');
+      if (!wrap) return;
+      if (!this._calOpen || this.selectedRep === 'الكل') {
+        wrap.innerHTML = '';
+        return;
+      }
+      var repPts = (this.locationsCache || []).filter(function (pt) {
+        return (pt.rep_name || 'مندوب') === MapsTracker.selectedRep;
+      });
+      var grouped = this._getRepDayGroups(repPts);
+      this._resolveSelectedDay(grouped.daysDesc);
+      wrap.innerHTML = this._renderCalendarHtml(grouped.daysMap, grouped.daysDesc);
+      this._bindCalendarInnerEvents(rerenderFn);
+    },
+
+    _bindCalendarInnerEvents: function (rerenderFn) {
+      var self = this;
+      var wrap = document.getElementById('gps-date-cal-wrap') || document;
+      var prevBtn = wrap.querySelector('[data-gps-cal-prev]');
+      if (prevBtn) {
+        prevBtn.addEventListener('click', function () {
+          self._calMonth = self._shiftMonth(self._calMonth, -1);
+          self._calOpen = true;
+          self._refreshCalendarInPlace(rerenderFn);
+        });
+      }
+      var nextBtn = wrap.querySelector('[data-gps-cal-next]');
+      if (nextBtn) {
+        nextBtn.addEventListener('click', function () {
+          self._calMonth = self._shiftMonth(self._calMonth, 1);
+          self._calOpen = true;
+          self._refreshCalendarInPlace(rerenderFn);
+        });
+      }
+      wrap.querySelectorAll('[data-gps-pick-day]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var day = this.getAttribute('data-gps-pick-day');
+          if (!day) return;
+          self.selectedDay = day;
+          self._calMonth = day.slice(0, 7);
+          self._calOpen = false;
+          if (typeof rerenderFn === 'function') rerenderFn();
+        });
+      });
+    },
+
+    bindPanelEvents: function (rerenderFn) {
+      var self = this;
+      var toggleBtn = document.querySelector('[data-gps-date-toggle]');
+      if (toggleBtn) {
+        toggleBtn.addEventListener('click', function () {
+          self._calOpen = !self._calOpen;
+          self._refreshCalendarInPlace(rerenderFn);
+        });
+      }
+      this._bindCalendarInnerEvents(rerenderFn);
+      var delBtn = document.querySelector('[data-gps-delete-rep]');
+      if (delBtn) {
+        delBtn.addEventListener('click', function () {
+          self.deleteRepLocations(self.selectedRep, rerenderFn);
+        });
+      }
+    },
 
     loadLeaflet: async function () {
       if (window.L && typeof window.L.map === 'function') {
@@ -1024,6 +1336,12 @@
       });
       var repNames = Object.keys(byRep).sort();
 
+      var selectedGrouped = null;
+      if (this.selectedRep !== 'الكل') {
+        selectedGrouped = this._getRepDayGroups(byRep[this.selectedRep] || []);
+        this._resolveSelectedDay(selectedGrouped.daysDesc);
+      }
+
       var h = '<div class="space-y-4">';
       h += '<div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-border-subtle pb-3 gap-2">';
       h += '<div><h2 class="text-lg font-bold text-text-main flex items-center gap-2">' + icon('compass', 'w-5 h-5 text-primary') + ' تتبع تحركات المناديب (GPS)</h2><p class="text-[11px] text-text-muted mt-0.5">يتطلب التتبع موافقة المندوب الصريحة من داخل حسابه مع إمكانية الإيقاف في أي وقت.</p></div>';
@@ -1037,11 +1355,35 @@
       h += '<button type="button" data-gps-refresh class="px-3 py-2 rounded-xl bg-primary/10 hover:bg-primary/20 border border-primary/30 text-primary text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0">' + icon('refresh-cw', 'w-3.5 h-3.5') + ' تحديث</button>';
       h += '</div></div>';
 
+      h += '<div class="px-3 py-2 rounded-xl border border-border-subtle bg-bg-surface text-[11px] text-text-muted flex items-center gap-1.5">' + icon('clock', 'w-3.5 h-3.5 text-primary shrink-0') + '<span>تُحفظ المسارات 15 يوماً فقط</span></div>';
+
+      if (this.selectedRep !== 'الكل' && selectedGrouped) {
+        var dayPtsCount = this.selectedDay ? ((selectedGrouped.daysMap[this.selectedDay] || []).length) : 0;
+        h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 space-y-2.5">';
+        h += '<div class="flex flex-wrap items-center justify-between gap-2">';
+        h += '<button type="button" data-gps-date-toggle class="bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 border border-border-strong rounded-xl px-3 py-2 text-xs font-bold text-text-main flex items-center gap-2 cursor-pointer">';
+        h += icon('calendar', 'w-4 h-4 text-primary shrink-0');
+        h += '<span class="tabular-nums">' + (this.selectedDay ? ('مسار يوم: ' + escHtml(this.selectedDay) + ' (' + enNum(dayPtsCount) + ' نقطة)') : 'لا توجد مسارات مسجلة لهذا المندوب') + '</span>';
+        h += '<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">' + enNum(selectedGrouped.daysDesc.length) + ' يوم</span>';
+        h += icon('chevron-down', 'w-3.5 h-3.5 text-text-muted shrink-0');
+        h += '</button>';
+        if (_isAdminOrManager()) {
+          h += '<button type="button" data-gps-delete-rep class="px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-500 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0">' + icon('trash', 'w-3.5 h-3.5') + '<span>حذف سجل مسارات المندوب</span></button>';
+        }
+        h += '</div>';
+        h += '<div id="gps-date-cal-wrap">';
+        if (this._calOpen) {
+          h += this._renderCalendarHtml(selectedGrouped.daysMap, selectedGrouped.daysDesc);
+        }
+        h += '</div>';
+        h += '</div>';
+      }
+
       if (GpsTracker.tableMissing) {
         h += '<div class="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300 text-xs flex items-start gap-2">' + icon('alert-triangle', 'w-4 h-4 shrink-0 mt-0.5') + '<div><b>تنبيه قاعدة البيانات:</b> لعرض مواقع المناديب الحقيقية من جميع الأجهزة، نفّذ ملف <code class="font-mono">supabase/tracking_and_logs.sql</code> في Supabase.</div></div>';
       }
 
-      // Google Map container (explicit height per Maps JS API compliance)
+      // OpenStreetMap / Leaflet Map container
       h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl overflow-hidden shadow-sm">';
       h += '<div id="admin-gps-map-status" class="px-3 py-2 border-b border-border-subtle text-[11px] text-text-muted flex items-center justify-between gap-2"><span>جاري تهيئة الخريطة...</span><span class="tabular-nums">' + enNum(repNames.length) + ' مندوب متاح</span></div>';
       h += '<div id="admin-gps-map" dir="ltr" class="w-full h-[380px] sm:h-[460px] bg-bg-main relative z-0"></div>';
@@ -1087,6 +1429,7 @@
       try {
         var L = await this.loadLeaflet();
 
+        // Re-check container exists after async await
         container = document.getElementById('admin-gps-map');
         statusEl = document.getElementById('admin-gps-map-status');
         if (!container) return;
@@ -1096,8 +1439,12 @@
         if (this._polyline) { try { this._polyline.remove(); } catch (e) {} this._polyline = null; }
         if (this._map) { try { this._map.remove(); } catch (e) {} this._map = null; }
 
-        var defaultCenter = [30.0444, 31.2357];
-        this._map = L.map(container, { center: defaultCenter, zoom: 11, zoomControl: true });
+        var defaultCenter = [30.0444, 31.2357]; // Cairo default
+        this._map = L.map(container, {
+          center: defaultCenter,
+          zoom: 11,
+          zoomControl: true
+        });
 
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
           maxZoom: 19,
@@ -1116,10 +1463,21 @@
         var selected = this.selectedRep;
         var repNames = selected === 'الكل' ? Object.keys(byRep) : (byRep[selected] ? [selected] : []);
         var self = this;
+        var activeDayPtsCount = 0;
+
+        if (selected !== 'الكل') {
+          var selectedGrouped = this._getRepDayGroups(byRep[selected] || []);
+          this._resolveSelectedDay(selectedGrouped.daysDesc);
+        }
 
         repNames.forEach(function (rn) {
           var pts = byRep[rn];
+          if (selected !== 'الكل') {
+            var grouped = self._getRepDayGroups(pts);
+            pts = self.selectedDay ? (grouped.daysMap[self.selectedDay] || []) : [];
+          }
           if (!pts || !pts.length) return;
+          activeDayPtsCount += pts.length;
           var latest = pts[0];
           var lat = Number(latest.lat);
           var lng = Number(latest.lng);
@@ -1132,7 +1490,13 @@
           var badgeBg = ageMin < 10 ? '#10b981' : (ageMin < 60 ? '#f59e0b' : '#64748b');
 
           var pinHtml = '<div dir="rtl" style="transform:translate(-50%,-50%);display:inline-block;background:' + badgeBg + ';color:#fff;padding:4px 9px;border-radius:999px;font-family:Cairo,sans-serif;font-size:11px;font-weight:800;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.35);white-space:nowrap;cursor:pointer;">' + escHtml(rn) + '</div>';
-          var pinIcon = L.divIcon({ className: 'courier-map-pin', html: pinHtml, iconSize: [0, 0], iconAnchor: [0, 0], popupAnchor: [0, -14] });
+          var pinIcon = L.divIcon({
+            className: 'courier-map-pin',
+            html: pinHtml,
+            iconSize: [0, 0],
+            iconAnchor: [0, 0],
+            popupAnchor: [0, -14]
+          });
 
           var marker = L.marker(pos, { icon: pinIcon, title: rn }).addTo(self._map);
 
@@ -1150,6 +1514,7 @@
 
           self._markers.push(marker);
 
+          // Draw movement polyline ONLY for the selected day when inspecting a specific rep with >= 2 points
           if (selected !== 'الكل' && pts.length >= 2) {
             var pathCoords = [];
             pts.slice().reverse().forEach(function (p) {
@@ -1162,13 +1527,17 @@
               }
             });
             if (pathCoords.length >= 2) {
-              self._polyline = L.polyline(pathCoords, { color: '#0ea5e9', opacity: 0.9, weight: 4 }).addTo(self._map);
+              self._polyline = L.polyline(pathCoords, {
+                color: '#0ea5e9',
+                opacity: 0.9,
+                weight: 4
+              }).addTo(self._map);
             }
           }
         });
 
         if (hasPoints) {
-          if (repNames.length === 1 && byRep[repNames[0]].length === 1) {
+          if (boundsPts.length === 1) {
             this._map.setView(boundsPts[0], 15);
           } else {
             this._map.fitBounds(L.latLngBounds(boundsPts), { padding: [48, 48], maxZoom: 16 });
@@ -1178,7 +1547,11 @@
           if (self._map) self._map.invalidateSize();
         }, 80);
         if (statusEl) {
-          statusEl.innerHTML = '<span class="text-emerald-500 font-bold">الخريطة جاهزة · ' + (hasPoints ? ('معروض ' + enNum(repNames.length) + ' مندوب') : 'بانتظار إرسال مواقع المناديب') + '</span><span class="tabular-nums">' + enNum(locs.length) + ' نقطة مسجلة</span>';
+          if (selected !== 'الكل') {
+            statusEl.innerHTML = '<span class="text-emerald-500 font-bold">الخريطة جاهزة · ' + (hasPoints ? ('مسار ' + escHtml(selected) + ' (' + escHtml(this.selectedDay) + ')') : 'لا توجد نقاط مسجلة في هذا اليوم') + '</span><span class="tabular-nums">' + enNum(activeDayPtsCount) + ' نقطة في اليوم</span>';
+          } else {
+            statusEl.innerHTML = '<span class="text-emerald-500 font-bold">الخريطة جاهزة · ' + (hasPoints ? ('معروض ' + enNum(repNames.length) + ' مندوب') : 'بانتظار إرسال مواقع المناديب') + '</span><span class="tabular-nums">' + enNum(locs.length) + ' نقطة مسجلة</span>';
+          }
         }
       } catch (err) {
         if (!container) return;
@@ -1480,7 +1853,7 @@
 
       // Day filter + action filter + search
       h += '<div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">';
-      h += '<input type="text" data-audit-search value="' + escHtml(this.filters.search) + '" placeholder="بحث بالعميل، الكود، الموظف، المنطقة..." class="bg-bg-main text-xs text-text-main border border-border-strong rounded-lg px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-primary" />';
+      h += '<input type="text" data-audit-search value="' + escHtml(this.filters.search) + '" placeholder="بحث بالعميل، الكود، الموظف، الزون..." class="bg-bg-main text-xs text-text-main border border-border-strong rounded-lg px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-primary" />';
       h += '<select data-audit-day class="bg-bg-main text-xs font-bold text-text-main border border-border-strong rounded-lg px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-primary">';
       h += '<option value="all"' + (this.filters.day === 'all' ? ' selected' : '') + '>كل الأيام (' + enNum(all.length) + ')</option>';
       h += '<option value="today"' + (this.filters.day === 'today' ? ' selected' : '') + '>اليوم فقط (' + enNum(daysMap[todayStr] || 0) + ')</option>';
