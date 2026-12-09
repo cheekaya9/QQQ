@@ -64,7 +64,26 @@ public class MainActivity extends Activity {
             @Override public void onPageFinished(WebView v, String u) { v.evaluateJavascript(POLYFILL, null); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) {
                 Uri u = r.getUrl();
-                if (u.toString().startsWith(APP_URL) || "cheekaya9.github.io".equals(u.getHost())) return false;
+                String us = u.toString();
+                if (us.startsWith(APP_URL) || "cheekaya9.github.io".equals(u.getHost())) return false;
+                String host = u.getHost() == null ? "" : u.getHost();
+                String path = u.getPath() == null ? "" : u.getPath();
+                boolean isMaps = host.equals("maps.app.goo.gl") || host.equals("goo.gl") || host.equals("maps.google.com")
+                        || (host.endsWith("google.com") && path.startsWith("/maps"));
+                if (isMaps) {
+                    try {
+                        Intent i = new Intent(Intent.ACTION_VIEW, u);
+                        i.setPackage("com.google.android.apps.maps");
+                        startActivity(i);
+                    } catch (Exception e) {
+                        try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception e2) {}
+                    }
+                    return true;
+                }
+                if (us.startsWith("intent:")) {
+                    try { startActivity(Intent.parseUri(us, Intent.URI_INTENT_SCHEME)); } catch (Exception e) {}
+                    return true;
+                }
                 if ("http".equals(u.getScheme()) || "https".equals(u.getScheme())) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception e) {}
                 return true;
