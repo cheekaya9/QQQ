@@ -966,111 +966,45 @@
   };
 
   /* ================================================================
-     4. GOOGLE MAPS PLATFORM ADMIN LIVE TRACKING MAP + QUOTA GUARD
+     4. LEAFLET + OPENSTREETMAP ADMIN LIVE TRACKING MAP (KEYLESS)
      ================================================================ */
   var MapsTracker = {
-    _apiKeyPromise: null,
     _mapsLoadPromise: null,
-    _quotaGuardBound: false,
     _map: null,
-    _infoWindow: null,
     _markers: [],
     _polyline: null,
     selectedRep: 'الكل',
     locationsCache: [],
 
-    setupQuotaGuards: function () {
-      if (this._quotaGuardBound) return;
-      this._quotaGuardBound = true;
-
-      window.gm_authFailure = function () {
-        window.dispatchEvent(new CustomEvent('gmp-quota-exceeded', { detail: { reason: 'AuthFailure' } }));
-      };
-
-      var origErr = console.error;
-      console.error = function () {
-        try {
-          var joined = Array.prototype.slice.call(arguments).map(function (a) { return String(a); }).join(' ');
-          if (joined.indexOf('OverQuotaMapError') !== -1 || joined.indexOf('QuotaExceededError') !== -1) {
-            window.dispatchEvent(new CustomEvent('gmp-quota-exceeded', { detail: { reason: joined } }));
-          }
-        } catch (e) {}
-        return origErr.apply(console, arguments);
-      };
-
-      window.addEventListener('gmp-quota-exceeded', function () {
-        var b = document.getElementById('gmp-quota-banner');
-        if (b) b.classList.remove('hidden');
-      });
-
-      var dis = document.getElementById('gmp-quota-dismiss');
-      if (dis) {
-        dis.addEventListener('click', function () {
-          var b = document.getElementById('gmp-quota-banner');
-          if (b) b.classList.add('hidden');
-        });
-      }
-    },
-
-    getApiKey: async function () {
-      if (this._apiKeyPromise) return this._apiKeyPromise;
-      this._apiKeyPromise = (async function () {
-        try {
-          var res = await fetch('/api/maps-config', { cache: 'no-store' });
-          var ct = res.headers.get('content-type') || '';
-          if (res.ok && ct.indexOf('application/json') !== -1) {
-            var json = await res.json();
-            if (json && json.apiKey) return String(json.apiKey).trim();
-          }
-        } catch (e) {}
-        return '';
-      })();
-      return this._apiKeyPromise;
-    },
-
-    loadGoogleMaps: async function () {
-      this.setupQuotaGuards();
-      if (window.google && window.google.maps && typeof window.google.maps.importLibrary === 'function') {
-        return window.google.maps;
+    loadLeaflet: async function () {
+      if (window.L && typeof window.L.map === 'function') {
+        return window.L;
       }
       if (this._mapsLoadPromise) return this._mapsLoadPromise;
 
-      var self = this;
-      this._mapsLoadPromise = (async function () {
-        var key = await self.getApiKey();
-        if (!key) throw new Error('NO_MAPS_KEY');
-
-        // Official Google Maps JS Dynamic Library Import bootstrap
-        (function (g) {
-          var h, a, k, p = 'The Google Maps JavaScript API', c = 'google', l = 'importLibrary', q = '__ib__', m = document, b = window;
-          b = b[c] || (b[c] = {});
-          var d = b.maps || (b.maps = {}), r = new Set(), e = new URLSearchParams(),
-            u = function () {
-              return h || (h = new Promise(async function (f, n) {
-                await (a = m.createElement('script'));
-                e.set('libraries', [].concat(Array.from(r)).join(','));
-                for (k in g) e.set(k.replace(/[A-Z]/g, function (t) { return '_' + t[0].toLowerCase(); }), g[k]);
-                e.set('callback', c + '.maps.' + q);
-                a.src = 'https://maps.googleapis.com/maps/api/js?' + e;
-                d[q] = f;
-                a.onerror = function () { h = n(new Error(p + ' could not load.')); };
-                a.nonce = (m.querySelector('script[nonce]') && m.querySelector('script[nonce]').nonce) || '';
-                m.head.append(a);
-              }));
-            };
-          d[l] ? console.warn(p + ' only loads once.') : d[l] = function (f) {
-            var rest = Array.prototype.slice.call(arguments, 1);
-            r.add(f);
-            return u().then(function () { return d[l].apply(d, [f].concat(rest)); });
-          };
-        })({ key: key, v: 'weekly', language: 'ar', region: 'EG' });
-
-        await Promise.all([
-          window.google.maps.importLibrary('maps'),
-          window.google.maps.importLibrary('marker')
-        ]);
-        return window.google.maps;
-      })();
+      this._mapsLoadPromise = new Promise(function (resolve, reject) {
+        if (!document.querySelector('link[href*="leaflet/1.9.4/leaflet"]')) {
+          var css = document.createElement('link');
+          css.rel = 'stylesheet';
+          css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';
+          css.crossOrigin = 'anonymous';
+          document.head.appendChild(css);
+        }
+        var script = document.createElement('script');
+        script.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+        script.crossOrigin = 'anonymous';
+        script.onload = function () {
+          if (window.L && typeof window.L.map === 'function') {
+            resolve(window.L);
+          } else {
+            reject(new Error('LEAFLET_LOAD_FAILED'));
+          }
+        };
+        script.onerror = function () {
+          reject(new Error('LEAFLET_LOAD_FAILED'));
+        };
+        document.head.appendChild(script);
+      });
 
       try {
         return await this._mapsLoadPromise;
@@ -1109,8 +1043,8 @@
 
       // Google Map container (explicit height per Maps JS API compliance)
       h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl overflow-hidden shadow-sm">';
-      h += '<div id="admin-gps-map-status" class="px-3 py-2 border-b border-border-subtle text-[11px] text-text-muted flex items-center justify-between gap-2"><span>جاري تهيئة خريطة جوجل...</span><span class="tabular-nums">' + enNum(repNames.length) + ' مندوب متاح</span></div>';
-      h += '<div id="admin-gps-map" class="w-full h-[380px] sm:h-[460px] bg-bg-main"></div>';
+      h += '<div id="admin-gps-map-status" class="px-3 py-2 border-b border-border-subtle text-[11px] text-text-muted flex items-center justify-between gap-2"><span>جاري تهيئة الخريطة...</span><span class="tabular-nums">' + enNum(repNames.length) + ' مندوب متاح</span></div>';
+      h += '<div id="admin-gps-map" dir="ltr" class="w-full h-[380px] sm:h-[460px] bg-bg-main relative z-0"></div>';
       h += '</div>';
 
       // Rep latest locations list
@@ -1151,33 +1085,24 @@
       this.locationsCache = locs;
 
       try {
-        var gmaps = await this.loadGoogleMaps();
-        var mapsLib = await gmaps.importLibrary('maps');
-        var markerLib = await gmaps.importLibrary('marker');
-        var Map = mapsLib.Map;
-        var Polyline = mapsLib.Polyline;
-        var InfoWindow = mapsLib.InfoWindow;
-        var AdvancedMarkerElement = markerLib.AdvancedMarkerElement;
+        var L = await this.loadLeaflet();
 
-        // Re-check container exists after async await
         container = document.getElementById('admin-gps-map');
         statusEl = document.getElementById('admin-gps-map-status');
         if (!container) return;
 
-        var defaultCenter = { lat: 30.0444, lng: 31.2357 }; // Cairo default
-        this._markers.forEach(function (m) { m.map = null; });
+        this._markers.forEach(function (m) { try { m.remove(); } catch (e) {} });
         this._markers = [];
-        if (this._polyline) { this._polyline.setMap(null); this._polyline = null; }
+        if (this._polyline) { try { this._polyline.remove(); } catch (e) {} this._polyline = null; }
+        if (this._map) { try { this._map.remove(); } catch (e) {} this._map = null; }
 
-        this._map = new Map(container, {
-          center: defaultCenter,
-          zoom: 11,
-          mapId: 'DEMO_MAP_ID',
-          internalUsageAttributionIds: ['gmp_mcp_codeassist_v1_aistudio'],
-          mapTypeControl: false,
-          streetViewControl: false
-        });
-        this._infoWindow = new InfoWindow();
+        var defaultCenter = [30.0444, 31.2357];
+        this._map = L.map(container, { center: defaultCenter, zoom: 11, zoomControl: true });
+
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>'
+        }).addTo(this._map);
 
         var byRep = {};
         locs.forEach(function (pt) {
@@ -1186,7 +1111,7 @@
           byRep[rn].push(pt);
         });
 
-        var bounds = new gmaps.LatLngBounds();
+        var boundsPts = [];
         var hasPoints = false;
         var selected = this.selectedRep;
         var repNames = selected === 'الكل' ? Object.keys(byRep) : (byRep[selected] ? [selected] : []);
@@ -1196,75 +1121,68 @@
           var pts = byRep[rn];
           if (!pts || !pts.length) return;
           var latest = pts[0];
-          var pos = { lat: Number(latest.lat), lng: Number(latest.lng) };
-          bounds.extend(pos);
+          var lat = Number(latest.lat);
+          var lng = Number(latest.lng);
+          if (isNaN(lat) || isNaN(lng)) return;
+          var pos = [lat, lng];
+          boundsPts.push(pos);
           hasPoints = true;
 
           var ageMin = Math.floor((Date.now() - new Date(latest.recorded_at || 0).getTime()) / 60000);
           var badgeBg = ageMin < 10 ? '#10b981' : (ageMin < 60 ? '#f59e0b' : '#64748b');
 
-          var pinEl = document.createElement('div');
-          pinEl.style.cssText = 'background:' + badgeBg + ';color:#fff;padding:4px 9px;border-radius:999px;font-family:Cairo,sans-serif;font-size:11px;font-weight:800;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.35);white-space:nowrap;cursor:pointer;';
-          pinEl.textContent = rn;
+          var pinHtml = '<div dir="rtl" style="transform:translate(-50%,-50%);display:inline-block;background:' + badgeBg + ';color:#fff;padding:4px 9px;border-radius:999px;font-family:Cairo,sans-serif;font-size:11px;font-weight:800;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.35);white-space:nowrap;cursor:pointer;">' + escHtml(rn) + '</div>';
+          var pinIcon = L.divIcon({ className: 'courier-map-pin', html: pinHtml, iconSize: [0, 0], iconAnchor: [0, 0], popupAnchor: [0, -14] });
 
-          var marker = new AdvancedMarkerElement({
-            map: self._map,
-            position: pos,
-            content: pinEl,
-            title: rn
-          });
+          var marker = L.marker(pos, { icon: pinIcon, title: rn }).addTo(self._map);
 
-          marker.addListener('click', function () {
-            var dirHref = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(latest.lat + ',' + latest.lng);
-            var infoDiv = document.createElement('div');
-            infoDiv.setAttribute('dir', 'rtl');
-            infoDiv.style.cssText = 'font-family:Cairo,sans-serif;min-width:170px;color:#0f172a;text-align:right;font-size:12px;';
-            infoDiv.innerHTML =
-              '<div style="font-weight:800;font-size:13px;margin-bottom:4px">' + escHtml(rn) + '</div>' +
-              (latest.rep_phone ? ('<div style="color:#475569;margin-bottom:2px" dir="ltr">' + escHtml(latest.rep_phone) + '</div>') : '') +
-              '<div style="color:#475569;margin-bottom:4px">آخر تحديث: ' + escHtml(_formatTimeAgo(latest.recorded_at)) + '</div>' +
-              (latest.accuracy ? ('<div style="color:#64748b;font-size:11px;margin-bottom:6px">الدقة: ±' + enNum(latest.accuracy) + 'م' + (latest.speed ? (' | ' + latest.speed + ' km/h') : '') + '</div>') : '') +
-              '<a href="' + escHtml(dirHref) + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;color:#0284c7;font-weight:700;text-decoration:underline">فتح في خرائط جوجل</a>';
-            self._infoWindow.setContent(infoDiv);
-            self._infoWindow.open({ anchor: marker, map: self._map });
-          });
+          var dirHref = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(latest.lat + ',' + latest.lng);
+          var infoDiv = document.createElement('div');
+          infoDiv.setAttribute('dir', 'rtl');
+          infoDiv.style.cssText = 'font-family:Cairo,sans-serif;min-width:170px;color:#0f172a;text-align:right;font-size:12px;';
+          infoDiv.innerHTML =
+            '<div style="font-weight:800;font-size:13px;margin-bottom:4px">' + escHtml(rn) + '</div>' +
+            (latest.rep_phone ? ('<div style="color:#475569;margin-bottom:2px" dir="ltr">' + escHtml(latest.rep_phone) + '</div>') : '') +
+            '<div style="color:#475569;margin-bottom:4px">آخر تحديث: ' + escHtml(_formatTimeAgo(latest.recorded_at)) + '</div>' +
+            (latest.accuracy ? ('<div style="color:#64748b;font-size:11px;margin-bottom:6px">الدقة: ±' + enNum(latest.accuracy) + 'م' + (latest.speed ? (' | ' + latest.speed + ' km/h') : '') + '</div>') : '') +
+            '<a href="' + escHtml(dirHref) + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;color:#0284c7;font-weight:700;text-decoration:underline">فتح في خرائط جوجل</a>';
+          marker.bindPopup(infoDiv);
 
           self._markers.push(marker);
 
-          // Draw movement polyline if inspecting a specific rep with >= 2 points
           if (selected !== 'الكل' && pts.length >= 2) {
-            var pathCoords = pts.slice().reverse().map(function (p) {
-              var c = { lat: Number(p.lat), lng: Number(p.lng) };
-              bounds.extend(c);
-              return c;
+            var pathCoords = [];
+            pts.slice().reverse().forEach(function (p) {
+              var pLat = Number(p.lat);
+              var pLng = Number(p.lng);
+              if (!isNaN(pLat) && !isNaN(pLng)) {
+                var c = [pLat, pLng];
+                boundsPts.push(c);
+                pathCoords.push(c);
+              }
             });
-            self._polyline = new Polyline({
-              path: pathCoords,
-              geodesic: true,
-              strokeColor: '#0ea5e9',
-              strokeOpacity: 0.9,
-              strokeWeight: 4,
-              map: self._map
-            });
+            if (pathCoords.length >= 2) {
+              self._polyline = L.polyline(pathCoords, { color: '#0ea5e9', opacity: 0.9, weight: 4 }).addTo(self._map);
+            }
           }
         });
 
         if (hasPoints) {
           if (repNames.length === 1 && byRep[repNames[0]].length === 1) {
-            this._map.setCenter(bounds.getCenter());
-            this._map.setZoom(15);
+            this._map.setView(boundsPts[0], 15);
           } else {
-            this._map.fitBounds(bounds, 48);
+            this._map.fitBounds(L.latLngBounds(boundsPts), { padding: [48, 48], maxZoom: 16 });
           }
         }
+        setTimeout(function () {
+          if (self._map) self._map.invalidateSize();
+        }, 80);
         if (statusEl) {
           statusEl.innerHTML = '<span class="text-emerald-500 font-bold">الخريطة جاهزة · ' + (hasPoints ? ('معروض ' + enNum(repNames.length) + ' مندوب') : 'بانتظار إرسال مواقع المناديب') + '</span><span class="tabular-nums">' + enNum(locs.length) + ' نقطة مسجلة</span>';
         }
       } catch (err) {
         if (!container) return;
-        var msg = (err && err.message === 'NO_MAPS_KEY')
-          ? 'مفتاح خرائط جوجل متاح عبر خادم التطبيق الرسمي (/api/maps-config). عند التشغيل الساكن يمكن فتح إحداثيات كل مندوب مباشرة عبر خرائط جوجل بالأسفل.'
-          : 'تعذر تحميل خريطة جوجل الآن. يمكنك استخدام أزرار «فتح في خرائط جوجل» بالأسفل.';
+        var msg = 'تعذر تحميل الخريطة التفاعلية الآن. يمكنك استخدام أزرار «فتح في خرائط جوجل» بالأسفل.';
         if (statusEl) statusEl.innerHTML = '<span class="text-amber-500 font-bold">عرض بديل (بدون خريطة تفاعلية)</span>';
         container.innerHTML = '<div class="h-full flex flex-col items-center justify-center p-6 text-center gap-2 text-xs text-text-muted">' + icon('map', 'w-10 h-10 text-primary/60') + '<p class="max-w-md leading-relaxed">' + escHtml(msg) + '</p></div>';
       }
@@ -1663,7 +1581,6 @@
   window.MapsTracker = MapsTracker;
   window.ShipmentAuditTracker = ShipmentAuditTracker;
 
-  MapsTracker.setupQuotaGuards();
   PwaPushManager.init();
   CallTracker.init();
 })();
