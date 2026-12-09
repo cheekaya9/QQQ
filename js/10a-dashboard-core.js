@@ -1102,10 +1102,8 @@
           var updAuthRes = await supabaseClient.auth.updateUser({ password: pass });
           if (updAuthRes.error) throw updAuthRes.error;
         }
-        var updates = { phone: phone };
-        if (wantsPassChange) updates.password = ''; // كلمة المرور تُحفظ في Auth فقط
         if (Auth.user.id) {
-          var r = await supabaseClient.from(tables.users).update(updates).eq('id', Auth.user.id);
+          var r = await supabaseClient.rpc('update_my_phone', { p_phone: phone });
           if (r.error) throw r.error;
         }
         Auth.user.phone = phone;
