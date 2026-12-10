@@ -719,6 +719,53 @@
   /* ================================================================
      3. REP GPS ENFORCEMENT, CONSENT & LIVE TRACKING
      ================================================================ */
+  /* ================================================================
+     إشعارات الخلفية في تطبيق الأندرويد (بدون Firebase):
+     يسجّل الجهاز رمزاً خاصاً به، وخدمة التطبيق تستعلم عن الشحنات الجديدة من الخادم حتى والتطبيق مغلق.
+     ================================================================ */
+  var NativePush = {
+    _key: function () {
+      var u = typeof Auth !== 'undefined' && Auth.user ? (Auth.user.id || Auth.user.username) : '';
+      return 'qqq_push_token_' + u;
+    },
+    available: function () { return !!(window.QQQ && typeof window.QQQ.startPush === 'function'); },
+    ensure: async function () {
+      try {
+        var u = typeof Auth !== 'undefined' ? Auth.user : null;
+        if (!this.available() || !u || (u.role !== 'rep' && u.role !== 'sender') || u.id === 'demo-rep') return;
+        var tok = '';
+        try { tok = localStorage.getItem(this._key()) || ''; } catch (e) {}
+        if (tok.length < 32 || !window.QQQ.hasPush()) {
+          if (tok.length < 32) {
+            var r = await supabaseClient.rpc('register_device');
+            if (r.error || !r.data) return;
+            tok = String(r.data);
+            try { localStorage.setItem(this._key(), tok); } catch (e) {}
+          }
+          window.QQQ.startPush(tok);
+        }
+        if (typeof window.QQQ.batteryOk === 'function' && !window.QQQ.batteryOk()) {
+          var asked = false;
+          try { asked = localStorage.getItem('qqq_battery_asked') === '1'; } catch (e) {}
+          if (!asked) {
+            try { localStorage.setItem('qqq_battery_asked', '1'); } catch (e) {}
+            window.QQQ.requestBatteryExemption();
+          }
+        }
+      } catch (e) {}
+    },
+    stop: async function () {
+      try {
+        if (!this.available()) return;
+        var tok = '';
+        try { tok = localStorage.getItem(this._key()) || ''; localStorage.removeItem(this._key()); } catch (e) {}
+        window.QQQ.stopPush();
+        if (tok) await supabaseClient.rpc('unregister_device', { p_token: tok });
+      } catch (e) {}
+    }
+  };
+  window.NativePush = NativePush;
+
   var GpsTracker = {
     watchId: null,
     isActive: false,

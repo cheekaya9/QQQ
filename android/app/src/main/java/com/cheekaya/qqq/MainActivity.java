@@ -27,6 +27,9 @@ public class MainActivity extends Activity {
     // الرابط الحي: أي تعديل يُرفع على المستودع يظهر هنا تلقائياً دون إعادة تثبيت
     static final String APP_URL = "https://cheekaya9.github.io/QQQ/";
     static final String CHANNEL = "qqq_alerts";
+    static final String SUPABASE_URL = "https://ezplykexaagissypwltx.supabase.co";
+    static final String SUPABASE_KEY = "sb_publishable__vHtWmCiLe3r93plldKS2A_hHwsY7_r";
+    static volatile boolean foreground = false;
 
     WebView web;
     SharedPreferences prefs;
@@ -98,6 +101,7 @@ public class MainActivity extends Activity {
             }
         });
         web.loadUrl(APP_URL);
+        NotifyService.start(this);
     }
 
     boolean online() {
@@ -130,6 +134,26 @@ public class MainActivity extends Activity {
                 }
             }});
         }
+        @JavascriptInterface public void startPush(String token) {
+            if (token == null || token.length() < 32) return;
+            prefs.edit().putString("push_token", token).apply();
+            NotifyService.start(MainActivity.this);
+        }
+        @JavascriptInterface public void stopPush() { NotifyService.stopService(MainActivity.this); }
+        @JavascriptInterface public boolean hasPush() { return prefs.getString("push_token", "").length() >= 32; }
+        @JavascriptInterface public boolean batteryOk() {
+            if (Build.VERSION.SDK_INT < 23) return true;
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            return pm.isIgnoringBatteryOptimizations(getPackageName());
+        }
+        @JavascriptInterface public void requestBatteryExemption() {
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()));
+                    startActivity(i);
+                } catch (Exception e) {}
+            }});
+        }
         @JavascriptInterface public void notify(String title, String body) {
             if (!notifGranted()) return;
             Intent i = new Intent(MainActivity.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -143,5 +167,6 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
-    @Override protected void onResume() { super.onResume(); web.onResume(); }
+    @Override protected void onResume() { super.onResume(); foreground = true; web.onResume(); }
+    @Override protected void onPause() { foreground = false; super.onPause(); }
 }

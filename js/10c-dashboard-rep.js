@@ -251,6 +251,7 @@
     if (!newShipments.length) return;
     var saved = localStorage.getItem('repNotifSnapshot');
     var snapshot = saved ? JSON.parse(saved) : {};
+    var haveSnap = !!saved && Object.keys(snapshot).length > 0;
     var now = new Date();
     var timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
     var newNotifs = [];
@@ -261,8 +262,8 @@
       var cust = s['اسم العميل'] || s['كود الشحنة'] || id;
       if (oldSt && oldSt !== newSt) {
         newNotifs.unshift({ title: 'تحديث حالة: ' + cust, desc: oldSt + ' ← ' + newSt + ' • ' + timeStr });
-      } else if (!D.isInitialNotif && !oldSt && newSt) {
-        newNotifs.unshift({ title: 'شحنة جديدة: ' + cust, desc: 'الحالة: ' + newSt + ' • ' + timeStr });
+      } else if (!D.isInitialNotif && haveSnap && !(id in snapshot)) {
+        newNotifs.unshift({ title: 'شحنة جديدة: ' + cust, desc: (newSt ? ('الحالة: ' + newSt) : 'تم تسكين شحنة جديدة لك') + ' • ' + timeStr });
       }
     });
     if (newNotifs.length) {
@@ -447,6 +448,7 @@
     if (D.notifPollInterval) clearInterval(D.notifPollInterval);
     var user = Auth.user;
     if (!user || user.role === 'admin' || user.id === 'demo-rep') return;
+    if (window.NativePush) NativePush.ensure();
     D.pollInterval = setInterval(async function() {
       try {
         var tables = getTableNames();
@@ -469,6 +471,7 @@
         if (result.data) {
           var saved = localStorage.getItem('repNotifSnapshot');
           var snapshot = saved ? JSON.parse(saved) : {};
+          var haveSnapP = !!saved && Object.keys(snapshot).length > 0;
           var now = new Date();
           var timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
           var newNotifs = [];
@@ -478,6 +481,7 @@
             var newSt = s['الحالة'] || '';
             var cust = s['اسم العميل'] || s['كود الشحنة'] || id;
             if (oldSt && oldSt !== newSt) newNotifs.unshift({ title: 'تحديث حالة: ' + cust, desc: oldSt + ' ← ' + newSt + ' • ' + timeStr });
+            else if (haveSnapP && !(id in snapshot)) newNotifs.unshift({ title: 'شحنة جديدة: ' + cust, desc: (newSt ? ('الحالة: ' + newSt) : 'تم تسكين شحنة جديدة لك') + ' • ' + timeStr });
           });
           if (newNotifs.length) {
             D.notifications = newNotifs.concat(D.notifications).slice(0, 50);

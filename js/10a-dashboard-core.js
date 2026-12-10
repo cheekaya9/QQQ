@@ -467,7 +467,7 @@
         if (btn) btn.classList.remove('animate-spin', 'text-primary');
       });
     });
-    document.getElementById('dash-logout') && document.getElementById('dash-logout').addEventListener('click', function() { Auth.logout(); navigate('/login'); });
+    document.getElementById('dash-logout') && document.getElementById('dash-logout').addEventListener('click', function() { if (window.NativePush) NativePush.stop(); Auth.logout(); navigate('/login'); });
     document.getElementById('menu-btn').addEventListener('click', function(e) {
       e.stopPropagation();
       _closeCustomSelect();
@@ -493,7 +493,7 @@
       _showEditAccountDialog();
     });
     var menuLogout = document.querySelector('[data-menu-logout]');
-    if (menuLogout) menuLogout.addEventListener('click', function() { Auth.logout(); navigate('/login'); });
+    if (menuLogout) menuLogout.addEventListener('click', function() { if (window.NativePush) NativePush.stop(); Auth.logout(); navigate('/login'); });
     document.getElementById('notif-btn').addEventListener('click', function(e) {
       e.stopPropagation();
       _closeCustomSelect();
@@ -971,7 +971,7 @@
     }
     var gpsGateLogout = document.querySelector('[data-gps-gate-logout]');
     if (gpsGateLogout) {
-      gpsGateLogout.addEventListener('click', function() { Auth.logout(); navigate('/login'); });
+      gpsGateLogout.addEventListener('click', function() { if (window.NativePush) NativePush.stop(); Auth.logout(); navigate('/login'); });
     }
 
     if (D.repSubTab === 'calls' && window.CallTracker) {
