@@ -111,9 +111,18 @@
     }
   }
 
-  async function _fetchShipments(hideLoading, daily) {
+  function _followerCacheKey() {
+    var u = Auth.user;
+    return 'follCache_' + (u ? (u.id || u.username || '') : '');
+  }
+
+  async function _fetchShipments(hideLoading, daily, opts) {
     var user = Auth.user;
     if (!user) return;
+    opts = opts || {};
+    var isFol = user.role === 'follower';
+    // Follower: by default only active (non-archived) rows; archived rows load on demand.
+    var scope = opts.archivedOnly ? 'arch' : (isFol && !daily ? 'active' : '');
     if (!hideLoading) D.isLoading = true; else D.isRefreshing = true;
 
     try {
@@ -143,6 +152,8 @@
       }
 
       if (daily && daily !== 'الكل') query = query.eq('اليومية', daily);
+      if (scope === 'active') query = query.eq('ارشيف', false);
+      else if (scope === 'arch') query = query.eq('ارشيف', true);
       if (daily === 'الكل') { D.shipments = []; D.isLoading = false; D.isRefreshing = false; return; }
 
       query = query.order('id', { ascending: false });
@@ -153,15 +164,41 @@
         if (result.error) { Toast.error('حدث خطأ أثناء جلب الشحنات'); break; }
         if (!result.data || result.data.length === 0) break;
         allData = allData.concat(result.data);
+        if (isFol && start === 0 && result.data.length === pageSize && opts.firstPage) {
+          // Show the first page immediately; the remaining pages load in the background.
+          try { opts.firstPage(result.data); } catch(e) {}
+        }
         if (result.data.length < pageSize) break;
       }
-      D.shipments = allData;
+      if (scope === 'active') {
+        D.shipments = D.shipments.filter(function(x) { return _isArchived(x); }).concat(allData);
+        try { localStorage.setItem(_followerCacheKey(), JSON.stringify(allData.slice(0, 1500))); } catch(e) {}
+      } else if (scope === 'arch') {
+        D.shipments = D.shipments.filter(function(x) { return !_isArchived(x); }).concat(allData);
+        D._followerArchivedLoaded = true;
+      } else {
+        D.shipments = allData;
+      }
       if (window.ShipmentAuditTracker) ShipmentAuditTracker.syncFromShipments(allData);
     } catch(err) {
       Toast.error('أخفق الاتصال بالخادم');
     } finally {
       D.isLoading = false; D.isRefreshing = false;
     }
+  }
+
+  function _ensureFollowerArchivedShipments(force) {
+    if (!Auth.user || Auth.user.role !== 'follower') return Promise.resolve();
+    if (D._followerArchivedLoaded && !force) return Promise.resolve();
+    if (D._followerArchivedPromise) return D._followerArchivedPromise;
+    D._followerArchivedLoading = true;
+    D._followerArchivedPromise = _fetchShipments(true, null, { archivedOnly: true }).then(function() {
+      D._followerArchivedLoaded = true;
+    }).finally(function() {
+      D._followerArchivedLoading = false;
+      D._followerArchivedPromise = null;
+    });
+    return D._followerArchivedPromise;
   }
 
   function _syncBodyScrollLock() {
@@ -453,7 +490,7 @@
       Toast.info('جاري التحديث...');
       Promise.all([
         Auth.refreshCurrentUser(),
-        _fetchShipments(true, D.selectedDaily),
+        _fetchShipments(true, (Auth.user && Auth.user.role === "follower") ? null : D.selectedDaily),
         (Auth.user && Auth.user.role === 'admin' && typeof _fetchUsers === 'function') ? _fetchUsers(true) : Promise.resolve()
       ]).then(function() {
         _checkNotifications(D.shipments);
@@ -520,9 +557,18 @@
       window.addEventListener('beforeunload', function() { localStorage.setItem('repScrollPos', String(window.scrollY)); });
     }
 
+    if (user.role === 'follower' && D.shipments.length === 0) {
+      try {
+        var fc = JSON.parse(localStorage.getItem(_followerCacheKey()) || 'null');
+        if (Array.isArray(fc) && fc.length) D.shipments = fc;
+      } catch(e) {}
+    }
     var hasCachedData = user.role === 'admin'
       ? (D.dailyOptions.length > 0 || D.usersList.length > 0)
       : (D.shipments.length > 0);
+    var folFirstPage = (user.role === 'follower') ? { firstPage: function(rows) {
+      if (D.isLoading) { D.shipments = D.shipments.filter(function(x) { return _isArchived(x); }).concat(rows); D.isLoading = false; _renderDashboardMain(); }
+    } } : undefined;
 
     (async function() {
       if (hasCachedData) {
@@ -535,7 +581,7 @@
           await Promise.all([_fetchDailyOptions(), _fetchUsers(), _fetchShipments(true, D.selectedDaily)]);
           if (!D.archiveStats) _fetchArchiveStats();
         } else {
-          await _fetchShipments(true);
+          await _fetchShipments(true, null, folFirstPage);
         }
         _checkNotifications(D.shipments);
         D._skipStatAnim = true;
@@ -546,12 +592,15 @@
           await Promise.all([_fetchDailyOptions(), _fetchUsers(), _fetchShipments(false, D.selectedDaily)]);
           if (!D.archiveStats) _fetchArchiveStats();
         } else {
-          await _fetchShipments();
+          await _fetchShipments(false, null, folFirstPage);
         }
         _checkNotifications(D.shipments);
         _renderDashboardMain();
         var savedScroll = localStorage.getItem('repScrollPos');
         if (savedScroll) window.scrollTo(0, parseInt(savedScroll, 10));
+      }
+      if (user.role === 'follower' && D.repArchiveFilter === 'مؤرشفة') {
+        _ensureFollowerArchivedShipments().then(function() { D._skipStatAnim = true; _renderDashboardMain(); });
       }
       _startPolling();
       if (window.PwaPushManager) PwaPushManager.syncBackgroundConfig();
@@ -888,7 +937,11 @@
     if (toggleActions) toggleActions.addEventListener('click', function() { D.actionsHidden = !D.actionsHidden; localStorage.setItem('rep-actions-hidden', D.actionsHidden ? 'true' : 'false'); D._skipStatAnim = true; _renderDashboardMain(); });
 
     var archiveFilter = document.querySelector('[data-filter-archive]');
-    if (archiveFilter) archiveFilter.addEventListener('click', function() { D.repArchiveFilter = D.repArchiveFilter === 'نشطة' ? 'مؤرشفة' : 'نشطة'; localStorage.setItem('repArchiveFilter', D.repArchiveFilter); D.filters.daily = ''; _saveFilters(); _renderDashboardMain(); });
+    if (archiveFilter) archiveFilter.addEventListener('click', function() { D.repArchiveFilter = D.repArchiveFilter === 'نشطة' ? 'مؤرشفة' : 'نشطة'; localStorage.setItem('repArchiveFilter', D.repArchiveFilter); D.filters.daily = ''; _saveFilters(); _renderDashboardMain();
+      if (D.repArchiveFilter === 'مؤرشفة' && Auth.user && Auth.user.role === 'follower' && !D._followerArchivedLoaded) {
+        _ensureFollowerArchivedShipments().then(function() { D._skipStatAnim = true; _renderDashboardMain(); });
+      }
+    });
 
     var clearFiltersBtn = document.querySelector('[data-clear-rep-filters]');
     if (clearFiltersBtn) clearFiltersBtn.addEventListener('click', function() {
