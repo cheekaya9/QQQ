@@ -93,17 +93,63 @@
     } catch(e) { console.error('Failed to fetch daily options', e); }
   }
 
-  async function _fetchUsers() {
+  function _syncAdminPendingUserNotifications(users, isPoll) {
     var user = Auth.user;
     if (!user || user.role !== 'admin') return;
-    D.isUsersLoading = true;
+    var pending = (users || []).filter(function(u) { return u && u.approved === false; });
+    var snapKey = 'adminPendingUsers_' + (user.id || user.username || 'admin');
+    var saved = localStorage.getItem(snapKey);
+    var prevIds = [];
+    if (saved) {
+      try { prevIds = JSON.parse(saved) || []; } catch(e) { prevIds = []; }
+    }
+    var havePrev = saved !== null;
+    var prevMap = {};
+    prevIds.forEach(function(id) { prevMap[String(id)] = true; });
+    var pendingIds = [];
+    var now = new Date();
+    var timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    var pendingNotifs = [];
+    var newArrivals = [];
+    pending.forEach(function(u) {
+      var uid = String(u.id);
+      pendingIds.push(uid);
+      var uname = u.username || u.phone || 'مستخدم جديد';
+      var desc = (u.phone ? ('هاتف: ' + u.phone + ' • ') : '') + 'بانتظار موافقة الإدارة';
+      var notifObj = {
+        id: 'pending-user-' + uid,
+        title: 'طلب تفعيل حساب: ' + uname,
+        desc: desc,
+        adminTab: 'users'
+      };
+      pendingNotifs.push(notifObj);
+      if (havePrev && !prevMap[uid]) newArrivals.push(notifObj);
+    });
+    var others = (D.notifications || []).filter(function(n) {
+      return !n || String(n.id || '').indexOf('pending-user-') !== 0;
+    });
+    D.notifications = pendingNotifs.concat(others).slice(0, 50);
+    localStorage.setItem(snapKey, JSON.stringify(pendingIds));
+    if ((isPoll || havePrev) && newArrivals.length > 0 && window.PwaPushManager) {
+      PwaPushManager.notifyOS(newArrivals[0].title, newArrivals[0].desc + ' • ' + timeStr, 'admin-pending-' + Date.now());
+    }
+    if (typeof _renderNotifPanel === 'function') _renderNotifPanel();
+  }
+
+  async function _fetchUsers(silent) {
+    var user = Auth.user;
+    if (!user || user.role !== 'admin') return;
+    if (!silent) D.isUsersLoading = true;
     try {
       var tables = getTableNames();
       var result = await supabaseClient.from(tables.users).select('id,auth_id,username,phone,email,role,approved,tracking_enabled,parent_id,created_at').order('created_at', { ascending: false });
-      if (result.error) { Toast.error('حدث خطأ أثناء جلب حسابات المناديب'); }
-      else { D.usersList = result.data || []; }
-    } catch(e) { Toast.error('أخفق الاتصال بالخادم لجلب المناديب'); }
-    finally { D.isUsersLoading = false; }
+      if (result.error) { if (!silent) Toast.error('حدث خطأ أثناء جلب حسابات المناديب'); }
+      else {
+        D.usersList = result.data || [];
+        _syncAdminPendingUserNotifications(D.usersList, !!silent);
+      }
+    } catch(e) { if (!silent) Toast.error('أخفق الاتصال بالخادم لجلب المناديب'); }
+    finally { if (!silent) D.isUsersLoading = false; }
   }
 
   async function _handleSaveUser(e) {
@@ -147,6 +193,7 @@
   async function _handleToggleApproved(u) {
     var newVal = !u.approved;
     D.usersList = D.usersList.map(function(x) { return x.id === u.id ? Object.assign({}, x, { approved: newVal }) : x; });
+    _syncAdminPendingUserNotifications(D.usersList, false);
     _renderDashboardMain();
     try {
       await callAdminUsers({ action: 'approve', id: u.id, approved: newVal });
@@ -154,6 +201,7 @@
     } catch(e) {
       Toast.error('فشل تغيير حالة الحساب: ' + (e.message || ''));
       D.usersList = D.usersList.map(function(x) { return x.id === u.id ? Object.assign({}, x, { approved: !newVal }) : x; });
+      _syncAdminPendingUserNotifications(D.usersList, false);
       _renderDashboardMain();
     }
   }

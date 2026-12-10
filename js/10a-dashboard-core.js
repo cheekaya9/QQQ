@@ -77,6 +77,8 @@
     callLogs: [], callLogsLoading: false,
     shipmentLogs: [], shipmentLogsLoading: false,
     gpsLocations: [], gpsLoading: false,
+    senderPhonesMap: {}, senderPhonesLoaded: false, registeredSenders: [], senderPhonesRestricted: false,
+    exportSearch: '', exportDaily: '', exportStatus: '', exportArchive: 'نشطة',
     pollInterval: null, notifPollInterval: null,
     _archiveEntityRawRows: null, _archiveEntityCacheTs: 0, _archiveEntityLoading: false, _archiveEntityAttempted: false,
     _archiveRepDaySelected: '', _archiveSenderDaySelected: '',
@@ -451,7 +453,8 @@
       Toast.info('جاري التحديث...');
       Promise.all([
         Auth.refreshCurrentUser(),
-        _fetchShipments(true, D.selectedDaily)
+        _fetchShipments(true, D.selectedDaily),
+        (Auth.user && Auth.user.role === 'admin' && typeof _fetchUsers === 'function') ? _fetchUsers(true) : Promise.resolve()
       ]).then(function() {
         _checkNotifications(D.shipments);
         if (window.GpsTracker && GpsTracker.isMandatory() && !GpsTracker.isVerifiedActive()) {
@@ -865,7 +868,6 @@
         var key = this.getAttribute('data-follower-stat');
         if (key === 'total') { D.filters = Object.assign({}, D.filters, { status: '', zone: '', sender: '', rep: '' }); D.filterNoRep = false; }
         else if (key === 'followup') { D.filters.status = D.filters.status === 'بحاجة لمتابعة' ? '' : 'بحاجة لمتابعة'; D.filterNoRep = false; }
-        else if (key === 'done') { D.filters.status = D.filters.status === 'تم' ? '' : 'تم'; D.filterNoRep = false; }
         _saveFilters(); D._skipStatAnim = true; _renderDashboardMain();
       });
     });
@@ -893,6 +895,7 @@
       D.filters.status = '';
       D.filters.zone = '';
       D.filters.sender = '';
+      D.filters.rep = '';
       D.filters.search = '';
       D.filterNoRep = false;
       _saveFilters();
@@ -918,6 +921,12 @@
         D._skipStatAnim = true;
         _renderDashboardMain();
       },
+      'rep-rep': function(val) {
+        D.filters.rep = val;
+        _saveFilters();
+        D._skipStatAnim = true;
+        _renderDashboardMain();
+      },
       'audit-day': function(val) {
         if (!window.ShipmentAuditTracker) return;
         ShipmentAuditTracker.filters.day = val || 'all';
@@ -927,6 +936,16 @@
       'audit-action': function(val) {
         if (!window.ShipmentAuditTracker) return;
         ShipmentAuditTracker.filters.action = val || 'all';
+        D._skipStatAnim = true;
+        _renderDashboardMain();
+      },
+      'export-daily': function(val) {
+        D.exportDaily = val || '';
+        D._skipStatAnim = true;
+        _renderDashboardMain();
+      },
+      'export-status': function(val) {
+        D.exportStatus = val || '';
         D._skipStatAnim = true;
         _renderDashboardMain();
       }
@@ -957,6 +976,13 @@
             D.shipmentLogsLoading = false;
             _renderDashboardMain();
           });
+        } else if (nxt === 'export') {
+          _renderDashboardMain();
+          if (typeof _fetchSenderPhones === 'function' && !D.senderPhonesLoaded) {
+            _fetchSenderPhones().then(function() {
+              if (D.repSubTab === 'export') _renderDashboardMain();
+            });
+          }
         } else {
           _renderDashboardMain();
         }
@@ -979,6 +1005,9 @@
     }
     if (D.repSubTab === 'updates' && window.ShipmentAuditTracker) {
       _bindAuditLogEvents();
+    }
+    if (D.repSubTab === 'export' && typeof _bindFollowerExportEvents === 'function') {
+      _bindFollowerExportEvents();
     }
 
     _bindCardEvents();

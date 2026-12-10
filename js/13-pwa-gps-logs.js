@@ -1974,7 +1974,7 @@
           h += '<div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-text-muted">';
           h += '<span>بواسطة: <b class="text-text-main">' + escHtml(it.actor_name || 'الإدارة') + '</b></span>';
           if (det.zone) h += '<span>· ' + escHtml(det.zone) + '</span>';
-          if (det.amount) h += '<span>· <b class="text-primary tabular-nums">' + enNum(det.amount) + ' ج</b></span>';
+          if (det.amount) h += '<span>· <b class="text-primary tabular-nums">' + enNum(det.amount) + '</b></span>';
           h += '</div>';
 
           if (det.address || det.phone) {
