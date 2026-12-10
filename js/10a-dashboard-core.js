@@ -647,6 +647,10 @@
           if (window.CallTracker) {
             CallTracker.fetchLogs().then(function(logs) { D.callLogs = logs; D.callLogsLoading = false; _renderAdminTabPanel(); });
           }
+        } else if (D.adminTab === 'usage') {
+          D.usageLoading = true;
+          _renderAdminTabPanel();
+          _fetchUsageStats().then(function() { if (D.adminTab === 'usage') _renderAdminTabPanel(); });
         } else if (D.adminTab === 'gps') {
           D.gpsLoading = true;
           _renderAdminTabPanel();
@@ -680,6 +684,12 @@
 
   function _bindAdminPanelEvents() {
       _closeCustomSelect();
+      document.querySelectorAll('[data-usage-refresh]').forEach(function(b) {
+        b.addEventListener('click', function() {
+          D.usageLoading = true; _renderAdminTabPanel();
+          _fetchUsageStats().then(function() { if (D.adminTab === 'usage') _renderAdminTabPanel(); });
+        });
+      });
       if (D.adminTab === 'archive' && !D._archiveEntityRawRows && !D._archiveEntityLoading && !D._archiveEntityAttempted) {
         D._archiveEntityAttempted = true;
         _fetchArchiveEntityRows().then(function() {

@@ -247,11 +247,75 @@
     return window.MapsTracker ? MapsTracker.renderAdminGpsSectionHtml(D.gpsLocations) : '';
   }
 
+  async function _fetchUsageStats() {
+    D.usageLoading = true;
+    try {
+      var r = await supabaseClient.rpc('admin_usage_stats');
+      if (r.error) { D.usageStats = null; D.usageError = r.error.message || 'خطأ'; }
+      else { D.usageStats = r.data; D.usageError = ''; }
+    } catch(e) { D.usageStats = null; D.usageError = 'تعذر الاتصال'; }
+    D.usageLoading = false;
+  }
+
+  function _fmtBytes(b) {
+    b = Number(b) || 0;
+    if (b >= 1048576) return (b / 1048576).toFixed(1) + ' MB';
+    return Math.round(b / 1024) + ' KB';
+  }
+
+  function _renderAdminUsage() {
+    if (D.usageLoading) {
+      return '<div class="text-center py-8"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div><p class="text-xs text-text-muted">جاري جلب بيانات الاستهلاك...</p></div>';
+    }
+    var u = D.usageStats;
+    if (!u) {
+      return '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-6 text-center text-xs text-text-muted">' + escHtml(D.usageError || 'لا توجد بيانات') + '<div class="mt-3"><button type="button" data-usage-refresh class="px-3 py-1.5 rounded-xl bg-primary text-white text-xs font-bold cursor-pointer">إعادة المحاولة</button></div></div>';
+    }
+    var LIMIT = 500 * 1048576;
+    var pct = Math.min(100, Math.round((u.db_bytes / LIMIT) * 1000) / 10);
+    var barCls = pct >= 80 ? 'bg-red-500' : (pct >= 50 ? 'bg-amber-500' : 'bg-emerald-500');
+    var roleNames = { admin: 'أدمن', manager: 'مدير', supervisor: 'مشرف', user: 'إدخال بيانات', rep: 'مندوب', follower: 'متابعة', sender: 'راسل' };
+    var h = '<div class="space-y-3">';
+    h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 shadow-sm">';
+    h += '<div class="flex items-center justify-between text-xs font-bold mb-1.5"><span class="text-text-main">حجم قاعدة البيانات</span><span class="tabular-nums text-text-muted">' + _fmtBytes(u.db_bytes) + ' / 500 MB (' + enNum(pct) + '%)</span></div>';
+    h += '<div class="h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden"><div class="h-full ' + barCls + '" style="width:' + pct + '%"></div></div>';
+    h += '<p class="text-[10px] text-text-muted mt-1.5">حد الباقة المجانية في Supabase</p></div>';
+
+    var cards = [
+      ['الشحنات', u.invoices], ['المؤرشفة', u.invoices_archived], ['الحسابات', u.users_total], ['بانتظار التفعيل', u.users_pending],
+      ['نقاط المسارات', u.rep_locations], ['سجل المكالمات', u.rep_call_logs], ['سجل التحديثات', u.audit_logs], ['اشتراكات الإشعارات', u.push_subscriptions]
+    ];
+    h += '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">';
+    cards.forEach(function(c) {
+      h += '<div class="bg-bg-surface border border-border-subtle rounded-xl px-2.5 py-2 shadow-sm"><div class="text-[10px] font-bold text-text-muted truncate">' + c[0] + '</div><div class="text-sm font-black text-text-main tabular-nums">' + enNum(c[1] || 0) + '</div></div>';
+    });
+    h += '</div>';
+
+    var roles = u.users_by_role || {};
+    h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 shadow-sm"><div class="text-xs font-bold text-text-main mb-1.5">الحسابات حسب الدور</div><div class="flex flex-wrap gap-1.5">';
+    Object.keys(roles).forEach(function(r) {
+      h += '<span class="px-2 py-1 rounded-lg bg-black/5 dark:bg-white/5 text-[11px] font-bold text-text-main">' + escHtml(roleNames[r] || r) + ': <span class="tabular-nums">' + enNum(roles[r]) + '</span></span>';
+    });
+    h += '</div></div>';
+
+    h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 shadow-sm"><div class="text-xs font-bold text-text-main mb-1.5">حجم الجداول</div>';
+    (u.tables || []).forEach(function(t) {
+      h += '<div class="flex items-center justify-between text-[11px] py-0.5"><span class="text-text-muted truncate">' + escHtml(t.name) + '</span><span class="font-bold tabular-nums text-text-main">' + _fmtBytes(t.bytes) + '</span></div>';
+    });
+    h += '</div>';
+
+    h += '<div class="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3 text-[11px] text-text-main">نقل البيانات (Egress، الحد 5 جيجابايت شهريًا) لا يمكن قراءته من التطبيق. اطّلع عليه من لوحة Supabase: <b>Settings ← Usage</b>.</div>';
+    h += '<div class="text-center"><button type="button" data-usage-refresh class="px-3 py-1.5 rounded-xl border border-border-strong text-xs font-bold text-text-main cursor-pointer">تحديث</button></div>';
+    h += '</div>';
+    return h;
+  }
+
   function _renderAdminTabContent() {
     if (D.adminTab === 'stats') return _renderAdminStats();
     if (D.adminTab === 'archive') return _renderArchiveStats();
     if (D.adminTab === 'calls') return _renderAdminCallLogs();
     if (D.adminTab === 'gps') return _renderAdminGps();
+    if (D.adminTab === 'usage') return _renderAdminUsage();
     return _renderAdminUsers();
   }
 
@@ -263,11 +327,12 @@
       { id: 'calls', label: 'سجل المكالمات', ico: 'phone-call' },
       { id: 'gps', label: 'خريطة GPS', ico: 'compass' },
       { id: 'users', label: 'الحسابات', ico: 'users' },
-      { id: 'archive', label: 'المؤرشفة', ico: 'box' }
+      { id: 'archive', label: 'المؤرشفة', ico: 'box' },
+      { id: 'usage', label: 'الاستهلاك', ico: 'trending' }
     ];
     tabs.forEach(function(t, idx) {
       var active = D.adminTab === t.id;
-      var spanCls = idx === 4 ? ' col-span-2 sm:col-span-1' : '';
+      var spanCls = '';
       h += '<button type="button" data-admin-tab="' + t.id + '" class="flex-1 min-h-[38px] flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + (active ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main hover:bg-black/[0.03] dark:hover:bg-white/[0.04]') + spanCls + '">' + icon(t.ico, 'w-3.5 h-3.5 shrink-0') + '<span>' + t.label + '</span></button>';
     });
     h += '</div>';
