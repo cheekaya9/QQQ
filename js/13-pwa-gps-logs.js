@@ -1865,18 +1865,24 @@
 
     renderLogsHtml: function (logs) {
       var all = Array.isArray(logs) ? logs : [];
-      var daysMap = {};
+      // القائمة المنسدلة والتجميع بأسماء «اليومية» (من بيانات الشحنة) بدل التواريخ
+      var NO_DAILY = 'بدون يومية';
+      function dailyOf(l) { return String((l.details && l.details.daily) || '').trim() || NO_DAILY; }
+      var dailyMap = {};
       all.forEach(function (l) {
-        var d = String(l.log_day || '').slice(0, 10);
-        if (d) daysMap[d] = (daysMap[d] || 0) + 1;
+        var d = dailyOf(l);
+        var t = new Date(l.created_at || 0).getTime() || 0;
+        if (!dailyMap[d]) dailyMap[d] = { count: 0, last: 0 };
+        dailyMap[d].count++;
+        if (t > dailyMap[d].last) dailyMap[d].last = t;
       });
-      var dayKeys = Object.keys(daysMap).sort(function (a, b) { return b.localeCompare(a); });
-      var todayStr = new Date().toISOString().slice(0, 10);
+      // الأحدث نشاطًا أولاً
+      var dailyKeys = Object.keys(dailyMap).sort(function (a, b) { return dailyMap[b].last - dailyMap[a].last; });
+      // قيمة فلتر قديمة (تاريخ أو «اليوم فقط») لا تطابق أي يومية = كل اليوميات
+      var curDaily = (this.filters.day && this.filters.day !== 'all' && dailyMap[this.filters.day]) ? this.filters.day : 'all';
 
       var filtered = all.filter(function (l) {
-        var d = String(l.log_day || '').slice(0, 10);
-        if (ShipmentAuditTracker.filters.day === 'today' && d !== todayStr) return false;
-        if (ShipmentAuditTracker.filters.day !== 'all' && ShipmentAuditTracker.filters.day !== 'today' && d !== ShipmentAuditTracker.filters.day) return false;
+        if (curDaily !== 'all' && dailyOf(l) !== curDaily) return false;
         if (ShipmentAuditTracker.filters.action !== 'all') {
           if (ShipmentAuditTracker.filters.action === 'added' && l.action_type !== 'added' && l.action_type !== 'assigned') return false;
           if (ShipmentAuditTracker.filters.action === 'updated' && l.action_type !== 'updated') return false;
@@ -1899,20 +1905,18 @@
       h += '<div class="space-y-1.5">';
       h += '<input type="text" data-audit-search value="' + escHtml(this.filters.search) + '" placeholder="بحث بالعميل، الكود، الموظف، الزون..." class="w-full bg-bg-main text-xs text-text-main border border-border-strong rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary" />';
       h += '<div class="grid grid-cols-2 gap-1.5">';
-      var auditDayOpts = [
-        { value: 'today', label: 'اليوم فقط', count: daysMap[todayStr] || 0 }
-      ].concat(dayKeys.map(function (dk) {
-        return { value: dk, label: ShipmentAuditTracker._formatDayLabel(dk), count: daysMap[dk] };
-      }));
+      var auditDayOpts = dailyKeys.map(function (dk) {
+        return { value: dk, label: dk, count: dailyMap[dk].count };
+      });
       var auditActionOpts = [
         { value: 'added', label: 'إضافة وتسكين شحنات' },
         { value: 'updated', label: 'تعديل وتحديث بيانات' }
       ];
       h += _renderCustomSelect({
-        id: 'audit-day', label: 'الأيام', placeholder: 'كل الأيام (' + enNum(all.length) + ')', iconName: 'calendar',
-        value: this.filters.day || 'all', variant: 'filter', compact: true,
-        emptyOption: { value: 'all', label: 'كل الأيام', count: all.length },
-        options: auditDayOpts, searchPlaceholder: 'ابحث عن اليوم...'
+        id: 'audit-day', label: 'اليومية', placeholder: 'كل اليوميات (' + enNum(all.length) + ')', iconName: 'calendar',
+        value: curDaily, variant: 'filter', compact: true,
+        emptyOption: { value: 'all', label: 'كل اليوميات', count: all.length },
+        options: auditDayOpts, searchPlaceholder: 'ابحث عن اليومية...'
       });
       h += _renderCustomSelect({
         id: 'audit-action', label: 'العمليات', placeholder: 'كل العمليات', iconName: 'sliders',
@@ -1928,11 +1932,11 @@
         return h;
       }
 
-      // Group filtered items by day (YYYY-MM-DD)
+      // تجميع السجلات حسب اسم اليومية
       var groups = {};
       var groupOrder = [];
       filtered.slice(0, 150).forEach(function (item) {
-        var d = String(item.log_day || '').slice(0, 10) || 'غير محدد';
+        var d = dailyOf(item);
         if (!groups[d]) { groups[d] = []; groupOrder.push(d); }
         groups[d].push(item);
       });
@@ -1941,7 +1945,7 @@
         var items = groups[dayKey];
         h += '<div class="space-y-1.5">';
         h += '<div class="flex items-center justify-between px-2 py-1 rounded-lg bg-bg-surface border border-border-subtle text-[11px] font-bold">';
-        h += '<span class="text-primary flex items-center gap-1.5">' + icon('calendar', 'w-3.5 h-3.5') + '<span>' + escHtml(ShipmentAuditTracker._formatDayLabel(dayKey)) + '</span></span>';
+        h += '<span class="text-primary flex items-center gap-1.5">' + icon('calendar', 'w-3.5 h-3.5') + '<span>' + escHtml(dayKey) + '</span></span>';
         h += '<span class="text-text-muted tabular-nums">' + enNum(items.length) + ' سجل</span>';
         h += '</div>';
 
@@ -1964,14 +1968,13 @@
           h += '<span class="text-xs font-bold text-text-main truncate">' + escHtml(it.customer_name || 'عميل') + '</span>';
           if (it.shipment_code) h += '<span class="text-[10px] font-mono text-primary bg-primary/10 px-1.5 py-0.5 rounded shrink-0">' + escHtml(it.shipment_code) + '</span>';
           h += '</div>';
-          h += '<span class="text-[10px] text-text-muted tabular-nums shrink-0">' + escHtml(timeLbl || dayKey) + '</span>';
+          h += '<span class="text-[10px] text-text-muted tabular-nums shrink-0">' + escHtml(timeLbl || String(it.log_day || '').slice(0, 10)) + '</span>';
           h += '</div>';
 
           h += '<div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-text-muted">';
           h += '<span>بواسطة: <b class="text-text-main">' + escHtml(it.actor_name || 'الإدارة') + '</b></span>';
           if (det.zone) h += '<span>· ' + escHtml(det.zone) + '</span>';
           if (det.amount) h += '<span>· <b class="text-primary tabular-nums">' + enNum(det.amount) + ' ج</b></span>';
-          if (det.daily) h += '<span>· يومية ' + escHtml(det.daily) + '</span>';
           h += '</div>';
 
           if (det.address || det.phone) {
