@@ -80,9 +80,11 @@ public class MainActivity extends Activity {
                         Bundle ex = new Bundle();
                         ex.putBinder("android.support.customtabs.extra.SESSION", null);
                         ci.putExtras(ex);
-                        ci.setPackage("com.android.chrome");
+                        String bp = defaultBrowser();
+                        if (bp == null) throw new Exception("no default browser");
+                        ci.setPackage(bp);
                         startActivity(ci);
-                        android.widget.Toast.makeText(MainActivity.this, "تشخيص: تم إرسال الرابط إلى Chrome", android.widget.Toast.LENGTH_LONG).show();
+                        android.widget.Toast.makeText(MainActivity.this, "تشخيص: تم إرسال الرابط إلى المتصفح", android.widget.Toast.LENGTH_LONG).show();
                         return true;
                     } catch (Exception e) {
                         new android.app.AlertDialog.Builder(MainActivity.this).setTitle("تشخيص: فشل فتح Chrome").setMessage(e.getClass().getName() + "\n" + e.getMessage()).setPositiveButton("حسناً", null).show();
@@ -122,6 +124,17 @@ public class MainActivity extends Activity {
             prefs.edit().putBoolean("asked", true).apply();
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         }
+    }
+
+    // المتصفح الافتراضي للهاتف (وليس تطبيق الخرائط)
+    String defaultBrowser() {
+        try {
+            Intent p = new Intent(Intent.ACTION_VIEW, Uri.parse("http://www.example.com")).addCategory(Intent.CATEGORY_BROWSABLE);
+            android.content.pm.ResolveInfo ri = getPackageManager().resolveActivity(p, PackageManager.MATCH_DEFAULT_ONLY);
+            if (ri == null || ri.activityInfo == null) return null;
+            String pk = ri.activityInfo.packageName;
+            return (pk == null || pk.equals("android")) ? null : pk;
+        } catch (Exception e) { return null; }
     }
 
     boolean online() {
