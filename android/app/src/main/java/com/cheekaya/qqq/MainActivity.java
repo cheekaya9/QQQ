@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
                         android.widget.Toast.makeText(MainActivity.this, "تشخيص: تم إرسال الرابط إلى Chrome", android.widget.Toast.LENGTH_LONG).show();
                         return true;
                     } catch (Exception e) {
-                        android.widget.Toast.makeText(MainActivity.this, "تشخيص: فشل فتح Chrome: " + e, android.widget.Toast.LENGTH_LONG).show();
+                        new android.app.AlertDialog.Builder(MainActivity.this).setTitle("تشخيص: فشل فتح Chrome").setMessage(e.getClass().getName() + "\n" + e.getMessage()).setPositiveButton("حسناً", null).show();
                     }
                 }
                 if (isMaps) {
