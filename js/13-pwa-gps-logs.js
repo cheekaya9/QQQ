@@ -1806,14 +1806,20 @@
     deleteRepDay: async function (day, password) {
       var user = typeof Auth !== 'undefined' ? Auth.user : null;
       if (!user || user.role !== 'rep' || !day || day === 'all') throw new Error('invalid');
-      if (!user.email || typeof getSupabaseConfig !== 'function' || !window.supabase) throw new Error('no-verify');
+      // بريد الدخول: من بيانات الحساب، أو من رقم الهاتف كما يفعل تسجيل الدخول
+      var loginEmail = String(user.email || '').trim();
+      if (!loginEmail && user.phone) loginEmail = String(user.phone).replace(/\s+/g, '') + '@qqq.app';
+      if (!loginEmail || !window.supabase || typeof getSupabaseConfig !== 'function') throw new Error('no-verify');
       // التحقق من كلمة المرور بجلسة منفصلة لا تمس جلسة المستخدم الحالية
       var cfg = getSupabaseConfig();
       var verifier = window.supabase.createClient(cfg.url, cfg.key, {
         auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
       });
-      var v = await verifier.auth.signInWithPassword({ email: user.email, password: password });
-      if (v.error || !v.data || !v.data.user) throw new Error('bad-pass');
+      var v = await verifier.auth.signInWithPassword({ email: loginEmail, password: password });
+      if (v.error || !v.data || !v.data.user) {
+        var em = String((v.error && v.error.message) || '').toLowerCase();
+        throw new Error(em.indexOf('invalid') !== -1 ? 'bad-pass' : 'verify-failed');
+      }
       var repName = (user.username || '').trim();
       var del = await supabaseClient.from('shipment_audit_logs').delete()
         .eq('rep_name', repName).eq('details->>daily', day).select('id');

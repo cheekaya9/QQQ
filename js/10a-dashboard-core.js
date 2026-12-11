@@ -1114,14 +1114,18 @@
       var day = ShipmentAuditTracker.filters.day;
       this.disabled = true;
       ShipmentAuditTracker.deleteRepDay(day, pw).then(function(n) {
-        Toast.success('تم حذف ' + n + ' سجل');
+        if (n > 0) Toast.success('تم حذف ' + n + ' سجل');
+        else Toast.info('لم يُعثر على سجلات لهذه اليومية في قاعدة البيانات');
         ShipmentAuditTracker._delOpen = false;
         D.shipmentLogs = [];
         D._skipStatAnim = true;
         _renderDashboardMain();
         ShipmentAuditTracker.loadDayCounts().then(function() { if (D.repSubTab === 'updates') _renderDashboardMain(); });
       }).catch(function(e) {
-        var msg = (e && e.message === 'bad-pass') ? 'كلمة المرور غير صحيحة' : 'تعذر الحذف، حاول مرة أخرى';
+        var msg = (e && e.message === 'bad-pass') ? 'كلمة المرور غير صحيحة'
+          : (e && e.message === 'no-verify') ? 'تعذر التحقق من الحساب، سجّل الخروج ثم الدخول مرة أخرى'
+          : (e && e.message === 'verify-failed') ? 'تعذر الاتصال للتحقق من كلمة المرور، حاول مرة أخرى'
+          : ('تعذر الحذف' + (e && e.message ? ': ' + e.message : ''));
         Toast.error(msg);
         var b = document.querySelector('[data-audit-del-confirm]');
         if (b) b.disabled = false;
