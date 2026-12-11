@@ -1763,6 +1763,27 @@
       }
     },
 
+    _copyMap: {},
+
+    copyLog: function (key) {
+      var it = this._copyMap[key];
+      if (!it) return;
+      var d = it.details || {};
+      var txt =
+        '\uD83E\uDE99 كود الشحنة: ' + enNum(it.shipment_code || '') + '\n' +
+        '\uD83D\uDC64 العميل: ' + enNum(it.customer_name || '') + '\n' +
+        '\uD83D\uDCDE الهاتف: ' + enNum(d.phone || '') + '\n' +
+        '\uD83D\uDCCD العنوان: ' + enNum(d.address || '') + '\n' +
+        '\uD83D\uDCE6 الزون: ' + enNum(d.zone || '') + '\n' +
+        '\uD83D\uDCB0 المبلغ: ' + enNum(d.amount || '') + ' ج\n' +
+        '\uD83D\uDCB5 المدفوع: ' + enNum(d.paid || '') + '\n' +
+        '\uD83D\uDCCB الحالة: ' + enNum(d.status || '') + '\n' +
+        '\uD83C\uDFE2 الراسل: ' + enNum(d.sender || '') + '\n' +
+        '\uD83D\uDC64 المندوب: ' + enNum(it.rep_name || '');
+      if (!navigator.clipboard) { Toast.error('النسخ غير مدعوم في هذا المتصفح'); return; }
+      navigator.clipboard.writeText(txt).then(function () { Toast.success('تم نسخ تفاصيل الشحنة'); }).catch(function () { Toast.error('فشل النسخ'); });
+    },
+
     loadForCurrentDay: function (shipments) {
       var f = this.filters.day;
       if (!f || f === 'all') return Promise.resolve([]);
@@ -1902,6 +1923,7 @@
 
     renderLogsHtml: function (logs, repDailies) {
       var all = Array.isArray(logs) ? logs : [];
+      this._copyMap = {};
       var isRepView = !!(typeof Auth !== 'undefined' && Auth.user && Auth.user.role === 'rep');
       // القائمة المنسدلة والتجميع بأسماء «اليومية» (من بيانات الشحنة) بدل التواريخ
       var NO_DAILY = 'بدون يومية';
@@ -1940,12 +1962,12 @@
       });
 
       var h = '<div class="space-y-2.5">';
-      h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-2.5 space-y-2 shadow-sm">';
+      h += '<div class="sticky top-12 sm:top-14 z-30 bg-bg-surface/95 backdrop-blur-md border border-border-subtle rounded-xl p-2.5 space-y-2 shadow-sm">';
       h += '<div class="flex items-center gap-1.5 text-xs font-bold text-text-main">' + icon('history', 'w-4 h-4 text-primary') + '<span>سجل إضافات وتعديلات الإدارة والتسكين</span></div>';
 
       // بحث + قائمتان منسدلتان (الأيام / العمليات) بجانب بعض بنفس تصميم قوائم الزون والراسل واليومية
       h += '<div class="space-y-1.5">';
-      h += '<input type="text" data-audit-search value="' + escHtml(this.filters.search) + '" placeholder="بحث بالعميل، الكود، الموظف، الزون..." class="w-full bg-bg-main text-xs text-text-main border border-border-strong rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary" />';
+      h += '<input type="text" data-audit-search value="' + escHtml(this.filters.search) + '" placeholder="بحث بالعميل، الكود، الموظف..." class="w-full bg-bg-main text-xs text-text-main border border-border-strong rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary" />';
       h += '<div class="grid grid-cols-2 gap-1.5">';
       var auditDayOpts = dailyKeys.map(function (dk) {
         return { value: dk, label: dk, count: dailyMap[dk].count };
@@ -2031,17 +2053,21 @@
           h += '<span class="text-xs font-bold text-text-main truncate">' + escHtml(it.customer_name || 'عميل') + '</span>';
           if (it.shipment_code) h += '<span class="text-[10px] font-mono text-primary bg-primary/10 px-1.5 py-0.5 rounded shrink-0">' + escHtml(it.shipment_code) + '</span>';
           h += '</div>';
-          h += '<span class="text-[10px] text-text-muted tabular-nums shrink-0">' + escHtml(timeLbl || String(it.log_day || '').slice(0, 10)) + '</span>';
+          var copyKey = String(it.id ? ('db_' + it.id) : (it.local_id || (it.shipment_id + '_' + it.action_type + '_' + String(it.created_at || '').slice(0, 16))));
+          ShipmentAuditTracker._copyMap[copyKey] = it;
+          h += '<div class="flex items-center gap-1 shrink-0">';
+          h += '<span class="text-[10px] text-text-muted tabular-nums">' + escHtml(timeLbl || String(it.log_day || '').slice(0, 10)) + '</span>';
+          h += '<button type="button" data-log-copy="' + escHtml(copyKey) + '" title="نسخ التفاصيل" class="text-text-muted hover:text-text-main transition-colors p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer">' + icon('copy', 'w-4 h-4') + '</button>';
+          h += '</div>';
           h += '</div>';
 
           h += '<div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-text-muted">';
           h += '<span>بواسطة: <b class="text-text-main">' + escHtml(it.actor_name || 'الإدارة') + '</b></span>';
-          if (det.zone) h += '<span>· ' + escHtml(det.zone) + '</span>';
           if (det.amount) h += '<span>· <b class="text-primary tabular-nums">' + enNum(det.amount) + '</b></span>';
           h += '</div>';
 
-          if (det.address || det.phone) {
-            h += '<div class="text-[10px] text-text-muted truncate">' + (det.phone ? ('<span dir="ltr" class="font-mono text-text-main">' + escHtml(det.phone) + '</span>') : '') + (det.phone && det.address ? ' — ' : '') + escHtml(det.address || '') + '</div>';
+          if (det.phone) {
+            h += '<div class="text-[10px] text-text-muted truncate">' + '<span dir="ltr" class="font-mono text-text-main">' + escHtml(det.phone) + '</span>' + '</div>';
           }
 
           if (Array.isArray(it.changes) && it.changes.length > 0) {

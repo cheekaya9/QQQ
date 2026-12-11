@@ -1098,6 +1098,9 @@
 
   function _bindAuditLogEvents() {
     if (!window.ShipmentAuditTracker) return;
+    document.querySelectorAll('[data-log-copy]').forEach(function(b) {
+      b.addEventListener('click', function(e) { e.stopPropagation(); ShipmentAuditTracker.copyLog(this.getAttribute('data-log-copy')); });
+    });
     var delOpen = document.querySelector('[data-audit-del-open]');
     if (delOpen) delOpen.addEventListener('click', function() { ShipmentAuditTracker._delOpen = true; D._skipStatAnim = true; _renderDashboardMain(); });
     var delCancel = document.querySelector('[data-audit-del-cancel]');
