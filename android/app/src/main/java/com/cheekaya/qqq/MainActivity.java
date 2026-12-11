@@ -82,8 +82,11 @@ public class MainActivity extends Activity {
                         ci.putExtras(ex);
                         ci.setPackage("com.android.chrome");
                         startActivity(ci);
+                        android.widget.Toast.makeText(MainActivity.this, "تشخيص: تم إرسال الرابط إلى Chrome", android.widget.Toast.LENGTH_LONG).show();
                         return true;
-                    } catch (Exception e) {}
+                    } catch (Exception e) {
+                        android.widget.Toast.makeText(MainActivity.this, "تشخيص: فشل فتح Chrome: " + e, android.widget.Toast.LENGTH_LONG).show();
+                    }
                 }
                 if (isMaps) {
                     try {
