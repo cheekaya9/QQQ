@@ -73,6 +73,18 @@ public class MainActivity extends Activity {
                 String path = u.getPath() == null ? "" : u.getPath();
                 boolean isMaps = host.equals("maps.app.goo.gl") || host.equals("goo.gl") || host.equals("maps.google.com")
                         || (host.endsWith("google.com") && path.startsWith("/maps"));
+                // البحث بنص العنوان: Chrome Custom Tab فوق التطبيق (بجلسة Chrome) ليحدد جوجل المكان
+                if (isMaps && path.startsWith("/maps/search")) {
+                    try {
+                        Intent ci = new Intent(Intent.ACTION_VIEW, u);
+                        Bundle ex = new Bundle();
+                        ex.putBinder("android.support.customtabs.extra.SESSION", null);
+                        ci.putExtras(ex);
+                        ci.setPackage("com.android.chrome");
+                        startActivity(ci);
+                        return true;
+                    } catch (Exception e) {}
+                }
                 if (isMaps) {
                     try {
                         Intent i = new Intent(Intent.ACTION_VIEW, u);
