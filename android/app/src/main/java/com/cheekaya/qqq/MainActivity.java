@@ -73,11 +73,6 @@ public class MainActivity extends Activity {
                 String path = u.getPath() == null ? "" : u.getPath();
                 boolean isMaps = host.equals("maps.app.goo.gl") || host.equals("goo.gl") || host.equals("maps.google.com")
                         || (host.endsWith("google.com") && path.startsWith("/maps"));
-                // البحث بنص العنوان يفتح داخل التطبيق؛ باقي روابط الخرائط تذهب لتطبيق الخرائط
-                if (isMaps && path.startsWith("/maps/search")) {
-                    startActivity(new Intent(MainActivity.this, MapActivity.class).putExtra("url", us));
-                    return true;
-                }
                 if (isMaps) {
                     try {
                         Intent i = new Intent(Intent.ACTION_VIEW, u);
