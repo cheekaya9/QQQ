@@ -102,6 +102,11 @@ public class MainActivity extends Activity {
         });
         web.loadUrl(APP_URL);
         NotifyService.start(this);
+        // أول تشغيل بعد التثبيت: اطلب إذن الإشعارات من النظام (Android 13+)
+        if (Build.VERSION.SDK_INT >= 33 && !notifGranted() && !prefs.getBoolean("asked", false)) {
+            prefs.edit().putBoolean("asked", true).apply();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+        }
     }
 
     boolean online() {

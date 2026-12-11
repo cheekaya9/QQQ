@@ -1936,8 +1936,14 @@
         dailyMap[d].count++;
         if (t > dailyMap[d].last) dailyMap[d].last = t;
       });
-      if (isRepView && Array.isArray(repDailies)) {
-        repDailies.forEach(function (d) { if (d && !dailyMap[d]) dailyMap[d] = { count: 0, last: 0 }; });
+      var repTotal = 0;
+      if (isRepView && repDailies && typeof repDailies === 'object') {
+        // عدّاد المندوب = عدد شحناته في كل يومية (من بيانات الشحنات، لا من السجل المحمّل)
+        Object.keys(repDailies).forEach(function (dk) {
+          var c = Number(repDailies[dk]) || 0;
+          repTotal += c;
+          dailyMap[dk] = { count: c, last: dailyMap[dk] ? dailyMap[dk].last : 0 };
+        });
       }
       // الأحدث نشاطًا أولاً
       var dailyKeys = Object.keys(dailyMap).sort(function (a, b) { return dailyMap[b].last - dailyMap[a].last; });
@@ -1977,9 +1983,9 @@
         { value: 'updated', label: 'تعديل وتحديث بيانات' }
       ];
       h += _renderCustomSelect({
-        id: 'audit-day', label: 'اليومية', placeholder: 'كل اليوميات (' + enNum(all.length) + ')', iconName: 'calendar',
+        id: 'audit-day', label: 'اليومية', placeholder: 'كل اليوميات (' + enNum(isRepView ? repTotal : all.length) + ')', iconName: 'calendar',
         value: curDaily, variant: 'filter', compact: true,
-        emptyOption: { value: 'all', label: 'كل اليوميات', count: all.length },
+        emptyOption: { value: 'all', label: 'كل اليوميات', count: isRepView ? repTotal : all.length },
         options: auditDayOpts, searchPlaceholder: 'ابحث عن اليومية...'
       });
       h += _renderCustomSelect({
