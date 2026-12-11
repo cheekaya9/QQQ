@@ -498,7 +498,7 @@
           GpsTracker.requestMandatoryFix(true);
         }
         if (Auth.user && Auth.user.role === 'rep' && window.ShipmentAuditTracker) {
-          return ShipmentAuditTracker.fetchLogs(D.shipments).then(function(logs) { D.shipmentLogs = logs; });
+          return ShipmentAuditTracker.loadForCurrentDay(D.shipments).then(function(logs) { D.shipmentLogs = logs; });
         }
       }).then(function() {
         _renderDashboardMain();
@@ -993,7 +993,18 @@
       'audit-day': function(val) {
         if (!window.ShipmentAuditTracker) return;
         ShipmentAuditTracker.filters.day = val || 'all';
+        ShipmentAuditTracker._delOpen = false;
         D._skipStatAnim = true;
+        if (Auth.user && Auth.user.role === 'rep') {
+          D.shipmentLogs = [];
+          _renderDashboardMain();
+          ShipmentAuditTracker.loadForCurrentDay(D.shipments).then(function(logs) {
+            D.shipmentLogs = logs;
+            D._skipStatAnim = true;
+            _renderDashboardMain();
+          });
+          return;
+        }
         _renderDashboardMain();
       },
       'audit-action': function(val) {
@@ -1032,6 +1043,15 @@
             _renderDashboardMain();
           });
         } else if (nxt === 'updates' && window.ShipmentAuditTracker) {
+          if (Auth.user && Auth.user.role === 'rep') {
+            // المندوب: لا جلب قبل اختيار اليومية
+            ShipmentAuditTracker.filters.day = 'all';
+            ShipmentAuditTracker._delOpen = false;
+            D.shipmentLogs = [];
+            D.shipmentLogsLoading = false;
+            _renderDashboardMain();
+            return;
+          }
           D.shipmentLogsLoading = true;
           _renderDashboardMain();
           ShipmentAuditTracker.fetchLogs(D.shipments).then(function(logs) {
@@ -1078,6 +1098,30 @@
 
   function _bindAuditLogEvents() {
     if (!window.ShipmentAuditTracker) return;
+    var delOpen = document.querySelector('[data-audit-del-open]');
+    if (delOpen) delOpen.addEventListener('click', function() { ShipmentAuditTracker._delOpen = true; D._skipStatAnim = true; _renderDashboardMain(); });
+    var delCancel = document.querySelector('[data-audit-del-cancel]');
+    if (delCancel) delCancel.addEventListener('click', function() { ShipmentAuditTracker._delOpen = false; D._skipStatAnim = true; _renderDashboardMain(); });
+    var delConfirm = document.querySelector('[data-audit-del-confirm]');
+    if (delConfirm) delConfirm.addEventListener('click', function() {
+      var inp = document.querySelector('[data-audit-del-pass]');
+      var pw = inp ? inp.value : '';
+      if (!pw) { Toast.error('أدخل كلمة المرور للتأكيد'); return; }
+      var day = ShipmentAuditTracker.filters.day;
+      this.disabled = true;
+      ShipmentAuditTracker.deleteRepDay(day, pw).then(function(n) {
+        Toast.success('تم حذف ' + n + ' سجل');
+        ShipmentAuditTracker._delOpen = false;
+        D.shipmentLogs = [];
+        D._skipStatAnim = true;
+        _renderDashboardMain();
+      }).catch(function(e) {
+        var msg = (e && e.message === 'bad-pass') ? 'كلمة المرور غير صحيحة' : 'تعذر الحذف، حاول مرة أخرى';
+        Toast.error(msg);
+        var b = document.querySelector('[data-audit-del-confirm]');
+        if (b) b.disabled = false;
+      });
+    });
     var as = document.querySelector('[data-audit-search]');
     if (as) {
       var _auT;

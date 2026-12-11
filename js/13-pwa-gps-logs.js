@@ -1763,9 +1763,41 @@
       }
     },
 
-    fetchLogs: async function (shipments) {
+    loadForCurrentDay: function (shipments) {
+      var f = this.filters.day;
+      if (!f || f === 'all') return Promise.resolve([]);
+      return this.fetchLogs(shipments, f);
+    },
+
+    deleteRepDay: async function (day, password) {
+      var user = typeof Auth !== 'undefined' ? Auth.user : null;
+      if (!user || user.role !== 'rep' || !day || day === 'all') throw new Error('invalid');
+      if (!user.email || typeof getSupabaseConfig !== 'function' || !window.supabase) throw new Error('no-verify');
+      // التحقق من كلمة المرور بجلسة منفصلة لا تمس جلسة المستخدم الحالية
+      var cfg = getSupabaseConfig();
+      var verifier = window.supabase.createClient(cfg.url, cfg.key, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+      });
+      var v = await verifier.auth.signInWithPassword({ email: user.email, password: password });
+      if (v.error || !v.data || !v.data.user) throw new Error('bad-pass');
+      var repName = (user.username || '').trim();
+      var del = await supabaseClient.from('shipment_audit_logs').delete()
+        .eq('rep_name', repName).eq('details->>daily', day).select('id');
+      if (del.error) throw del.error;
+      var kept = this._readLogsLocal().filter(function (l) {
+        return String((l.details && l.details.daily) || '').trim() !== day;
+      });
+      this._writeLogsLocal(kept);
+      return (del.data || []).length;
+    },
+
+    fetchLogs: async function (shipments, day) {
       var user = typeof Auth !== 'undefined' ? Auth.user : null;
       if (!user) return [];
+      var isRep = user.role === 'rep';
+      // المندوب: لا يُجلب شيء إلا بعد اختيار يومية محددة
+      if (isRep && (!day || day === 'all')) return [];
+      var repName = isRep && user.username ? user.username.trim() : '';
       var remoteLogs = [];
       if (user.id !== 'demo-rep' && typeof supabaseClient !== 'undefined') {
         try {
@@ -1774,15 +1806,20 @@
             .select('*')
             .order('created_at', { ascending: false })
             .limit(300);
-          if (user.role === 'rep' && user.username) {
-            q = q.eq('rep_name', user.username.trim());
+          if (isRep && repName) {
+            // تحديثات المندوب لشحناته نفسه لا تُعرض له، وتُعرض التسكينات وتحديثات الآخرين فقط
+            q = q.eq('rep_name', repName)
+              .eq('details->>daily', day)
+              .or('actor_role.is.null,actor_role.neq.rep,actor_username.neq.' + repName);
           }
           var res = await q;
           if (res.error) {
             if (_isMissingTableErr(res.error)) this.tableMissing = true;
           } else if (Array.isArray(res.data)) {
             this.tableMissing = false;
-            remoteLogs = res.data;
+            remoteLogs = res.data.filter(function (l) {
+              return !(isRep && l.actor_role === 'rep' && l.actor_username === repName);
+            });
           }
         } catch (e) {}
       }
@@ -1863,8 +1900,9 @@
       return dayStr;
     },
 
-    renderLogsHtml: function (logs) {
+    renderLogsHtml: function (logs, repDailies) {
       var all = Array.isArray(logs) ? logs : [];
+      var isRepView = !!(typeof Auth !== 'undefined' && Auth.user && Auth.user.role === 'rep');
       // القائمة المنسدلة والتجميع بأسماء «اليومية» (من بيانات الشحنة) بدل التواريخ
       var NO_DAILY = 'بدون يومية';
       function dailyOf(l) { return String((l.details && l.details.daily) || '').trim() || NO_DAILY; }
@@ -1876,12 +1914,16 @@
         dailyMap[d].count++;
         if (t > dailyMap[d].last) dailyMap[d].last = t;
       });
+      if (isRepView && Array.isArray(repDailies)) {
+        repDailies.forEach(function (d) { if (d && !dailyMap[d]) dailyMap[d] = { count: 0, last: 0 }; });
+      }
       // الأحدث نشاطًا أولاً
       var dailyKeys = Object.keys(dailyMap).sort(function (a, b) { return dailyMap[b].last - dailyMap[a].last; });
       // قيمة فلتر قديمة (تاريخ أو «اليوم فقط») لا تطابق أي يومية = كل اليوميات
       var curDaily = (this.filters.day && this.filters.day !== 'all' && dailyMap[this.filters.day]) ? this.filters.day : 'all';
+      var repNeedsDay = isRepView && curDaily === 'all';
 
-      var filtered = all.filter(function (l) {
+      var filtered = repNeedsDay ? [] : all.filter(function (l) {
         if (curDaily !== 'all' && dailyOf(l) !== curDaily) return false;
         if (ShipmentAuditTracker.filters.action !== 'all') {
           if (ShipmentAuditTracker.filters.action === 'added' && l.action_type !== 'added' && l.action_type !== 'assigned') return false;
@@ -1925,6 +1967,27 @@
         options: auditActionOpts, searchable: false
       });
       h += '</div></div></div>';
+
+      if (isRepView && curDaily !== 'all') {
+        h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-2.5 space-y-2 shadow-sm">';
+        if (!this._delOpen) {
+          h += '<button type="button" data-audit-del-open class="w-full px-3 py-2 rounded-xl border border-red-500/40 text-red-600 dark:text-red-400 text-xs font-bold cursor-pointer">حذف سجل «' + escHtml(curDaily) + '»</button>';
+        } else {
+          h += '<p class="text-[11px] text-text-muted">لحذف سجل «' + escHtml(curDaily) + '» أدخل كلمة مرور حسابك للتأكيد. لا يمكن التراجع عن الحذف.</p>';
+          h += '<input type="password" data-audit-del-pass autocomplete="current-password" placeholder="كلمة المرور" class="w-full bg-bg-main text-xs text-text-main border border-border-subtle rounded-xl px-3 py-2 outline-none">';
+          h += '<div class="grid grid-cols-2 gap-2">';
+          h += '<button type="button" data-audit-del-cancel class="px-3 py-2 rounded-xl border border-border-strong text-xs font-bold text-text-main cursor-pointer">إلغاء</button>';
+          h += '<button type="button" data-audit-del-confirm class="px-3 py-2 rounded-xl bg-red-600 text-white text-xs font-bold cursor-pointer">تأكيد الحذف</button>';
+          h += '</div>';
+        }
+        h += '</div>';
+      }
+
+      if (repNeedsDay) {
+        h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-8 text-center text-xs text-text-muted">اختر اليومية من القائمة أعلاه لعرض سجل التحديثات.</div>';
+        h += '</div>';
+        return h;
+      }
 
       if (filtered.length === 0) {
         h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-8 text-center text-xs text-text-muted">لا توجد حركات إضافة أو تعديل مسجلة وفق الفلتر المختار.</div>';

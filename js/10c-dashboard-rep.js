@@ -660,7 +660,8 @@
           h += '<div class="text-center py-8"><div class="animate-spin rounded-full h-7 w-7 border-b-2 border-primary mx-auto mb-2"></div><p class="text-xs text-text-muted">جاري تحميل سجل إضافات وتعديلات الشحنات...</p></div>';
           return h;
         }
-        h += window.ShipmentAuditTracker ? ShipmentAuditTracker.renderLogsHtml(D.shipmentLogs) : '';
+        var repDailyList = Array.from(new Set((D.shipments || []).map(function(s) { return String(s['اليومية'] || '').trim(); }).filter(Boolean)));
+        h += window.ShipmentAuditTracker ? ShipmentAuditTracker.renderLogsHtml(D.shipmentLogs, repDailyList) : '';
         return h;
       }
     }
