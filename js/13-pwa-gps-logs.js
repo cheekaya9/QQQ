@@ -1764,6 +1764,19 @@
     },
 
     _copyMap: {},
+    dailyCounts: {},
+
+    // عدد التحديثات لكل يومية للمندوب (من قاعدة البيانات، صف واحد لكل يومية)
+    loadDayCounts: function () {
+      var self = this;
+      return Promise.resolve(supabaseClient.rpc('rep_audit_daily_counts')).then(function (res) {
+        if (res && !res.error && Array.isArray(res.data)) {
+          var m = {};
+          res.data.forEach(function (r) { if (r && r.daily) m[String(r.daily).trim()] = Number(r.cnt) || 0; });
+          self.dailyCounts = m;
+        }
+      }).catch(function () {});
+    },
 
     copyLog: function (key) {
       var it = this._copyMap[key];
@@ -1938,11 +1951,11 @@
       });
       var repTotal = 0;
       if (isRepView && repDailies && typeof repDailies === 'object') {
-        // عدّاد المندوب = عدد شحناته في كل يومية (من بيانات الشحنات، لا من السجل المحمّل)
+        // عدّاد كل يومية = عدد تحديثات السجل فيها، و«كل اليوميات» = عدد اليوميات
+        var dailyCountsNow = this.dailyCounts || {};
         Object.keys(repDailies).forEach(function (dk) {
-          var c = Number(repDailies[dk]) || 0;
-          repTotal += c;
-          dailyMap[dk] = { count: c, last: dailyMap[dk] ? dailyMap[dk].last : 0 };
+          repTotal += 1; // عدد اليوميات
+          dailyMap[dk] = { count: Number(dailyCountsNow[dk]) || 0, last: dailyMap[dk] ? dailyMap[dk].last : 0 };
         });
       }
       // الأحدث نشاطًا أولاً

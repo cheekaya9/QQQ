@@ -1044,12 +1044,13 @@
           });
         } else if (nxt === 'updates' && window.ShipmentAuditTracker) {
           if (Auth.user && Auth.user.role === 'rep') {
-            // المندوب: لا جلب قبل اختيار اليومية
+            // المندوب: لا جلب للسجل قبل اختيار اليومية، فقط عدّادات التحديثات لكل يومية
             ShipmentAuditTracker.filters.day = 'all';
             ShipmentAuditTracker._delOpen = false;
             D.shipmentLogs = [];
             D.shipmentLogsLoading = false;
             _renderDashboardMain();
+            ShipmentAuditTracker.loadDayCounts().then(function() { if (D.repSubTab === 'updates') _renderDashboardMain(); });
             return;
           }
           D.shipmentLogsLoading = true;
@@ -1118,6 +1119,7 @@
         D.shipmentLogs = [];
         D._skipStatAnim = true;
         _renderDashboardMain();
+        ShipmentAuditTracker.loadDayCounts().then(function() { if (D.repSubTab === 'updates') _renderDashboardMain(); });
       }).catch(function(e) {
         var msg = (e && e.message === 'bad-pass') ? 'كلمة المرور غير صحيحة' : 'تعذر الحذف، حاول مرة أخرى';
         Toast.error(msg);
