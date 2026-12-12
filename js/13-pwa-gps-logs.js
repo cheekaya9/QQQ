@@ -1345,12 +1345,12 @@
         if (!document.querySelector('link[href*="leaflet/1.9.4/leaflet"]')) {
           var css = document.createElement('link');
           css.rel = 'stylesheet';
-          css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';
+          css.href = 'vendor/leaflet/leaflet.css';
           css.crossOrigin = 'anonymous';
           document.head.appendChild(css);
         }
         var script = document.createElement('script');
-        script.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+        script.src = 'vendor/leaflet/leaflet.js';
         script.crossOrigin = 'anonymous';
         script.onload = function () {
           if (window.L && typeof window.L.map === 'function') {
