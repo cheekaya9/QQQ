@@ -489,7 +489,7 @@
       try {
         var tables = getTableNames();
         // Light query: only the columns needed to detect new/changed shipments.
-        var query = supabaseClient.from(tables.invoices).select('id,الحالة,اسم العميل,كود الشحنة,ارشيف');
+        var query = supabaseClient.from(tables.invoices).select('id,"الحالة","اسم العميل","كود الشحنة",ارشيف');
         if (user.role === 'sender') {
           var sOrs = [];
           if (user.username) sOrs.push('الراسل.eq."' + user.username.trim() + '"');
