@@ -771,6 +771,8 @@
     isActive: false,
     verified: false,
     checkingGate: false,
+    gateAttempted: false,
+    createdAt: Date.now(),
     lastSentAt: 0,
     lastVerifiedAt: 0,
     lastLat: null,
@@ -794,6 +796,13 @@
     isMandatory: function () {
       var u = typeof Auth !== 'undefined' ? Auth.user : null;
       return !!(u && u.role === 'rep' && u.tracking_enabled === true);
+    },
+
+    // خطأ مؤقت (انتهاء المهلة/إشارة ضعيفة بعد العودة للتطبيق) لا يُعتبر إيقافاً للـ GPS إلا إذا استمر أكثر من دقيقتين
+    _isSoftFailure: function (err) {
+      if (err && err.code === 1) return false;
+      if (!this.lastVerifiedAt) return false;
+      return (Date.now() - this.lastVerifiedAt) < 120000;
     },
 
     isVerifiedActive: function () {
@@ -831,6 +840,8 @@
         this._enforceVisBound = true;
         document.addEventListener('visibilitychange', function () {
           if (!document.hidden && typeof Auth !== 'undefined' && Auth.user && Auth.user.role === 'rep') {
+            // بعد العودة من واتساب/الخرائط قد يتوقف تتبع الموقع في الخلفية: نعيد تشغيله بدون إظهار أي نافذة
+            if (self.isMandatory() && self.isActive) self.start(true);
             self._verifyMandatoryAlive();
           }
         });
@@ -865,23 +876,29 @@
           if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
           return;
         }
+        var okCb = function (pos) {
+          var wasBlocked = !self.isVerifiedActive();
+          self.isActive = true;
+          self._recordPoint(pos, false);
+          if (wasBlocked && typeof _rerenderDashboard === 'function') _rerenderDashboard();
+        };
+        var failCb = function (err) {
+          if (self._isSoftFailure(err)) return; // مؤقت: نترك الشحنات ظاهرة ونعيد المحاولة بعد قليل
+          self.verified = false;
+          self.isActive = false;
+          self.lastError = err && err.code === 1
+            ? 'تم رفض إذن الموقع — فعّله لمتابعة الشحنات'
+            : 'تم إغلاق GPS على الهاتف — أعد تشغيله لعرض الشحنات';
+          Toast.error(self.lastError);
+          if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+        };
         navigator.geolocation.getCurrentPosition(
-          function (pos) {
-            var wasBlocked = !self.isVerifiedActive();
-            self.isActive = true;
-            self._recordPoint(pos, false);
-            if (wasBlocked && typeof _rerenderDashboard === 'function') _rerenderDashboard();
-          },
+          okCb,
           function (err) {
-            self.verified = false;
-            self.isActive = false;
-            self.lastError = err && err.code === 1
-              ? 'تم رفض إذن الموقع — فعّله لمتابعة الشحنات'
-              : 'تم إغلاق GPS على الهاتف — أعد تشغيله لعرض الشحنات';
-            Toast.error(self.lastError);
-            if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+            if (err && err.code === 1) return failCb(err);
+            navigator.geolocation.getCurrentPosition(okCb, failCb, { enableHighAccuracy: true, maximumAge: 15000, timeout: 12000 });
           },
-          { enableHighAccuracy: true, maximumAge: 15000, timeout: 12000 }
+          { enableHighAccuracy: false, maximumAge: 60000, timeout: 6000 }
         );
       }
     },
@@ -915,25 +932,33 @@
       this.lastError = '';
       if (!silent && typeof _rerenderDashboard === 'function') _rerenderDashboard();
 
+      var onOk = function (pos) {
+        self.checkingGate = false;
+        self.gateAttempted = true;
+        self.start(true);
+        self._recordPoint(pos, true);
+        if (!silent) Toast.success('تم تأكيد تفعيل GPS — تم فتح الشحنات');
+        if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+      };
+      var onFail = function (err) {
+        self.checkingGate = false;
+        self.gateAttempted = true;
+        self.verified = false;
+        self.isActive = false;
+        self.lastError = err && err.code === 1
+          ? 'تم رفض صلاحية الموقع — يرجى السماح للمتصفح بالوصول إلى الموقع GPS'
+          : 'تعذر تشغيل GPS — تأكد من فتح خدمة الموقع (Location) على هاتفك ثم أعد المحاولة';
+        if (!silent) Toast.error(self.lastError);
+        if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+      };
+
+      // محاولة سريعة بآخر موقع معروف (تفتح فوراً غالباً)، وإن فشلت نجرّب GPS عالي الدقة
       navigator.geolocation.getCurrentPosition(
-        function (pos) {
-          self.checkingGate = false;
-          self.start(true);
-          self._recordPoint(pos, true);
-          if (!silent) Toast.success('تم تأكيد تفعيل GPS — تم فتح الشحنات');
-          if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+        onOk,
+        function () {
+          navigator.geolocation.getCurrentPosition(onOk, onFail, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
         },
-        function (err) {
-          self.checkingGate = false;
-          self.verified = false;
-          self.isActive = false;
-          self.lastError = err && err.code === 1
-            ? 'تم رفض صلاحية الموقع — يرجى السماح للمتصفح بالوصول إلى الموقع GPS'
-            : 'تعذر تشغيل GPS — تأكد من فتح خدمة الموقع (Location) على هاتفك ثم أعد المحاولة';
-          if (!silent) Toast.error(self.lastError);
-          if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
-        },
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+        { enableHighAccuracy: false, maximumAge: 30000, timeout: 5000 }
       );
     },
 
@@ -1018,6 +1043,11 @@
       this.watchId = navigator.geolocation.watchPosition(
         function (pos) { self._recordPoint(pos, false); },
         function (err) {
+          if (self.isMandatory() && self._isSoftFailure(err)) {
+            // انقطاع مؤقت: نعيد تشغيل المتابعة بعد ثوانٍ بدون حجب الشحنات
+            setTimeout(function () { if (self.isActive) self.start(true); }, 3000);
+            return;
+          }
           self.verified = false;
           self.lastError = err && err.code === 1 ? 'تم رفض إذن الموقع من المتصفح' : 'تعذر التقاط إشارة GPS';
           if (err && err.code === 1) {
@@ -1345,12 +1375,12 @@
         if (!document.querySelector('link[href*="leaflet/1.9.4/leaflet"]')) {
           var css = document.createElement('link');
           css.rel = 'stylesheet';
-          css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';
+          css.href = 'vendor/leaflet/leaflet.css';
           css.crossOrigin = 'anonymous';
           document.head.appendChild(css);
         }
         var script = document.createElement('script');
-        script.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+        script.src = 'vendor/leaflet/leaflet.js';
         script.crossOrigin = 'anonymous';
         script.onload = function () {
           if (window.L && typeof window.L.map === 'function') {
