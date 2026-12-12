@@ -253,6 +253,7 @@
       var r = await supabaseClient.rpc('admin_usage_stats');
       if (r.error) { D.usageStats = null; D.usageError = r.error.message || 'خطأ'; }
       else { D.usageStats = r.data; D.usageError = ''; }
+      if (!r.error) { try { await _fetchAuditDailies(); } catch (e2) {} }
     } catch(e) { D.usageStats = null; D.usageError = 'تعذر الاتصال'; }
     D.usageLoading = false;
   }
@@ -261,6 +262,131 @@
     b = Number(b) || 0;
     if (b >= 1048576) return (b / 1048576).toFixed(1) + ' MB';
     return Math.round(b / 1024) + ' KB';
+  }
+
+  // ---------- تنظيف سجل التحديثات (للمدير فقط) ----------
+  function _acState() {
+    if (!D.auditClean) D.auditClean = { mode: 'daily', daily: '', days: 30, count: null, dailies: null, busy: false, pass: '' };
+    return D.auditClean;
+  }
+
+  async function _fetchAuditDailies() {
+    var st = _acState();
+    try {
+      var r = await supabaseClient.rpc('admin_audit_dailies');
+      st.dailies = (r && !r.error && Array.isArray(r.data)) ? r.data : [];
+      var has = st.dailies.some(function(x) { return x.daily === st.daily; });
+      if (!has) st.daily = st.dailies.length ? st.dailies[0].daily : '';
+    } catch (e) { st.dailies = []; }
+  }
+
+  function _renderAuditCleanCard() {
+    var st = _acState();
+    var fld = 'w-full px-2.5 py-2 rounded-xl bg-bg-main border border-border-strong text-xs text-text-main';
+    var h = '<div class="bg-bg-surface border border-red-500/30 rounded-2xl p-3 shadow-sm space-y-2">';
+    h += '<div class="text-xs font-bold text-text-main">تنظيف سجل التحديثات</div>';
+    h += '<p class="text-[10px] text-text-muted leading-relaxed">الحذف نهائي ولا يمكن التراجع عنه. يظهر لك العدد أولاً، ثم يُطلب تأكيد كلمة المرور.</p>';
+    h += '<select data-ac-mode class="' + fld + '">';
+    [['daily', 'سجل يومية محددة'], ['older', 'كل ما هو أقدم من عدد أيام'], ['all', 'كل السجلات']].forEach(function(o) {
+      h += '<option value="' + o[0] + '"' + (st.mode === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+    });
+    h += '</select>';
+    var canCount = true;
+    if (st.mode === 'daily') {
+      if (st.dailies === null) { h += '<p class="text-[11px] text-text-muted">جاري تحميل اليوميات...</p>'; canCount = false; }
+      else if (!st.dailies.length) { h += '<p class="text-[11px] text-text-muted">لا توجد سجلات مرتبطة بيوميات.</p>'; canCount = false; }
+      else {
+        h += '<select data-ac-daily class="' + fld + '">';
+        st.dailies.forEach(function(d) {
+          h += '<option value="' + escHtml(d.daily) + '"' + (st.daily === d.daily ? ' selected' : '') + '>' + escHtml(d.daily) + ' (' + enNum(d.cnt) + ' سجل)</option>';
+        });
+        h += '</select>';
+      }
+    } else if (st.mode === 'older') {
+      h += '<div class="flex items-center gap-2"><input type="number" inputmode="numeric" min="1" max="3650" data-ac-days value="' + escHtml(String(st.days)) + '" class="' + fld + '"><span class="text-xs text-text-muted shrink-0">يوم</span></div>';
+    }
+    h += '<button type="button" data-ac-count' + (canCount && !st.busy ? '' : ' disabled') + ' class="w-full px-3 py-2 rounded-xl border border-border-strong text-xs font-bold text-text-main cursor-pointer disabled:opacity-50">عرض عدد السجلات التي ستُحذف</button>';
+    if (st.count !== null) {
+      h += '<div class="text-xs font-bold ' + (st.count > 0 ? 'text-red-500' : 'text-text-muted') + '">' + (st.count > 0 ? ('سيُحذف ' + enNum(st.count) + ' سجل') : 'لا توجد سجلات مطابقة') + '</div>';
+      if (st.count > 0) {
+        h += '<input type="password" autocomplete="current-password" data-ac-pass placeholder="كلمة مرور المدير للتأكيد" value="' + escHtml(st.pass) + '" class="' + fld + '">';
+        h += '<button type="button" data-ac-confirm' + (st.busy ? ' disabled' : '') + ' class="w-full px-3 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold cursor-pointer disabled:opacity-50">حذف نهائي</button>';
+      }
+    }
+    h += '</div>';
+    return h;
+  }
+
+  function _acArgs() {
+    var st = _acState();
+    return { p_mode: st.mode, p_daily: st.mode === 'daily' ? st.daily : null, p_days: st.mode === 'older' ? Number(st.days) : null };
+  }
+
+  async function _acVerifyPassword(password) {
+    var user = Auth.user;
+    var loginEmail = String((user && user.email) || '').trim();
+    if (!loginEmail && user && user.phone) loginEmail = String(user.phone).replace(/\s+/g, '') + '@qqq.app';
+    if (!loginEmail || !window.supabase || typeof getSupabaseConfig !== 'function') throw new Error('no-verify');
+    var cfg = getSupabaseConfig();
+    var verifier = window.supabase.createClient(cfg.url, cfg.key, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+    });
+    var v = await verifier.auth.signInWithPassword({ email: loginEmail, password: password });
+    if (v.error || !v.data || !v.data.user) {
+      var em = String((v.error && v.error.message) || '').toLowerCase();
+      throw new Error(em.indexOf('invalid') !== -1 ? 'bad-pass' : 'verify-failed');
+    }
+  }
+
+  function _bindAuditCleanEvents() {
+    var st = _acState();
+    var q = function(sel) { return document.querySelector(sel); };
+    var mode = q('[data-ac-mode]');
+    if (mode) mode.addEventListener('change', function() { st.mode = this.value; st.count = null; st.pass = ''; _renderAdminTabPanel(); });
+    var daily = q('[data-ac-daily]');
+    if (daily) daily.addEventListener('change', function() { st.daily = this.value; st.count = null; st.pass = ''; _renderAdminTabPanel(); });
+    var days = q('[data-ac-days]');
+    if (days) days.addEventListener('change', function() {
+      var n = parseInt(this.value, 10);
+      st.days = (isFinite(n) && n >= 1) ? Math.min(n, 3650) : 30;
+      st.count = null; st.pass = ''; _renderAdminTabPanel();
+    });
+    var pass = q('[data-ac-pass]');
+    if (pass) pass.addEventListener('input', function() { st.pass = this.value; });
+    var cnt = q('[data-ac-count]');
+    if (cnt) cnt.addEventListener('click', async function() {
+      st.busy = true; _renderAdminTabPanel();
+      try {
+        var a = _acArgs(); a.p_dry_run = true;
+        var r = await supabaseClient.rpc('admin_audit_cleanup', a);
+        if (r.error) throw r.error;
+        st.count = Number(r.data) || 0;
+      } catch (e) { st.count = null; Toast.error('تعذر حساب العدد' + (e && e.message ? ': ' + e.message : '')); }
+      st.busy = false; _renderAdminTabPanel();
+    });
+    var conf = q('[data-ac-confirm]');
+    if (conf) conf.addEventListener('click', async function() {
+      if (!st.pass) { Toast.error('أدخل كلمة المرور للتأكيد'); return; }
+      st.busy = true; var pw = st.pass; _renderAdminTabPanel();
+      try {
+        await _acVerifyPassword(pw);
+        var a = _acArgs(); a.p_dry_run = false;
+        var r = await supabaseClient.rpc('admin_audit_cleanup', a);
+        if (r.error) throw r.error;
+        Toast.success('تم حذف ' + enNum(Number(r.data) || 0) + ' سجل');
+        st.count = null; st.pass = '';
+        await _fetchAuditDailies();
+        await _fetchUsageStats();
+      } catch (e) {
+        var m = e && e.message;
+        Toast.error(m === 'bad-pass' ? 'كلمة المرور غير صحيحة'
+          : m === 'no-verify' ? 'تعذر التحقق من الحساب، سجّل الخروج ثم الدخول مرة أخرى'
+          : m === 'verify-failed' ? 'تعذر الاتصال للتحقق من كلمة المرور، حاول مرة أخرى'
+          : ('تعذر الحذف' + (m ? ': ' + m : '')));
+        st.pass = '';
+      }
+      st.busy = false; _renderAdminTabPanel();
+    });
   }
 
   function _renderAdminUsage() {
@@ -304,6 +430,7 @@
     });
     h += '</div>';
 
+    h += _renderAuditCleanCard();
     h += '<div class="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3 text-[11px] text-text-main">نقل البيانات (Egress، الحد 5 جيجابايت شهريًا) لا يمكن قراءته من التطبيق. اطّلع عليه من لوحة Supabase: <b>Settings ← Usage</b>.</div>';
     h += '<div class="text-center"><button type="button" data-usage-refresh class="px-3 py-1.5 rounded-xl border border-border-strong text-xs font-bold text-text-main cursor-pointer">تحديث</button></div>';
     h += '</div>';
