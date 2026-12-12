@@ -690,6 +690,7 @@
           _fetchUsageStats().then(function() { if (D.adminTab === 'usage') _renderAdminTabPanel(); });
         });
       });
+      if (D.adminTab === 'usage' && typeof _bindAuditCleanEvents === 'function') _bindAuditCleanEvents();
       if (D.adminTab === 'archive' && !D._archiveEntityRawRows && !D._archiveEntityLoading && !D._archiveEntityAttempted) {
         D._archiveEntityAttempted = true;
         _fetchArchiveEntityRows().then(function() {
