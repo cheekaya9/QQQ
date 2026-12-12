@@ -666,10 +666,13 @@
       if (window.GpsTracker && GpsTracker.shouldBlockDashboard()) {
         h += '<div class="max-w-md mx-auto my-6 bg-bg-surface border border-amber-500/40 rounded-2xl p-5 shadow-lg text-center space-y-4 animate-fadeIn">';
         h += '<div class="w-14 h-14 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center mx-auto">' + icon('compass', 'w-8 h-8') + '</div>';
-        h += '<p class="text-sm font-bold text-text-main leading-relaxed">يرجى تفعيل الخرائط حتى تتمكن من عرض عناوين الشحنات بدقة</p>';
+        var gateVerifying = !GpsTracker.lastError && (GpsTracker.checkingGate || (!GpsTracker.gateAttempted && (Date.now() - (GpsTracker.createdAt || 0)) < 20000));
+        h += gateVerifying
+          ? '<p class="text-sm font-bold text-text-main leading-relaxed">جاري التحقق من الموقع...</p>'
+          : '<p class="text-sm font-bold text-text-main leading-relaxed">يرجى تفعيل الخرائط حتى تتمكن من عرض عناوين الشحنات بدقة</p>';
         if (GpsTracker.lastError) {
           h += '<div class="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs font-bold leading-relaxed">' + escHtml(GpsTracker.lastError) + '</div>';
-        } else if (GpsTracker.checkingGate) {
+        } else if (gateVerifying) {
           h += '<div class="p-2.5 rounded-xl bg-primary/10 border border-primary/25 text-primary text-xs font-bold flex items-center justify-center gap-2"><span class="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-primary"></span><span>جاري التحقق من إشارة GPS...</span></div>';
         }
         h += '<button type="button" data-gps-gate-enable class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-colors">' + icon('navigation', 'w-4 h-4') + '<span>تفعيل GPS وفتح الشحنات</span></button>';
