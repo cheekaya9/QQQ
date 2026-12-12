@@ -771,8 +771,6 @@
     isActive: false,
     verified: false,
     checkingGate: false,
-    gateAttempted: false,
-    createdAt: Date.now(),
     lastSentAt: 0,
     lastVerifiedAt: 0,
     lastLat: null,
@@ -917,33 +915,25 @@
       this.lastError = '';
       if (!silent && typeof _rerenderDashboard === 'function') _rerenderDashboard();
 
-      var onOk = function (pos) {
-        self.checkingGate = false;
-        self.gateAttempted = true;
-        self.start(true);
-        self._recordPoint(pos, true);
-        if (!silent) Toast.success('تم تأكيد تفعيل GPS — تم فتح الشحنات');
-        if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
-      };
-      var onFail = function (err) {
-        self.checkingGate = false;
-        self.gateAttempted = true;
-        self.verified = false;
-        self.isActive = false;
-        self.lastError = err && err.code === 1
-          ? 'تم رفض صلاحية الموقع — يرجى السماح للمتصفح بالوصول إلى الموقع GPS'
-          : 'تعذر تشغيل GPS — تأكد من فتح خدمة الموقع (Location) على هاتفك ثم أعد المحاولة';
-        if (!silent) Toast.error(self.lastError);
-        if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
-      };
-
-      // محاولة سريعة بآخر موقع معروف (تفتح فوراً غالباً)، وإن فشلت نجرّب GPS عالي الدقة
       navigator.geolocation.getCurrentPosition(
-        onOk,
-        function () {
-          navigator.geolocation.getCurrentPosition(onOk, onFail, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+        function (pos) {
+          self.checkingGate = false;
+          self.start(true);
+          self._recordPoint(pos, true);
+          if (!silent) Toast.success('تم تأكيد تفعيل GPS — تم فتح الشحنات');
+          if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
         },
-        { enableHighAccuracy: false, maximumAge: 30000, timeout: 5000 }
+        function (err) {
+          self.checkingGate = false;
+          self.verified = false;
+          self.isActive = false;
+          self.lastError = err && err.code === 1
+            ? 'تم رفض صلاحية الموقع — يرجى السماح للمتصفح بالوصول إلى الموقع GPS'
+            : 'تعذر تشغيل GPS — تأكد من فتح خدمة الموقع (Location) على هاتفك ثم أعد المحاولة';
+          if (!silent) Toast.error(self.lastError);
+          if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+        },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
       );
     },
 
@@ -1355,12 +1345,12 @@
         if (!document.querySelector('link[href*="leaflet/1.9.4/leaflet"]')) {
           var css = document.createElement('link');
           css.rel = 'stylesheet';
-          css.href = 'vendor/leaflet/leaflet.css';
+          css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';
           css.crossOrigin = 'anonymous';
           document.head.appendChild(css);
         }
         var script = document.createElement('script');
-        script.src = 'vendor/leaflet/leaflet.js';
+        script.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
         script.crossOrigin = 'anonymous';
         script.onload = function () {
           if (window.L && typeof window.L.map === 'function') {

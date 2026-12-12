@@ -268,23 +268,15 @@
     return suffix ? ('repNotifSnapshot_' + suffix) : 'repNotifSnapshot';
   }
 
-  function _checkNotifications(newShipments, detectRemoved) {
-    if (!Auth.user || Auth.user.role === 'admin' || !Array.isArray(newShipments)) return 0;
-    var allIds = {};
-    newShipments.forEach(function(s) { allIds[String(s.id || s.m)] = true; });
-    var rowsComplete = newShipments.length < 1000;
+  function _checkNotifications(newShipments) {
+    if (!Auth.user || Auth.user.role === 'admin' || !newShipments || !newShipments.length) return 0;
     newShipments = newShipments.filter(function(s) { return !_isArchived(s); });
+    if (!newShipments.length) return 0;
     var snapKey = _notifSnapKey();
     var saved = localStorage.getItem(snapKey);
     var snapshot = {};
     if (saved) { try { snapshot = JSON.parse(saved) || {}; } catch(e) { snapshot = {}; } }
     var haveSnap = !!saved && Object.keys(snapshot).length > 0;
-    // شحنات كانت في قائمتي ولم تعد موجودة (حُذفت أو حُوّلت لمندوب آخر؛ المؤرشفة تبقى في النتيجة فلا تُحسب)
-    var removedCount = 0;
-    if (detectRemoved && haveSnap && rowsComplete) {
-      Object.keys(snapshot).forEach(function(id) { if (id !== '__none' && !allIds[id]) removedCount++; });
-    }
-    if (!newShipments.length && !removedCount) return 0;
     var now = new Date();
     var timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
     var newNotifs = [];
@@ -301,9 +293,6 @@
         newNotifs.unshift({ title: 'شحنة جديدة: ' + cust, desc: (newSt ? ('الحالة: ' + newSt) : 'تم تسكين شحنة جديدة لك') + ' • ' + timeStr });
       }
     });
-    if (removedCount > 0) {
-      newNotifs.unshift({ title: removedCount === 1 ? 'تم سحب شحنة من قائمتك' : ('تم سحب ' + removedCount + ' شحنات من قائمتك'), desc: 'حذف أو تحويل لمندوب آخر • ' + timeStr });
-    }
     if (newNotifs.length) {
       D.notifications = newNotifs.concat(D.notifications).slice(0, 50);
       if (!isFirstCheck && window.PwaPushManager) {
@@ -312,7 +301,6 @@
     }
     var newSnap = {};
     newShipments.forEach(function(s) { newSnap[String(s.id || s.m)] = s['الحالة'] || ''; });
-    if (!Object.keys(newSnap).length) newSnap.__none = '';
     localStorage.setItem(snapKey, JSON.stringify(newSnap));
     D.isInitialNotif = false;
     _renderNotifPanel();
@@ -534,7 +522,7 @@
         var result = await query.order('id', { ascending: false }).limit(1000);
         if (result && result.data) {
           var removed = _hasRemovedShipments(result.data);
-          var added = _checkNotifications(result.data, true);
+          var added = _checkNotifications(result.data);
           if (added > 0 || removed) {
             await _fetchShipments(true);
             var activeEl = document.activeElement;
@@ -666,13 +654,10 @@
       if (window.GpsTracker && GpsTracker.shouldBlockDashboard()) {
         h += '<div class="max-w-md mx-auto my-6 bg-bg-surface border border-amber-500/40 rounded-2xl p-5 shadow-lg text-center space-y-4 animate-fadeIn">';
         h += '<div class="w-14 h-14 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center mx-auto">' + icon('compass', 'w-8 h-8') + '</div>';
-        var gateVerifying = !GpsTracker.lastError && (GpsTracker.checkingGate || (!GpsTracker.gateAttempted && (Date.now() - (GpsTracker.createdAt || 0)) < 20000));
-        h += gateVerifying
-          ? '<p class="text-sm font-bold text-text-main leading-relaxed">جاري التحقق من الموقع...</p>'
-          : '<p class="text-sm font-bold text-text-main leading-relaxed">يرجى تفعيل الخرائط حتى تتمكن من عرض عناوين الشحنات بدقة</p>';
+        h += '<p class="text-sm font-bold text-text-main leading-relaxed">يرجى تفعيل الخرائط حتى تتمكن من عرض عناوين الشحنات بدقة</p>';
         if (GpsTracker.lastError) {
           h += '<div class="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs font-bold leading-relaxed">' + escHtml(GpsTracker.lastError) + '</div>';
-        } else if (gateVerifying) {
+        } else if (GpsTracker.checkingGate) {
           h += '<div class="p-2.5 rounded-xl bg-primary/10 border border-primary/25 text-primary text-xs font-bold flex items-center justify-center gap-2"><span class="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-primary"></span><span>جاري التحقق من إشارة GPS...</span></div>';
         }
         h += '<button type="button" data-gps-gate-enable class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-colors">' + icon('navigation', 'w-4 h-4') + '<span>تفعيل GPS وفتح الشحنات</span></button>';
@@ -1014,21 +999,13 @@
     var topBar = !permOk
       ? '<div class="px-3 py-2 bg-primary/10 border-b border-border-subtle flex items-center justify-between gap-2"><span class="text-[11px] font-bold text-text-main">إشعارات خارج التطبيق</span><button type="button" id="notif-enable-os" class="px-2.5 py-1 rounded-lg bg-primary text-white text-[11px] font-bold cursor-pointer">تفعيل</button></div>'
       : '';
-    if (!D.notifSeen) D.notifSeen = {};
-    var _nKey = function(n) { return n ? String(n.id || ((n.title || '') + '|' + (n.desc || ''))) : ''; };
     if (D.notifications.length === 0) {
       panel.innerHTML = topBar + '<div class="text-center py-6 text-text-muted text-sm">لا توجد إشعارات</div>';
     } else {
       var h = topBar;
       D.notifications.forEach(function(n) {
         var clickable = n && n.adminTab;
-        var isUnread = !D.notifSeen[_nKey(n)];
-        var stateCls = isUnread
-          ? ' bg-primary/10 dark:bg-primary/20 border-s-4 border-s-primary'
-          : ' bg-white dark:bg-bg-surface border-s-4 border-s-transparent';
-        var dot = isUnread ? '<span class="inline-block w-2 h-2 rounded-full bg-primary align-middle ms-1.5"></span>' : '';
-        var titleCls = isUnread ? 'text-sm font-bold text-text-main' : 'text-sm font-semibold text-text-main opacity-80';
-        h += '<div' + (clickable ? ' data-notif-admin-tab="' + escHtml(n.adminTab) + '"' : '') + ' class="px-4 py-3 border-b border-border-subtle last:border-b-0 transition-colors' + stateCls + (clickable ? ' cursor-pointer hover:brightness-95 dark:hover:brightness-110' : '') + '"><div class="' + titleCls + ' break-words">' + escHtml(n.title) + dot + '</div><div class="text-xs text-text-muted mt-0.5 break-words">' + escHtml(n.desc) + '</div></div>';
+        h += '<div' + (clickable ? ' data-notif-admin-tab="' + escHtml(n.adminTab) + '"' : '') + ' class="px-4 py-3 border-b border-border-subtle last:border-b-0' + (clickable ? ' cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors' : '') + '"><div class="text-sm font-bold text-text-main">' + escHtml(n.title) + '</div><div class="text-xs text-text-muted mt-0.5">' + escHtml(n.desc) + '</div></div>';
       });
       panel.innerHTML = h;
     }
@@ -1052,11 +1029,9 @@
       });
     }
     panel.classList.toggle('hidden', !D.notifOpen);
-    if (D.notifOpen) D.notifications.forEach(function(n) { D.notifSeen[_nKey(n)] = true; });
-    var unread = D.notifications.filter(function(n) { return !D.notifSeen[_nKey(n)]; }).length;
     if (badge) {
-      if (unread > 0) {
-        badge.textContent = unread > 99 ? '99+' : unread;
+      if (D.notifications.length > 0) {
+        badge.textContent = D.notifications.length > 99 ? '99+' : D.notifications.length;
         badge.classList.remove('hidden');
         badge.classList.add('flex');
       } else {
