@@ -771,6 +771,8 @@
     isActive: false,
     verified: false,
     checkingGate: false,
+    gateAttempted: false,
+    createdAt: Date.now(),
     lastSentAt: 0,
     lastVerifiedAt: 0,
     lastLat: null,
@@ -915,25 +917,33 @@
       this.lastError = '';
       if (!silent && typeof _rerenderDashboard === 'function') _rerenderDashboard();
 
+      var onOk = function (pos) {
+        self.checkingGate = false;
+        self.gateAttempted = true;
+        self.start(true);
+        self._recordPoint(pos, true);
+        if (!silent) Toast.success('تم تأكيد تفعيل GPS — تم فتح الشحنات');
+        if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+      };
+      var onFail = function (err) {
+        self.checkingGate = false;
+        self.gateAttempted = true;
+        self.verified = false;
+        self.isActive = false;
+        self.lastError = err && err.code === 1
+          ? 'تم رفض صلاحية الموقع — يرجى السماح للمتصفح بالوصول إلى الموقع GPS'
+          : 'تعذر تشغيل GPS — تأكد من فتح خدمة الموقع (Location) على هاتفك ثم أعد المحاولة';
+        if (!silent) Toast.error(self.lastError);
+        if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+      };
+
+      // محاولة سريعة بآخر موقع معروف (تفتح فوراً غالباً)، وإن فشلت نجرّب GPS عالي الدقة
       navigator.geolocation.getCurrentPosition(
-        function (pos) {
-          self.checkingGate = false;
-          self.start(true);
-          self._recordPoint(pos, true);
-          if (!silent) Toast.success('تم تأكيد تفعيل GPS — تم فتح الشحنات');
-          if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+        onOk,
+        function () {
+          navigator.geolocation.getCurrentPosition(onOk, onFail, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
         },
-        function (err) {
-          self.checkingGate = false;
-          self.verified = false;
-          self.isActive = false;
-          self.lastError = err && err.code === 1
-            ? 'تم رفض صلاحية الموقع — يرجى السماح للمتصفح بالوصول إلى الموقع GPS'
-            : 'تعذر تشغيل GPS — تأكد من فتح خدمة الموقع (Location) على هاتفك ثم أعد المحاولة';
-          if (!silent) Toast.error(self.lastError);
-          if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
-        },
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+        { enableHighAccuracy: false, maximumAge: 30000, timeout: 5000 }
       );
     },
 
