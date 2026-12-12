@@ -1029,9 +1029,13 @@
       });
     }
     panel.classList.toggle('hidden', !D.notifOpen);
+    if (!D.notifSeen) D.notifSeen = {};
+    var _nKey = function(n) { return n ? String(n.id || ((n.title || '') + '|' + (n.desc || ''))) : ''; };
+    if (D.notifOpen) D.notifications.forEach(function(n) { D.notifSeen[_nKey(n)] = true; });
+    var unread = D.notifications.filter(function(n) { return !D.notifSeen[_nKey(n)]; }).length;
     if (badge) {
-      if (D.notifications.length > 0) {
-        badge.textContent = D.notifications.length > 99 ? '99+' : D.notifications.length;
+      if (unread > 0) {
+        badge.textContent = unread > 99 ? '99+' : unread;
         badge.classList.remove('hidden');
         badge.classList.add('flex');
       } else {
