@@ -268,15 +268,23 @@
     return suffix ? ('repNotifSnapshot_' + suffix) : 'repNotifSnapshot';
   }
 
-  function _checkNotifications(newShipments) {
-    if (!Auth.user || Auth.user.role === 'admin' || !newShipments || !newShipments.length) return 0;
+  function _checkNotifications(newShipments, detectRemoved) {
+    if (!Auth.user || Auth.user.role === 'admin' || !Array.isArray(newShipments)) return 0;
+    var allIds = {};
+    newShipments.forEach(function(s) { allIds[String(s.id || s.m)] = true; });
+    var rowsComplete = newShipments.length < 1000;
     newShipments = newShipments.filter(function(s) { return !_isArchived(s); });
-    if (!newShipments.length) return 0;
     var snapKey = _notifSnapKey();
     var saved = localStorage.getItem(snapKey);
     var snapshot = {};
     if (saved) { try { snapshot = JSON.parse(saved) || {}; } catch(e) { snapshot = {}; } }
     var haveSnap = !!saved && Object.keys(snapshot).length > 0;
+    // شحنات كانت في قائمتي ولم تعد موجودة (حُذفت أو حُوّلت لمندوب آخر؛ المؤرشفة تبقى في النتيجة فلا تُحسب)
+    var removedCount = 0;
+    if (detectRemoved && haveSnap && rowsComplete) {
+      Object.keys(snapshot).forEach(function(id) { if (id !== '__none' && !allIds[id]) removedCount++; });
+    }
+    if (!newShipments.length && !removedCount) return 0;
     var now = new Date();
     var timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
     var newNotifs = [];
@@ -293,6 +301,9 @@
         newNotifs.unshift({ title: 'شحنة جديدة: ' + cust, desc: (newSt ? ('الحالة: ' + newSt) : 'تم تسكين شحنة جديدة لك') + ' • ' + timeStr });
       }
     });
+    if (removedCount > 0) {
+      newNotifs.unshift({ title: removedCount === 1 ? 'تم سحب شحنة من قائمتك' : ('تم سحب ' + removedCount + ' شحنات من قائمتك'), desc: 'حذف أو تحويل لمندوب آخر • ' + timeStr });
+    }
     if (newNotifs.length) {
       D.notifications = newNotifs.concat(D.notifications).slice(0, 50);
       if (!isFirstCheck && window.PwaPushManager) {
@@ -301,6 +312,7 @@
     }
     var newSnap = {};
     newShipments.forEach(function(s) { newSnap[String(s.id || s.m)] = s['الحالة'] || ''; });
+    if (!Object.keys(newSnap).length) newSnap.__none = '';
     localStorage.setItem(snapKey, JSON.stringify(newSnap));
     D.isInitialNotif = false;
     _renderNotifPanel();
@@ -522,7 +534,7 @@
         var result = await query.order('id', { ascending: false }).limit(1000);
         if (result && result.data) {
           var removed = _hasRemovedShipments(result.data);
-          var added = _checkNotifications(result.data);
+          var added = _checkNotifications(result.data, true);
           if (added > 0 || removed) {
             await _fetchShipments(true);
             var activeEl = document.activeElement;
@@ -999,13 +1011,21 @@
     var topBar = !permOk
       ? '<div class="px-3 py-2 bg-primary/10 border-b border-border-subtle flex items-center justify-between gap-2"><span class="text-[11px] font-bold text-text-main">إشعارات خارج التطبيق</span><button type="button" id="notif-enable-os" class="px-2.5 py-1 rounded-lg bg-primary text-white text-[11px] font-bold cursor-pointer">تفعيل</button></div>'
       : '';
+    if (!D.notifSeen) D.notifSeen = {};
+    var _nKey = function(n) { return n ? String(n.id || ((n.title || '') + '|' + (n.desc || ''))) : ''; };
     if (D.notifications.length === 0) {
       panel.innerHTML = topBar + '<div class="text-center py-6 text-text-muted text-sm">لا توجد إشعارات</div>';
     } else {
       var h = topBar;
       D.notifications.forEach(function(n) {
         var clickable = n && n.adminTab;
-        h += '<div' + (clickable ? ' data-notif-admin-tab="' + escHtml(n.adminTab) + '"' : '') + ' class="px-4 py-3 border-b border-border-subtle last:border-b-0' + (clickable ? ' cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors' : '') + '"><div class="text-sm font-bold text-text-main break-words">' + escHtml(n.title) + '</div><div class="text-xs text-text-muted mt-0.5 break-words">' + escHtml(n.desc) + '</div></div>';
+        var isUnread = !D.notifSeen[_nKey(n)];
+        var stateCls = isUnread
+          ? ' bg-primary/10 dark:bg-primary/20 border-s-4 border-s-primary'
+          : ' bg-white dark:bg-bg-surface border-s-4 border-s-transparent';
+        var dot = isUnread ? '<span class="inline-block w-2 h-2 rounded-full bg-primary align-middle ms-1.5"></span>' : '';
+        var titleCls = isUnread ? 'text-sm font-bold text-text-main' : 'text-sm font-semibold text-text-main/80 dark:text-text-main/70';
+        h += '<div' + (clickable ? ' data-notif-admin-tab="' + escHtml(n.adminTab) + '"' : '') + ' class="px-4 py-3 border-b border-border-subtle last:border-b-0 transition-colors' + stateCls + (clickable ? ' cursor-pointer hover:brightness-95 dark:hover:brightness-110' : '') + '"><div class="' + titleCls + ' break-words">' + escHtml(n.title) + dot + '</div><div class="text-xs text-text-muted mt-0.5 break-words">' + escHtml(n.desc) + '</div></div>';
       });
       panel.innerHTML = h;
     }
@@ -1029,8 +1049,6 @@
       });
     }
     panel.classList.toggle('hidden', !D.notifOpen);
-    if (!D.notifSeen) D.notifSeen = {};
-    var _nKey = function(n) { return n ? String(n.id || ((n.title || '') + '|' + (n.desc || ''))) : ''; };
     if (D.notifOpen) D.notifications.forEach(function(n) { D.notifSeen[_nKey(n)] = true; });
     var unread = D.notifications.filter(function(n) { return !D.notifSeen[_nKey(n)]; }).length;
     if (badge) {
