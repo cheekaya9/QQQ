@@ -42,7 +42,7 @@ begin
     if p_dry_run then
       select count(*) into n from public.shipment_audit_logs;
     else
-      with d as (delete from public.shipment_audit_logs returning 1) select count(*) into n from d;
+      with d as (delete from public.shipment_audit_logs where id is not null returning 1) select count(*) into n from d;
     end if;
   else
     raise exception 'bad mode';
