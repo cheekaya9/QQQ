@@ -40,6 +40,7 @@ Deno.serve(async (req) => {
 
   const snap: Record<string, string> = {};
   for (const r of rows || []) snap[String(r.id)] = r['الحالة'] || '';
+  if (!Object.keys(snap).length) snap['__none'] = '';
 
   const old = dev.snapshot as Record<string, string> | null;
   const out: { title: string; body: string }[] = [];
@@ -58,6 +59,29 @@ Deno.serve(async (req) => {
     }
     if (newCount === 1) out.unshift({ title: 'شحنة جديدة', body: firstNew });
     else if (newCount > 1) out.unshift({ title: 'تم تسكين ' + newCount + ' شحنات جديدة', body: 'أولها: ' + firstNew });
+
+    // شحنات كانت في القائمة واختفت: نفرّق بين الحذف والتحويل (المؤرشفة لا تُحتسب)
+    if (!error && (rows || []).length < 3000) {
+      const removedIds = Object.keys(old).filter((id) => id !== '__none' && !(id in snap)).slice(0, 300);
+      if (removedIds.length) {
+        const { data: still, error: e2 } = await admin.from('invoices')
+          .select('id,ارشيف')
+          .in('id', removedIds);
+        if (e2) {
+          out.push({ title: removedIds.length === 1 ? 'تم سحب شحنة من قائمتك' : 'تم سحب ' + removedIds.length + ' شحنات من قائمتك', body: 'حذف أو تحويل لمندوب آخر' });
+        } else {
+          const found = new Map((still || []).map((r: { id: unknown; ارشيف: unknown }) => [String(r.id), r.ارشيف === true]));
+          let deleted = 0;
+          let moved = 0;
+          for (const id of removedIds) {
+            if (!found.has(id)) deleted++;
+            else if (found.get(id) === false) moved++;
+          }
+          if (deleted > 0) out.push({ title: deleted === 1 ? 'تم حذف شحنة من قائمتك' : 'تم حذف ' + deleted + ' شحنات من قائمتك', body: 'حُذفت من النظام' });
+          if (moved > 0) out.push({ title: moved === 1 ? 'تم تحويل شحنة لمندوب آخر' : 'تم تحويل ' + moved + ' شحنات لمندوب آخر', body: 'لم تعد في قائمتك' });
+        }
+      }
+    }
   }
 
   await admin.from('device_tokens').update({ snapshot: snap, last_seen: new Date().toISOString() }).eq('token_hash', hash);
