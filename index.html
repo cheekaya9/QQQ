@@ -18,28 +18,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: { sans: ['Cairo', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
-          colors: {
-            primary: { DEFAULT: '#0ea5e9', hover: '#0284c7' },
-            'bg-main': 'var(--bg-main)',
-            'bg-surface': 'var(--bg-surface)',
-            'text-main': 'var(--text-main)',
-            'text-muted': 'var(--text-muted)',
-            'border-subtle': 'var(--border-subtle)',
-            'border-strong': 'var(--border-strong)',
-          },
-        }
-      }
-    }
-  </script>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1.9.4">
   <link rel="stylesheet" href="css/app.css?v=20261226">
+  <link rel="stylesheet" href="vendor/tailwind.css?v=3.4.17">
 </head>
 <body class="bg-bg-main text-text-main font-sans antialiased min-h-screen">
   <div id="root"></div>
@@ -56,7 +37,7 @@
   <script src="js/06-theme.js?v=20261226"></script>
   <script src="js/07-router.js?v=20261226"></script>
   <script src="js/08-icons.js?v=20261226"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="vendor/leaflet/leaflet.js?v=1.9.4"></script>
   <script src="js/13-pwa-gps-logs.js?v=20261226"></script>
   <script src="js/09-page-login.js?v=20261226"></script>
   <script src="js/10a-dashboard-core.js?v=20261226"></script>
