@@ -247,6 +247,21 @@
     return _parseEgyptianAddress(zone, address).primaryUrl;
   }
 
+  // هل اختفت شحنات من الخادم (حُذفت) ما زالت معروضة محلياً؟ يقارن بنتيجة الاستعلام الخفيف.
+  // إن كانت النتيجة ممتلئة (حد 1000) نقارن فقط الشحنات الأحدث من أقدم رقم عاد.
+  function _hasRemovedShipments(rows) {
+    if (!Array.isArray(rows) || !Array.isArray(D.shipments) || !D.shipments.length) return false;
+    var ids = {};
+    var minId = Infinity;
+    rows.forEach(function(r) { ids[String(r.id)] = true; var n = Number(r.id); if (isFinite(n) && n < minId) minId = n; });
+    var complete = rows.length < 1000;
+    return D.shipments.some(function(s) {
+      if (s.id === undefined || s.id === null) return false;
+      if (ids[String(s.id)]) return false;
+      return complete || Number(s.id) >= minId;
+    });
+  }
+
   function _notifSnapKey() {
     var u = Auth.user;
     var suffix = u ? (u.id || u.username || u.phone || '') : '';
@@ -506,8 +521,9 @@
         }
         var result = await query.order('id', { ascending: false }).limit(1000);
         if (result && result.data) {
+          var removed = _hasRemovedShipments(result.data);
           var added = _checkNotifications(result.data);
-          if (added > 0) {
+          if (added > 0 || removed) {
             await _fetchShipments(true);
             var activeEl = document.activeElement;
             var typing = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA');
