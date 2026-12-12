@@ -1005,7 +1005,7 @@
       var h = topBar;
       D.notifications.forEach(function(n) {
         var clickable = n && n.adminTab;
-        h += '<div' + (clickable ? ' data-notif-admin-tab="' + escHtml(n.adminTab) + '"' : '') + ' class="px-4 py-3 border-b border-border-subtle last:border-b-0' + (clickable ? ' cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors' : '') + '"><div class="text-sm font-bold text-text-main">' + escHtml(n.title) + '</div><div class="text-xs text-text-muted mt-0.5">' + escHtml(n.desc) + '</div></div>';
+        h += '<div' + (clickable ? ' data-notif-admin-tab="' + escHtml(n.adminTab) + '"' : '') + ' class="px-4 py-3 border-b border-border-subtle last:border-b-0' + (clickable ? ' cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors' : '') + '"><div class="text-sm font-bold text-text-main break-words">' + escHtml(n.title) + '</div><div class="text-xs text-text-muted mt-0.5 break-words">' + escHtml(n.desc) + '</div></div>';
       });
       panel.innerHTML = h;
     }
