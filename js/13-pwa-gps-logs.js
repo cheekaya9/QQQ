@@ -798,6 +798,13 @@
       return !!(u && u.role === 'rep' && u.tracking_enabled === true);
     },
 
+    // خطأ مؤقت (انتهاء المهلة/إشارة ضعيفة بعد العودة للتطبيق) لا يُعتبر إيقافاً للـ GPS إلا إذا استمر أكثر من دقيقتين
+    _isSoftFailure: function (err) {
+      if (err && err.code === 1) return false;
+      if (!this.lastVerifiedAt) return false;
+      return (Date.now() - this.lastVerifiedAt) < 120000;
+    },
+
     isVerifiedActive: function () {
       return !!(this.isActive && this.verified && !this.lastError && this.lastLat != null);
     },
@@ -833,6 +840,8 @@
         this._enforceVisBound = true;
         document.addEventListener('visibilitychange', function () {
           if (!document.hidden && typeof Auth !== 'undefined' && Auth.user && Auth.user.role === 'rep') {
+            // بعد العودة من واتساب/الخرائط قد يتوقف تتبع الموقع في الخلفية: نعيد تشغيله بدون إظهار أي نافذة
+            if (self.isMandatory() && self.isActive) self.start(true);
             self._verifyMandatoryAlive();
           }
         });
@@ -867,23 +876,29 @@
           if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
           return;
         }
+        var okCb = function (pos) {
+          var wasBlocked = !self.isVerifiedActive();
+          self.isActive = true;
+          self._recordPoint(pos, false);
+          if (wasBlocked && typeof _rerenderDashboard === 'function') _rerenderDashboard();
+        };
+        var failCb = function (err) {
+          if (self._isSoftFailure(err)) return; // مؤقت: نترك الشحنات ظاهرة ونعيد المحاولة بعد قليل
+          self.verified = false;
+          self.isActive = false;
+          self.lastError = err && err.code === 1
+            ? 'تم رفض إذن الموقع — فعّله لمتابعة الشحنات'
+            : 'تم إغلاق GPS على الهاتف — أعد تشغيله لعرض الشحنات';
+          Toast.error(self.lastError);
+          if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+        };
         navigator.geolocation.getCurrentPosition(
-          function (pos) {
-            var wasBlocked = !self.isVerifiedActive();
-            self.isActive = true;
-            self._recordPoint(pos, false);
-            if (wasBlocked && typeof _rerenderDashboard === 'function') _rerenderDashboard();
-          },
+          okCb,
           function (err) {
-            self.verified = false;
-            self.isActive = false;
-            self.lastError = err && err.code === 1
-              ? 'تم رفض إذن الموقع — فعّله لمتابعة الشحنات'
-              : 'تم إغلاق GPS على الهاتف — أعد تشغيله لعرض الشحنات';
-            Toast.error(self.lastError);
-            if (typeof _rerenderDashboard === 'function') _rerenderDashboard();
+            if (err && err.code === 1) return failCb(err);
+            navigator.geolocation.getCurrentPosition(okCb, failCb, { enableHighAccuracy: true, maximumAge: 15000, timeout: 12000 });
           },
-          { enableHighAccuracy: true, maximumAge: 15000, timeout: 12000 }
+          { enableHighAccuracy: false, maximumAge: 60000, timeout: 6000 }
         );
       }
     },
@@ -1028,6 +1043,11 @@
       this.watchId = navigator.geolocation.watchPosition(
         function (pos) { self._recordPoint(pos, false); },
         function (err) {
+          if (self.isMandatory() && self._isSoftFailure(err)) {
+            // انقطاع مؤقت: نعيد تشغيل المتابعة بعد ثوانٍ بدون حجب الشحنات
+            setTimeout(function () { if (self.isActive) self.start(true); }, 3000);
+            return;
+          }
           self.verified = false;
           self.lastError = err && err.code === 1 ? 'تم رفض إذن الموقع من المتصفح' : 'تعذر التقاط إشارة GPS';
           if (err && err.code === 1) {
