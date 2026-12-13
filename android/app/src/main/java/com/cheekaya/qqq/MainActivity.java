@@ -94,10 +94,13 @@ public class MainActivity extends Activity {
         });
         web.loadUrl(APP_URL);
         NotifyService.start(this);
-        // أول تشغيل بعد التثبيت: اطلب إذن الإشعارات من النظام (Android 13+)
-        if (Build.VERSION.SDK_INT >= 33 && !notifGranted() && !prefs.getBoolean("asked", false)) {
-            prefs.edit().putBoolean("asked", true).apply();
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+        // أول تشغيل بعد التثبيت (بغض النظر عن حالة الحساب): اطلب إذن الإشعارات والموقع (GPS) من النظام مرة واحدة
+        if (!prefs.getBoolean("asked_sys", false)) {
+            prefs.edit().putBoolean("asked_sys", true).apply();
+            java.util.ArrayList<String> need = new java.util.ArrayList<>();
+            if (Build.VERSION.SDK_INT >= 33 && !notifGranted()) { need.add(Manifest.permission.POST_NOTIFICATIONS); prefs.edit().putBoolean("asked", true).apply(); }
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.ACCESS_FINE_LOCATION);
+            if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 1);
         }
     }
 
