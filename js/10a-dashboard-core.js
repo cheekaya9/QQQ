@@ -232,7 +232,7 @@
         if (result.data.length < pageSize) break;
       }
       // Follower: only operational statuses are read (blank status is excluded; "قيد" counts as قيد التوصيل).
-      if (isFol) allData = allData.filter(function(x) { return ['قيد التوصيل', 'قيد', 'تم', 'مؤجل', 'الغاء', 'إلغاء', 'شحن'].indexOf(String(x['الحالة'] || '').trim()) !== -1; });
+      if (isFol || user.role === 'admin') allData = allData.filter(function(x) { return ['قيد التوصيل', 'قيد', 'تم', 'مؤجل', 'الغاء', 'إلغاء', 'شحن'].indexOf(String(x['الحالة'] || '').trim()) !== -1; });
       if (scope === 'active') {
         D.shipments = D.shipments.filter(function(x) { return _isArchived(x); }).concat(allData);
         try { localStorage.setItem(_followerCacheKey(), JSON.stringify(allData.slice(0, 1500))); } catch(e) {}
