@@ -24,3 +24,4 @@ jobs:
           tag_name: apk-latest
           name: QQQ APK (latest)
           files: QQQ.apk
+          body: code=${{ github.run_number }}

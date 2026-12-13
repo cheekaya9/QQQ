@@ -118,6 +118,19 @@ public class MainActivity extends Activity {
         return Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
     }
 
+    void openInstaller(File apk) {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+            web.evaluateJavascript("window.__apkProgress && window.__apkProgress(-2)", null);
+            return;
+        }
+        Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", apk);
+        Intent i = new Intent(Intent.ACTION_VIEW);
+        i.setDataAndType(uri, "application/vnd.android.package-archive");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(i);
+    }
+
     class Bridge {
         // مشاركة ملف الإكسل (base64) إلى واتساب مع نص الرسالة؛ يرجع true عند فتح المشاركة
         @JavascriptInterface public boolean shareXlsx(String base64, String fileName, String text) {
@@ -142,6 +155,69 @@ public class MainActivity extends Activity {
                 return true;
             } catch (Exception e) { return false; }
         }
+        @JavascriptInterface public int appVersionCode() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; } catch (Exception e) { return 0; }
+        }
+
+        // يقرأ رقم أحدث نسخة من وصف الإصدار apk-latest (الصيغة code=N) ويخبر الصفحة إن كانت أحدث
+        @JavascriptInterface public void checkApkUpdate() {
+            new Thread(new Runnable() { public void run() {
+                try {
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL("https://api.github.com/repos/cheekaya9/QQQ/releases/tags/apk-latest").openConnection();
+                    c.setConnectTimeout(15000); c.setReadTimeout(15000);
+                    c.setRequestProperty("Accept", "application/vnd.github+json");
+                    java.io.InputStream in = c.getInputStream();
+                    java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[4096]; int n;
+                    while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                    in.close();
+                    String body = new org.json.JSONObject(bo.toString("UTF-8")).optString("body", "");
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("code=(\\d+)").matcher(body);
+                    final int remote = m.find() ? Integer.parseInt(m.group(1)) : 0;
+                    final int local = appVersionCode();
+                    if (remote > local) {
+                        runOnUiThread(new Runnable() { public void run() {
+                            web.evaluateJavascript("window.__apkUpdateAvailable && window.__apkUpdateAvailable(" + remote + ")", null);
+                        }});
+                    }
+                } catch (Exception e) { }
+            }}).start();
+        }
+
+        // ينزّل أحدث APK مع إرسال النسبة للصفحة، ثم يفتح مُثبّت أندرويد لتحديث النسخة الحالية
+        @JavascriptInterface public void installUpdate() {
+            new Thread(new Runnable() { public void run() {
+                try {
+                    File dir = new File(getCacheDir(), "updates"); dir.mkdirs();
+                    File out = new File(dir, "QQQ-update.apk");
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL("https://github.com/cheekaya9/QQQ/releases/download/apk-latest/QQQ.apk").openConnection();
+                    c.setInstanceFollowRedirects(true); c.setConnectTimeout(20000); c.setReadTimeout(30000);
+                    final long total = c.getContentLength();
+                    java.io.InputStream in = c.getInputStream();
+                    FileOutputStream fo = new FileOutputStream(out);
+                    byte[] buf = new byte[8192]; long got = 0; int n; int lastPct = -1;
+                    while ((n = in.read(buf)) > 0) {
+                        fo.write(buf, 0, n); got += n;
+                        if (total > 0) {
+                            final int pct = (int) (got * 100 / total);
+                            if (pct != lastPct) {
+                                lastPct = pct;
+                                runOnUiThread(new Runnable() { public void run() {
+                                    web.evaluateJavascript("window.__apkProgress && window.__apkProgress(" + pct + ")", null);
+                                }});
+                            }
+                        }
+                    }
+                    fo.close(); in.close();
+                    runOnUiThread(new Runnable() { public void run() { openInstaller(out); } });
+                } catch (Exception e) {
+                    runOnUiThread(new Runnable() { public void run() {
+                        web.evaluateJavascript("window.__apkProgress && window.__apkProgress(-1)", null);
+                    }});
+                }
+            }}).start();
+        }
+
         @JavascriptInterface public String permission() {
             if (notifGranted()) return "granted";
             return prefs.getBoolean("asked", false) ? "denied" : "default";

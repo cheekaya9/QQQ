@@ -85,4 +85,69 @@
   setTimeout(check, 20 * 1000);
   setInterval(check, 5 * 60 * 1000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
+
+  // ---- تحديث تطبيق APK من داخل التطبيق (يعمل فقط داخل غلاف الأندرويد) ----
+  var isApk = !!(window.QQQ && typeof window.QQQ.installUpdate === 'function' && typeof window.QQQ.checkApkUpdate === 'function');
+  var apkUi = null;
+  var apkShown = false;
+
+  function showApkBanner(remoteCode) {
+    if (apkUi) return;
+    var bar = box('position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;padding:12px 14px;border-radius:14px;background:#0f766e;color:#fff;font:700 14px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25);direction:rtl');
+    bar.id = 'apk-update-banner';
+    var row = box('display:flex;align-items:center;justify-content:space-between;gap:10px');
+    var txt = document.createElement('span');
+    txt.textContent = 'يوجد تحديث جديد لتطبيق الهاتف';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'تحديث التطبيق';
+    btn.style.cssText = 'flex-shrink:0;border:0;border-radius:10px;padding:8px 12px;background:#fff;color:#0f766e;font:700 13px system-ui,sans-serif;cursor:pointer';
+    row.appendChild(txt);
+    row.appendChild(btn);
+    bar.appendChild(row);
+    var track = box('margin-top:10px;height:8px;border-radius:6px;background:rgba(255,255,255,.3);overflow:hidden;display:none');
+    var fill = box('height:100%;width:0%;background:#fff;transition:width .2s');
+    track.appendChild(fill);
+    bar.appendChild(track);
+    var label = box('margin-top:6px;font:600 12px system-ui,sans-serif;opacity:.9');
+    bar.appendChild(label);
+    document.body.appendChild(bar);
+    apkUi = { bar: bar, txt: txt, row: row, track: track, fill: fill, label: label, remoteCode: remoteCode };
+    btn.addEventListener('click', function () {
+      row.style.display = 'none';
+      track.style.display = 'block';
+      txt.textContent = 'جاري تنزيل التحديث...';
+      fill.style.width = '0%';
+      label.textContent = '0%';
+      window.QQQ.installUpdate();
+    });
+  }
+
+  window.__apkUpdateAvailable = function (code) { showApkBanner(code); };
+
+  window.__apkProgress = function (pct) {
+    if (!apkUi) return;
+    if (pct < 0) {
+      apkUi.txt.textContent = pct === -2
+        ? 'فعّل "التثبيت من مصادر غير معروفة" لهذا التطبيق ثم اضغط تحديث مرة أخرى'
+        : 'تعذّر تنزيل التحديث، حاول مرة أخرى';
+      apkUi.row.style.display = 'flex';
+      apkUi.track.style.display = 'none';
+      apkUi.label.textContent = '';
+      return;
+    }
+    apkUi.fill.style.width = pct + '%';
+    apkUi.label.textContent = pct + '%';
+    if (pct >= 100) apkUi.txt.textContent = 'اكتمل التنزيل، افتح مُثبّت الأندرويد للتحديث...';
+  };
+
+  function checkApk() {
+    if (!isApk || apkUi) return;
+    try { window.QQQ.checkApkUpdate(); } catch (e) {}
+  }
+
+  if (isApk) {
+    setTimeout(checkApk, 15 * 1000);
+    setInterval(checkApk, 30 * 60 * 1000);
+  }
 })();
