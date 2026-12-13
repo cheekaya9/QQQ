@@ -1925,7 +1925,6 @@
       totalPaid += Number(s['المدفوع'] || 0) || 0;
     });
     return (
-      'مرحباً أ/ ' + (senderName || 'الراسل') + '\n' +
       'مرفق كشف شحنات الإكسل (' + (dailyLabel || 'كل اليوميات') + ')\n' +
       'إجمالي الشحنات: ' + enNum(shipments.length) + '\n' +
       'تم/تعديل/شحن: ' + enNum(done) + ' | قيد التوصيل: ' + enNum(inTransit) + (delayedOrCancel ? (' | مؤجل/الغاء: ' + enNum(delayedOrCancel)) : '')
