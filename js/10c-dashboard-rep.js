@@ -2229,15 +2229,6 @@
       h += '<span class="px-2 py-0.5 rounded-lg bg-primary/15 text-primary text-xs font-black tabular-nums shrink-0">' + enNum(g.shipments.length) + ' شحنة</span>';
       h += '</div>';
 
-      if (g.shipments.length > 0) {
-        h += '<div class="flex flex-wrap gap-1.5 text-[10px] font-bold">';
-        h += '<span class="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">تم/تعديل/شحن: ' + enNum(g.done) + '</span>';
-        h += '<span class="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400">قيد التوصيل: ' + enNum(g.inTransit) + '</span>';
-        if (g.other > 0) h += '<span class="px-2 py-0.5 rounded-md bg-red-500/10 text-red-500">مؤجل/الغاء: ' + enNum(g.other) + '</span>';
-        h += '</div>';
-      } else {
-        h += '<div class="text-[10px] font-bold text-text-muted">لا توجد شحنات لهذا الحساب في التصفية الحالية</div>';
-      }
 
       var directNum = !!g.isRegistered && !!_formatPhoneWA(phoneVal);
       if (directNum) h += '<div class="text-[11px] font-mono font-bold text-emerald-600 dark:text-emerald-400 text-left" dir="ltr">' + escHtml(phoneVal) + '</div>';
