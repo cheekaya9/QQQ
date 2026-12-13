@@ -483,7 +483,8 @@
   }
 
   async function _refreshDashboard() {
-    await _fetchShipments(true);
+    if (Auth.user && Auth.user.role === 'follower') await _followerRefresh(true);
+    else await _fetchShipments(true);
     _checkNotifications(D.shipments);
     _renderDashboardMain();
   }
@@ -531,12 +532,14 @@
           if (!ors.length) return;
           query = query.or(ors.join(','));
         }
+        if (user.role === 'follower') { var fdaily = _followerActiveDaily(); if (!fdaily) return; query = query.eq('اليومية', fdaily); }
         var result = await query.order('id', { ascending: false }).limit(1000);
         if (result && result.data) {
           var removed = _hasRemovedShipments(result.data);
           var added = _checkNotifications(result.data, true);
           if (added > 0 || removed) {
-            await _fetchShipments(true);
+            if (user.role === 'follower') await _loadFollowerDaily(_followerActiveDaily(), true);
+            else await _fetchShipments(true);
             var activeEl = document.activeElement;
             var typing = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA');
             if (!typing && !D._csActiveId && !D.showEditAccount) {
@@ -720,6 +723,7 @@
           if (cc) codeToStatus[cc] = String(s['الحالة'] || '').trim();
           if (dn && !!_isArchived(s) === callWantArch) callDailies[dn] = true;
         });
+        if (isFollower) Object.keys(D.followerSummary || {}).forEach(function(dn) { var sm = D.followerSummary[dn]; if (callWantArch ? sm.archived > 0 : sm.active > 0) callDailies[dn] = true; });
         var callDailyList = Object.keys(callDailies).sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); });
         if (D.callDaily && !callDailies[D.callDaily]) D.callDaily = '';
         var callArchColor = callWantArch ? 'bg-red-500/10 border-red-500/40 text-red-500' : 'bg-primary/10 border-primary text-primary';
@@ -765,9 +769,11 @@
     var archivedDailiesSet = new Set();
     D.shipments.forEach(function(s) { var v = s['ارشيف']; var isArch = v === true || v === 'true' || v === '1' || (String(v).trim() !== '' && String(v).trim() !== 'false' && String(v).trim() !== '0'); if (isArch && (s['اليومية'] || '').trim()) archivedDailiesSet.add(s['اليومية'].trim()); });
 
+    if (isFollower) Object.keys(D.followerSummary || {}).forEach(function(dn) { var sm = D.followerSummary[dn]; if (sm.active === 0 && sm.archived > 0) archivedDailiesSet.add(dn); });
     var allowedStatuses = new Set(['قيد التوصيل', 'تم', 'تعديل سعر', 'شحن', 'الغاء', 'مؤجل']);
     var allDailySet = new Set();
     D.shipments.forEach(function(s) { var d = (s['اليومية'] || '').trim(); if (d) allDailySet.add(d); });
+    if (isFollower) Object.keys(D.followerSummary || {}).forEach(function(dn) { allDailySet.add(dn); });
     var dailyWithAllowed = new Set();
     D.shipments.filter(function(s) { return allowedStatuses.has((s['الحالة'] || '').trim()); }).forEach(function(s) { var d = (s['اليومية'] || '').trim(); if (d) dailyWithAllowed.add(d); });
     var dailies = Array.from(allDailySet).filter(function(d) { return ((D.repArchiveFilter === 'نشطة' && !archivedDailiesSet.has(d)) || (D.repArchiveFilter === 'مؤرشفة' && archivedDailiesSet.has(d))); }).sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); });
@@ -809,6 +815,7 @@
     var filterCounts = {};
     var dailyC = {};
     D.shipments.forEach(function(s) { var d = (s['اليومية'] || '').trim(); if (!d) return; var isA = archivedDailiesSet.has(d); if (D.repArchiveFilter === 'نشطة' && isA) return; if (D.repArchiveFilter === 'مؤرشفة' && !isA) return; dailyC[d] = (dailyC[d] || 0) + 1; });
+    if (isFollower) Object.keys(D.followerSummary || {}).forEach(function(dn) { var sm = D.followerSummary[dn]; var c = D.repArchiveFilter === 'مؤرشفة' ? sm.archived : sm.active; if (c) dailyC[dn] = c; });
     filterCounts.daily = dailyC;
     if (D.filters.daily) {
       var sc2 = {}, zc = {}, sc3 = {}, rc = {};

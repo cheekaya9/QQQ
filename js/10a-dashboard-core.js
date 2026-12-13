@@ -127,6 +127,49 @@
     }
   }
 
+  // ---- Follower: no shipment data until a daily is chosen ----
+  async function _fetchFollowerSummary() {
+    var user = Auth.user;
+    if (!user || user.role !== 'follower' || user.id === 'demo-rep') return;
+    try {
+      var r = await supabaseClient.rpc('follower_daily_summary');
+      if (r.error || !Array.isArray(r.data)) return;
+      var map = {}, countMap = {}, archived = new Set();
+      r.data.forEach(function(row) {
+        var d = String(row['اليومية'] || '').trim();
+        if (!d) return;
+        var a = Number(row.active_count) || 0, z = Number(row.archived_count) || 0;
+        map[d] = { active: a, archived: z };
+        countMap[d] = a + z;
+        if (a === 0 && z > 0) archived.add(d);
+      });
+      D.followerSummary = map;
+      D.adminDailyCounts = countMap;
+      D.archivedDailies = archived;
+      D.dailyOptions = Object.keys(map);
+    } catch(e) {}
+  }
+  function _followerActiveDaily() {
+    return D._followerLoadedDaily || (D.filters && D.filters.daily) || D.exportDaily || D.callDaily || '';
+  }
+  // Loads shipments for ONE daily (active + archived). Empty daily clears the data.
+  async function _loadFollowerDaily(daily, hideLoading) {
+    var user = Auth.user;
+    if (!user || user.role !== 'follower') return;
+    daily = String(daily || '').trim();
+    D._followerLoadedDaily = daily;
+    if (!daily) { D.shipments = []; D.isLoading = false; D.isRefreshing = false; return; }
+    await _fetchShipments(hideLoading !== false, daily);
+  }
+  async function _followerRefresh(hideLoading) {
+    await _fetchFollowerSummary();
+    return _loadFollowerDaily(_followerActiveDaily(), hideLoading);
+  }
+  function _followerSelectDaily(daily) {
+    _renderDashboardMain();
+    return _loadFollowerDaily(daily, false).then(function() { _renderDashboardMain(); });
+  }
+
   function _followerCacheKey() {
     var u = Auth.user;
     return 'follCache_' + (u ? (u.id || u.username || '') : '');
@@ -149,6 +192,8 @@
         return;
       }
 
+      // Admin: never load all shipments without a chosen daily.
+      if (user.role === 'admin' && !daily) { D.shipments = []; D.isLoading = false; D.isRefreshing = false; return; }
       var tables = getTableNames();
       var query = supabaseClient.from(tables.invoices).select('*');
 
@@ -208,7 +253,8 @@
     if (D._followerArchivedLoaded && !force) return Promise.resolve();
     if (D._followerArchivedPromise) return D._followerArchivedPromise;
     D._followerArchivedLoading = true;
-    D._followerArchivedPromise = _fetchShipments(true, null, { archivedOnly: true }).then(function() {
+    if (!_followerActiveDaily()) return Promise.resolve();
+    D._followerArchivedPromise = _loadFollowerDaily(_followerActiveDaily(), true).then(function() {
       D._followerArchivedLoaded = true;
     }).finally(function() {
       D._followerArchivedLoading = false;
@@ -507,7 +553,7 @@
       Toast.info('جاري التحديث...');
       Promise.all([
         Auth.refreshCurrentUser(),
-        _fetchShipments(true, (Auth.user && Auth.user.role === "follower") ? null : D.selectedDaily),
+        (Auth.user && Auth.user.role === "follower") ? _followerRefresh(true) : _fetchShipments(true, D.selectedDaily),
         (Auth.user && Auth.user.role === 'admin' && typeof _fetchUsers === 'function') ? _fetchUsers(true) : Promise.resolve()
       ]).then(function() {
         _checkNotifications(D.shipments);
@@ -574,12 +620,6 @@
       window.addEventListener('beforeunload', function() { localStorage.setItem('repScrollPos', String(window.scrollY)); });
     }
 
-    if (user.role === 'follower' && D.shipments.length === 0) {
-      try {
-        var fc = JSON.parse(localStorage.getItem(_followerCacheKey()) || 'null');
-        if (Array.isArray(fc) && fc.length) D.shipments = fc;
-      } catch(e) {}
-    }
     var hasCachedData = user.role === 'admin'
       ? (D.dailyOptions.length > 0 || D.usersList.length > 0)
       : (D.shipments.length > 0);
@@ -598,7 +638,7 @@
           await Promise.all([_fetchDailyOptions(), _fetchUsers(), _fetchShipments(true, D.selectedDaily)]);
           if (!D.archiveStats) _fetchArchiveStats();
         } else {
-          await _fetchShipments(true, null, folFirstPage);
+          await _followerRefresh(true);
         }
         _checkNotifications(D.shipments);
         D._skipStatAnim = true;
@@ -609,7 +649,7 @@
           await Promise.all([_fetchDailyOptions(), _fetchUsers(), _fetchShipments(false, D.selectedDaily)]);
           if (!D.archiveStats) _fetchArchiveStats();
         } else {
-          await _fetchShipments(false, null, folFirstPage);
+          await _followerRefresh(false);
         }
         _checkNotifications(D.shipments);
         _renderDashboardMain();
@@ -1031,6 +1071,7 @@
       'rep-daily': function(val) {
         D.filters.daily = val;
         _saveFilters();
+        if (Auth.user && Auth.user.role === 'follower') { _followerSelectDaily(val); return; }
         _renderDashboardMain();
       },
       'rep-zone': function(val) {
@@ -1081,6 +1122,7 @@
       },
       'call-daily': function(val) {
         D.callDaily = val || '';
+        if (Auth.user && Auth.user.role === 'follower' && D.callDaily && D._followerLoadedDaily !== D.callDaily) _followerSelectDaily(D.callDaily);
         if (!D.callDaily || D.callLogsLoaded) { D._skipStatAnim = true; _renderDashboardMain(); return; }
         D.callLogsLoading = true;
         _renderDashboardMain();
@@ -1094,6 +1136,7 @@
       },
       'export-daily': function(val) {
         D.exportDaily = val || '';
+        if (Auth.user && Auth.user.role === 'follower' && D.exportDaily && D._followerLoadedDaily !== D.exportDaily) _followerSelectDaily(D.exportDaily);
         D._skipStatAnim = true;
         _renderDashboardMain();
       },
