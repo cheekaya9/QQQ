@@ -992,16 +992,7 @@
     });
     var selSenders = _getSelectedSenders().filter(function(x) { return senderOptsList.some(function(o) { return o.value === x; }); });
     var sLabel = !selSenders.length ? 'كل الراسلين' : (selSenders.length === 1 ? selSenders[0] : (enNum(selSenders.length) + ' راسلين'));
-    h += '<details id="rep-sender-multi" class="relative min-w-0">';
-    h += '<summary class="list-none cursor-pointer w-full min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold flex items-center gap-1 ' + (selSenders.length ? 'bg-primary/10 border-primary text-primary' : 'bg-bg-surface border-border-strong text-text-main') + '">' + icon('building', 'w-3.5 h-3.5 shrink-0') + '<span class="truncate">' + escHtml(sLabel) + '</span></summary>';
-    h += '<div class="absolute right-0 z-40 mt-1 w-64 max-w-[85vw] max-h-72 overflow-y-auto bg-bg-surface border border-border-strong rounded-xl shadow-lg p-1.5 space-y-0.5">';
-    h += '<button type="button" data-sender-clear class="w-full text-right px-2 py-1.5 rounded-lg text-xs font-bold text-primary hover:bg-primary/10">مسح الاختيار</button>';
-    if (!senderOptsList.length) h += '<div class="px-2 py-1.5 text-[11px] text-text-muted font-bold">اختر اليومية أولاً</div>';
-    senderOptsList.forEach(function(o) {
-      var chk = selSenders.indexOf(o.value) !== -1;
-      h += '<label class="flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"><input type="checkbox" data-sender-check value="' + escHtml(o.value) + '"' + (chk ? ' checked' : '') + ' class="accent-primary"><span class="flex-1 truncate">' + escHtml(o.label) + '</span><span class="text-[10px] text-text-muted tabular-nums">' + enNum(o.count || 0) + '</span></label>';
-    });
-    h += '</div></details>';
+    h += _msHtml({ id: 'rep-sender-multi', icon: 'building', allLabel: 'كل الراسلين', plural: 'راسلين', selected: selSenders, options: senderOptsList });
     if (isFollower) {
       var repOptsList = filterOpts.rep.map(function(opt) {
         return { value: opt, label: opt, count: (filterCounts.rep || {})[opt] };
@@ -2099,47 +2090,65 @@
   function _getExportStatuses() { if (Array.isArray(D.exportStatuses) && D.exportStatuses.length) return D.exportStatuses; return D.exportStatus ? [D.exportStatus] : []; }
   function _getCallStatuses() { if (Array.isArray(D.callStatuses) && D.callStatuses.length) return D.callStatuses; return D.callStatus ? [D.callStatus] : []; }
 
+  // اختيار متعدد: زر يفتح نافذة في منتصف الشاشة بها قائمة بعمود تمرير
   function _msHtml(cfg) {
     var sel = (cfg.selected || []).filter(function(v) { return cfg.options.some(function(o) { return o.value === v; }); });
     var txt = !sel.length ? cfg.allLabel : (sel.length === 1 ? sel[0] : (enNum(sel.length) + ' ' + cfg.plural));
-    var h = '<details id="' + cfg.id + '" class="relative min-w-0 w-full">';
-    h += '<summary class="list-none cursor-pointer w-full min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold flex items-center gap-1 ' + (sel.length ? 'bg-primary/10 border-primary text-primary' : 'bg-bg-surface border-border-strong text-text-main') + '">' + icon(cfg.icon, 'w-3.5 h-3.5 shrink-0') + '<span class="truncate">' + escHtml(txt) + '</span></summary>';
-    h += '<div class="absolute right-0 z-40 mt-1 w-64 max-w-[85vw] max-h-72 overflow-y-auto bg-bg-surface border border-border-strong rounded-xl shadow-lg p-1.5 space-y-0.5">';
-    h += '<button type="button" data-ms-clear class="w-full text-right px-2 py-1.5 rounded-lg text-xs font-bold text-primary hover:bg-primary/10">مسح الاختيار</button>';
-    cfg.options.forEach(function(o) {
-      var chk = sel.indexOf(o.value) !== -1;
-      h += '<label class="flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"><input type="checkbox" data-ms-check value="' + escHtml(o.value) + '"' + (chk ? ' checked' : '') + ' class="accent-primary"><span class="flex-1 truncate">' + escHtml(o.label) + '</span>' + (o.count != null ? '<span class="text-[10px] text-text-muted tabular-nums">' + enNum(o.count || 0) + '</span>' : '') + '</label>';
-    });
-    if (!cfg.options.length) h += '<div class="px-2 py-1.5 text-[11px] text-text-muted font-bold">اختر اليومية أولاً</div>';
-    h += '</div></details>';
-    return h;
+    return '<button type="button" id="' + cfg.id + '" data-ms-open class="w-full min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold flex items-center gap-1 cursor-pointer ' + (sel.length ? 'bg-primary/10 border-primary text-primary' : 'bg-bg-surface border-border-strong text-text-main') + '">' + icon(cfg.icon, 'w-3.5 h-3.5 shrink-0') + '<span class="truncate">' + escHtml(txt) + '</span></button>';
   }
 
-  // يربط قائمة الاختيار المتعدد بعد الرسم؛ cfg: {id, get(), set(arr), apply()}
+  // يربط زر الاختيار المتعدد بعد الرسم؛ cfg: {id, get(), set(arr), apply()}
   function _msBind(cfg) {
-    var root = document.getElementById(cfg.id);
-    if (!root) return;
-    var dirty = false;
-    root.querySelectorAll('input[data-ms-check]').forEach(function(cb) {
+    var btn = document.getElementById(cfg.id);
+    if (!btn) return;
+    btn.addEventListener('click', function(e) { e.preventDefault(); _msOpen(cfg); });
+  }
+
+  function _msOpen(cfg) {
+    if (document.getElementById(cfg.id + '-modal')) return;
+    var cur = (cfg.get() || []).slice();
+    var overlay = document.createElement('div');
+    overlay.id = cfg.id + '-modal';
+    overlay.className = 'fixed inset-0 z-[80] bg-black/50 flex items-center justify-center p-4';
+    var h = '<div role="dialog" aria-modal="true" class="w-full max-w-sm max-h-[80vh] flex flex-col bg-bg-surface border border-border-strong rounded-2xl shadow-xl overflow-hidden">';
+    h += '<div class="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-border-subtle">';
+    h += '<span class="text-sm font-bold text-text-main truncate">' + escHtml(cfg.title || cfg.allLabel) + '</span>';
+    h += '<button type="button" data-ms-close aria-label="إغلاق" class="w-8 h-8 shrink-0 flex items-center justify-center rounded-lg text-text-muted hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer">✕</button></div>';
+    h += '<div class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-0.5">';
+    if (!cfg.options.length) h += '<div class="px-2 py-3 text-xs text-text-muted font-bold text-center">اختر اليومية أولاً</div>';
+    cfg.options.forEach(function(o) {
+      var chk = cur.indexOf(o.value) !== -1;
+      h += '<label class="flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"><input type="checkbox" data-ms-check value="' + escHtml(o.value) + '"' + (chk ? ' checked' : '') + ' class="accent-primary w-4 h-4"><span class="flex-1 truncate">' + escHtml(o.label) + '</span>' + (o.count != null ? '<span class="text-[10px] text-text-muted tabular-nums">' + enNum(o.count || 0) + '</span>' : '') + '</label>';
+    });
+    h += '</div>';
+    h += '<div class="flex items-center gap-2 px-3 py-2.5 border-t border-border-subtle">';
+    h += '<button type="button" data-ms-clear class="flex-1 px-3 py-2 rounded-xl border border-border-strong text-xs font-bold text-text-main cursor-pointer">مسح الاختيار</button>';
+    h += '<button type="button" data-ms-done class="flex-1 px-3 py-2 rounded-xl bg-primary text-white text-xs font-bold cursor-pointer">تم</button>';
+    h += '</div></div>';
+    overlay.innerHTML = h;
+    document.body.appendChild(overlay);
+
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    function close() {
+      document.removeEventListener('keydown', onKey);
+      overlay.remove();
+      cfg.set(cur.slice());
+      cfg.apply();
+    }
+    document.addEventListener('keydown', onKey);
+    overlay.addEventListener('click', function(e) { if (e.target === overlay) close(); });
+    overlay.querySelector('[data-ms-close]').addEventListener('click', close);
+    overlay.querySelector('[data-ms-done]').addEventListener('click', close);
+    overlay.querySelector('[data-ms-clear]').addEventListener('click', function() {
+      cur = [];
+      overlay.querySelectorAll('input[data-ms-check]').forEach(function(c) { c.checked = false; });
+    });
+    overlay.querySelectorAll('input[data-ms-check]').forEach(function(cb) {
       cb.addEventListener('change', function() {
-        var cur = (cfg.get() || []).slice();
         var v = this.value, i = cur.indexOf(v);
         if (this.checked && i === -1) cur.push(v);
         if (!this.checked && i !== -1) cur.splice(i, 1);
-        cfg.set(cur);
-        dirty = true;
       });
-    });
-    var clr = root.querySelector('[data-ms-clear]');
-    if (clr) clr.addEventListener('click', function(e) {
-      e.preventDefault();
-      cfg.set([]);
-      root.querySelectorAll('input[data-ms-check]').forEach(function(c) { c.checked = false; });
-      dirty = true;
-    });
-    // تُطبَّق الفلاتر عند إغلاق القائمة حتى تبقى مفتوحة أثناء الاختيار
-    root.addEventListener('toggle', function() {
-      if (!root.open && dirty) { dirty = false; cfg.apply(); }
     });
   }
 

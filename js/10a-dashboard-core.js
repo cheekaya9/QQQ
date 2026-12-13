@@ -1016,40 +1016,7 @@
     _msBind({ id: 'rep-rep-multi', get: _getSelectedReps, set: function(a) { D.filters.reps = a; D.filters.rep = ''; _saveFilters(); }, apply: _reRender });
     _msBind({ id: 'export-status-multi', get: _getExportStatuses, set: function(a) { D.exportStatuses = a; D.exportStatus = ''; }, apply: _reRender });
     _msBind({ id: 'call-status-multi', get: _getCallStatuses, set: function(a) { D.callStatuses = a; D.callStatus = ''; }, apply: _reRender });
-    var senderMulti = document.getElementById('rep-sender-multi');
-    if (senderMulti) {
-      var senderDirty = false;
-      senderMulti.querySelectorAll('[data-sender-check]').forEach(function(cb) {
-        cb.addEventListener('change', function() {
-          var cur = _getSelectedSenders().slice();
-          var v = this.value;
-          var i = cur.indexOf(v);
-          if (this.checked && i === -1) cur.push(v);
-          if (!this.checked && i !== -1) cur.splice(i, 1);
-          D.filters.senders = cur;
-          D.filters.sender = '';
-          _saveFilters();
-          senderDirty = true;
-        });
-      });
-      var senderClear = senderMulti.querySelector('[data-sender-clear]');
-      if (senderClear) senderClear.addEventListener('click', function(e) {
-        e.preventDefault();
-        D.filters.senders = [];
-        D.filters.sender = '';
-        _saveFilters();
-        senderMulti.querySelectorAll('[data-sender-check]').forEach(function(c) { c.checked = false; });
-        senderDirty = true;
-      });
-      // تُطبَّق الفلاتر عند إغلاق القائمة (حتى تبقى مفتوحة أثناء الاختيار)
-      senderMulti.addEventListener('toggle', function() {
-        if (!senderMulti.open && senderDirty) {
-          senderDirty = false;
-          D._skipStatAnim = true;
-          _renderDashboardMain();
-        }
-      });
-    }
+    _msBind({ id: 'rep-sender-multi', get: _getSelectedSenders, set: function(a) { D.filters.senders = a; D.filters.sender = ''; _saveFilters(); }, apply: _reRender });
 
     var clearFiltersBtn = document.querySelector('[data-clear-rep-filters]');
     if (clearFiltersBtn) clearFiltersBtn.addEventListener('click', function() {
