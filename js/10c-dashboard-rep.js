@@ -803,6 +803,8 @@
     filterOpts.zone = Array.from(new Set(baseForOpts.map(function(s) { return (s['الزون'] || '').trim(); }).filter(Boolean))).sort();
     filterOpts.sender = Array.from(new Set(baseForOpts.map(function(s) { return (s['الراسل'] || '').trim(); }).filter(Boolean))).sort();
     filterOpts.rep = Array.from(new Set(baseForOpts.map(function(s) { return (s['المندوب'] || '').trim(); }).filter(Boolean))).sort();
+    // قبل اختيار اليومية لا تُعرض أسماء الراسلين والمندوبين والزون ولا أعدادها
+    if (!D.filters.daily) { filterOpts.zone = []; filterOpts.sender = []; filterOpts.rep = []; }
 
     var filterCounts = {};
     var dailyC = {};
@@ -987,6 +989,7 @@
     h += '<summary class="list-none cursor-pointer w-full min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold flex items-center gap-1 ' + (selSenders.length ? 'bg-primary/10 border-primary text-primary' : 'bg-bg-surface border-border-strong text-text-main') + '">' + icon('building', 'w-3.5 h-3.5 shrink-0') + '<span class="truncate">' + escHtml(sLabel) + '</span></summary>';
     h += '<div class="absolute right-0 z-40 mt-1 w-64 max-w-[85vw] max-h-72 overflow-y-auto bg-bg-surface border border-border-strong rounded-xl shadow-lg p-1.5 space-y-0.5">';
     h += '<button type="button" data-sender-clear class="w-full text-right px-2 py-1.5 rounded-lg text-xs font-bold text-primary hover:bg-primary/10">مسح الاختيار</button>';
+    if (!senderOptsList.length) h += '<div class="px-2 py-1.5 text-[11px] text-text-muted font-bold">اختر اليومية أولاً</div>';
     senderOptsList.forEach(function(o) {
       var chk = selSenders.indexOf(o.value) !== -1;
       h += '<label class="flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"><input type="checkbox" data-sender-check value="' + escHtml(o.value) + '"' + (chk ? ' checked' : '') + ' class="accent-primary"><span class="flex-1 truncate">' + escHtml(o.label) + '</span><span class="text-[10px] text-text-muted tabular-nums">' + enNum(o.count || 0) + '</span></label>';
@@ -2100,6 +2103,7 @@
       var chk = sel.indexOf(o.value) !== -1;
       h += '<label class="flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"><input type="checkbox" data-ms-check value="' + escHtml(o.value) + '"' + (chk ? ' checked' : '') + ' class="accent-primary"><span class="flex-1 truncate">' + escHtml(o.label) + '</span>' + (o.count != null ? '<span class="text-[10px] text-text-muted tabular-nums">' + enNum(o.count || 0) + '</span>' : '') + '</label>';
     });
+    if (!cfg.options.length) h += '<div class="px-2 py-1.5 text-[11px] text-text-muted font-bold">اختر اليومية أولاً</div>';
     h += '</div></details>';
     return h;
   }
