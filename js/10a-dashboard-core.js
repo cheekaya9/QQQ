@@ -1265,7 +1265,7 @@
   function _showEditAccountDialog() {
     var content = '<div class="text-right space-y-3">';
     content += '<div><label class="text-xs font-bold text-text-muted mb-1 block">الاسم</label><input type="text" value="' + escHtml(Auth.user.username || '') + '" readonly class="w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm font-bold opacity-75 cursor-not-allowed focus:outline-none" /></div>';
-    content += '<div><label class="text-xs font-bold text-text-muted mb-1 block">رقم الهاتف</label><input type="tel" dir="ltr" data-edit-phone value="' + escHtml(D.editPhone) + '" class="w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm font-bold text-right focus:outline-none focus:ring-2 focus:ring-primary" /></div>';
+    content += '<div><label class="text-xs font-bold text-text-muted mb-1 block">رقم الهاتف</label><input type="tel" dir="ltr" data-edit-phone value="' + escHtml(D.editPhone) + '" readonly class="w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm font-bold text-right opacity-75 cursor-not-allowed focus:outline-none" /></div>';
     content += '<div><label class="text-xs font-bold text-text-muted mb-1 block">كلمة المرور القديمة</label><div class="relative"><input type="password" dir="ltr" data-edit-old-pass value="" class="w-full p-2.5 pl-10 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary" placeholder="أدخل كلمة المرور القديمة" /><button type="button" data-toggle-edit-pw="data-edit-old-pass" class="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-main transition-colors cursor-pointer">' + icon('eye', 'w-4 h-4') + '</button></div></div>';
     content += '<div><label class="text-xs font-bold text-text-muted mb-1 block">كلمة المرور الجديدة</label><div class="relative"><input type="password" dir="ltr" data-edit-pass value="' + escHtml(D.editPass) + '" class="w-full p-2.5 pl-10 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary" placeholder="أدخل كلمة المرور الجديدة" /><button type="button" data-toggle-edit-pw="data-edit-pass" class="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-main transition-colors cursor-pointer">' + icon('eye', 'w-4 h-4') + '</button></div></div>';
     content += '<div><label class="text-xs font-bold text-text-muted mb-1 block">تأكيد كلمة المرور الجديدة</label><div class="relative"><input type="password" dir="ltr" data-edit-confirm-pass value="" class="w-full p-2.5 pl-10 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary" placeholder="أعد إدخال كلمة المرور الجديدة" /><button type="button" data-toggle-edit-pw="data-edit-confirm-pass" class="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-main transition-colors cursor-pointer">' + icon('eye', 'w-4 h-4') + '</button></div></div>';
@@ -1291,17 +1291,18 @@
       var oldPassEl = document.querySelector('[data-edit-old-pass]');
       var passEl = document.querySelector('[data-edit-pass]');
       var confirmPassEl = document.querySelector('[data-edit-confirm-pass]');
-      var phone = phoneEl ? phoneEl.value.trim() : '';
+  
       var oldPass = oldPassEl ? oldPassEl.value.trim() : '';
       var pass = passEl ? passEl.value.trim() : '';
       var confirmPass = confirmPassEl ? confirmPassEl.value.trim() : '';
-      if (!phone) { Toast.error('يرجى إدخال رقم الهاتف'); return; }
-      var wantsPassChange = !!(oldPass || pass || confirmPass);
+      // الاسم والهاتف لا يتغيران من هنا: المسموح تغيير كلمة المرور فقط (القديمة ثم الجديدة ثم تأكيدها)
+      var wantsPassChange = true;
       if (wantsPassChange) {
         if (!oldPass) { Toast.error('يرجى إدخال كلمة المرور القديمة'); return; }
         if (!pass) { Toast.error('يرجى إدخال كلمة المرور الجديدة'); return; }
         if (!confirmPass) { Toast.error('يرجى إدخال تأكيد كلمة المرور الجديدة'); return; }
         if (pass !== confirmPass) { Toast.error('كلمة المرور الجديدة وتأكيدها غير متطابقين'); return; }
+        if (pass === oldPass) { Toast.error('كلمة المرور الجديدة يجب أن تختلف عن القديمة'); return; }
       }
       try {
         if (Auth.user.id === 'dev-account') {
@@ -1311,8 +1312,6 @@
             if (oldPass !== expectedDevPass) { Toast.error('كلمة المرور القديمة غير صحيحة'); return; }
             localStorage.setItem('dev_pass', btoa('__dev__' + pass));
           }
-          localStorage.setItem('dev_phone', btoa('__dev__' + phone));
-          Auth.user.phone = phone;
           localStorage.setItem('courier_user', JSON.stringify(Auth.user));
           Toast.success('تم تحديث الحساب بنجاح');
           D.showEditAccount = false;
@@ -1337,14 +1336,9 @@
           var updAuthRes = await supabaseClient.auth.updateUser({ password: pass });
           if (updAuthRes.error) throw updAuthRes.error;
         }
-        if (Auth.user.id) {
-          var r = await supabaseClient.rpc('update_my_phone', { p_phone: phone });
-          if (r.error) throw r.error;
-        }
-        Auth.user.phone = phone;
         if (localStorage.getItem('courier_user')) localStorage.setItem('courier_user', JSON.stringify(Auth.user));
         if (sessionStorage.getItem('courier_user')) sessionStorage.setItem('courier_user', JSON.stringify(Auth.user));
-        if (wantsPassChange && localStorage.getItem('loginPassword') !== null) localStorage.setItem('loginPassword', pass);
+        if (localStorage.getItem('loginPassword') !== null) localStorage.setItem('loginPassword', pass);
         Toast.success('تم تحديث الحساب بنجاح');
         D.showEditAccount = false;
         _closeDialog();
