@@ -2101,7 +2101,10 @@
   function _msBind(cfg) {
     var btn = document.getElementById(cfg.id);
     if (!btn) return;
-    btn.addEventListener('click', function(e) { e.preventDefault(); _msOpen(cfg); });
+    btn.addEventListener('click', function(e) {
+      e.preventDefault();
+      try { _msOpen(cfg); } catch (err) { if (typeof Toast !== 'undefined' && Toast.error) Toast.error('خطأ في الفلتر: ' + (err && err.message ? err.message : err)); }
+    });
   }
 
   function _msOpen(cfg) {
