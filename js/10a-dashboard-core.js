@@ -1042,6 +1042,16 @@
     var showMore = document.querySelector('[data-show-more]');
     if (showMore) showMore.addEventListener('click', function() { D.displayLimit += 20; D._skipStatAnim = true; _renderDashboardMain(); });
 
+    var callArchBtn = document.querySelector('[data-call-archive]');
+    if (callArchBtn) {
+      callArchBtn.addEventListener('click', function() {
+        D.callArchive = D.callArchive === 'مؤرشفة' ? 'نشطة' : 'مؤرشفة';
+        D.callDaily = '';
+        D._skipStatAnim = true;
+        _renderDashboardMain();
+      });
+    }
+
     document.querySelectorAll('[data-rep-subtab]').forEach(function(btn) {
       btn.addEventListener('click', function() {
         var nxt = this.getAttribute('data-rep-subtab');

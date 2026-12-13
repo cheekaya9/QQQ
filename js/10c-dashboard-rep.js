@@ -711,15 +711,19 @@
       if (D.repSubTab === 'calls') {
         var callDailies = {};
         var codeToDaily = {};
+        var callWantArch = D.callArchive === 'مؤرشفة';
         (D.shipments || []).forEach(function(s) {
           var dn = String(s['اليومية'] || '').trim();
           var cc = String(s['كود الشحنة'] || '').trim();
-          if (dn) callDailies[dn] = true;
           if (dn && cc) codeToDaily[cc] = dn;
+          if (dn && !!_isArchived(s) === callWantArch) callDailies[dn] = true;
         });
         var callDailyList = Object.keys(callDailies).sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); });
         if (D.callDaily && !callDailies[D.callDaily]) D.callDaily = '';
-        h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 shadow-sm mb-2">';
+        var callArchColor = callWantArch ? 'bg-red-500/10 border-red-500/40 text-red-500' : 'bg-primary/10 border-primary text-primary';
+        h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-2 sm:p-3 shadow-sm mb-2 flex items-center gap-1.5">';
+        h += '<button type="button" data-call-archive class="shrink-0 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap ' + callArchColor + '">' + icon('archive', 'w-3.5 h-3.5 shrink-0') + '<span>' + (callWantArch ? 'مؤرشفة' : 'نشطة') + '</span></button>';
+        h += '<div class="flex-1 min-w-0">';
         h += _renderCustomSelect({
           id: 'call-daily', label: 'اليومية', placeholder: 'اختر اليومية', iconName: 'calendar',
           value: D.callDaily || '', variant: 'filter', compact: true,
@@ -727,7 +731,7 @@
           options: callDailyList.map(function(d) { return { value: d, label: d }; }),
           searchPlaceholder: 'ابحث عن اليومية...'
         });
-        h += '</div>';
+        h += '</div></div>';
         if (!D.callDaily) {
           h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-8 text-center text-xs text-text-muted font-bold shadow-sm">اختر اليومية لعرض سجل المكالمات</div>';
           return h;
@@ -2141,7 +2145,7 @@
     h += '</div><div class="grid grid-cols-3 gap-1.5">';
     var archCycleLabel = archMode === 'نشطة' ? 'النشطة' : (archMode === 'مؤرشفة' ? 'المؤرشفة' : 'الكل');
     var archBtnCls = archMode === 'نشطة' ? 'bg-primary/10 border-primary text-primary' : (archMode === 'مؤرشفة' ? 'bg-red-500/10 border-red-500/40 text-red-500' : 'bg-bg-main border-border-strong text-text-main');
-    h += '<button type="button" data-export-archive class="w-full px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-1 cursor-pointer transition-colors ' + archBtnCls + '"><span class="flex items-center gap-1.5">' + icon('archive', 'w-3.5 h-3.5 shrink-0') + '<span>النطاق: ' + archCycleLabel + '</span></span><span class="text-[10px] opacity-80">تبديل</span></button>';
+    h += '<button type="button" data-export-archive class="w-full min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-between gap-1 whitespace-nowrap ' + archBtnCls + '"><span class="flex items-center gap-1 truncate">' + icon('archive', 'w-3.5 h-3.5 shrink-0') + '<span class="truncate">' + archCycleLabel + '</span></span></button>';
 
     h += _renderCustomSelect({
       id: 'export-daily',
