@@ -735,13 +735,7 @@
         });
         h += '</div>';
         h += '<div class="w-28 sm:w-40 shrink-0">';
-        h += _renderCustomSelect({
-          id: 'call-status', label: 'الحالة', placeholder: 'كل الحالات', iconName: 'filter',
-          value: D.callStatus || '', variant: 'filter', compact: true,
-          emptyOption: { value: '', label: 'كل الحالات' },
-          options: ['قيد التوصيل', 'تم', 'تعديل سعر', 'شحن', 'مؤجل', 'الغاء', 'بحاجة لمتابعة'].map(function(v) { return { value: v, label: v }; }),
-          searchPlaceholder: 'ابحث عن الحالة...'
-        });
+        h += _msHtml({ id: 'call-status-multi', icon: 'filter', allLabel: 'كل الحالات', plural: 'حالة', selected: _getCallStatuses(), options: ['قيد التوصيل', 'تم', 'تعديل سعر', 'شحن', 'مؤجل', 'الغاء', 'بحاجة لمتابعة'].map(function(v) { return { value: v, label: v }; }) });
         h += '</div></div>';
         if (!D.callDaily) {
           h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-8 text-center text-xs text-text-muted font-bold shadow-sm">اختر اليومية لعرض سجل المكالمات</div>';
@@ -754,7 +748,8 @@
         var callsOfDaily = (D.callLogs || []).filter(function(l) {
           var code = String(l.shipment_code || '').trim();
           if ((String(l.daily || '').trim() || codeToDaily[code]) !== D.callDaily) return false;
-          if (D.callStatus && codeToStatus[code] !== D.callStatus) return false;
+          var _cs = _getCallStatuses();
+          if (_cs.length && _cs.indexOf(codeToStatus[code]) === -1) return false;
           return true;
         });
         h += window.CallTracker ? CallTracker.renderLogsPanelHtml(callsOfDaily) : '';
@@ -835,10 +830,12 @@
         else if (D.filters.status === 'بحاجة لمتابعة') { if (!FOLLOWUP_STATUSES.includes((s['الحالة'] || '').trim()) || dismissed[String(s.id || s.m)]) return false; }
         else { var ns = (s['الحالة'] || '').trim(); if (ns === 'الغاء') ns = 'الغاء'; if (ns !== D.filters.status) return false; }
       }
-      if (D.filters.zone && (s['الزون'] || '').trim() !== D.filters.zone) return false;
+      var _zs = _getSelectedZones();
+      if (_zs.length && _zs.indexOf((s['الزون'] || '').trim()) === -1) return false;
       var _selSenders = _getSelectedSenders();
       if (_selSenders.length && _selSenders.indexOf((s['الراسل'] || '').trim()) === -1) return false;
-      if (isFollower && D.filters.rep && (s['المندوب'] || '').trim() !== D.filters.rep) return false;
+      var _rs = _getSelectedReps();
+      if (isFollower && _rs.length && _rs.indexOf((s['المندوب'] || '').trim()) === -1) return false;
       if (D.filterNoRep && (s['المندوب'] || '').trim()) return false;
       if (D.filters.search.trim()) {
         var q = D.filters.search.toLowerCase();
@@ -979,18 +976,7 @@
     var zoneOptsList = filterOpts.zone.map(function(opt) {
       return { value: opt, label: opt, count: (filterCounts.zone || {})[opt] };
     });
-    h += _renderCustomSelect({
-      id: 'rep-zone',
-      label: 'الزون',
-      placeholder: 'الزون',
-      iconName: 'map-pin',
-      value: D.filters.zone || '',
-      variant: 'filter',
-      compact: true,
-      emptyOption: { value: '', label: 'كل الزون' },
-      options: zoneOptsList,
-      searchPlaceholder: 'ابحث عن الزون...'
-    });
+    h += _msHtml({ id: 'rep-zone-multi', icon: 'map-pin', allLabel: 'كل الزون', plural: 'زون', selected: _getSelectedZones(), options: zoneOptsList });
 
     var senderOptsList = filterOpts.sender.map(function(opt) {
       return { value: opt, label: opt, count: (filterCounts.sender || {})[opt] };
@@ -1010,22 +996,11 @@
       var repOptsList = filterOpts.rep.map(function(opt) {
         return { value: opt, label: opt, count: (filterCounts.rep || {})[opt] };
       });
-      h += _renderCustomSelect({
-        id: 'rep-rep',
-        label: 'المندوب',
-        placeholder: 'المندوب',
-        iconName: 'user',
-        value: D.filters.rep || '',
-        variant: 'filter',
-        compact: true,
-        emptyOption: { value: '', label: 'كل المناديب' },
-        options: repOptsList,
-        searchPlaceholder: 'ابحث عن المندوب...'
-      });
+      h += _msHtml({ id: 'rep-rep-multi', icon: 'user', allLabel: 'كل المناديب', plural: 'مندوب', selected: _getSelectedReps(), options: repOptsList });
     }
     h += '</div></div></div>';
 
-    var hasAnySubFilter = !!(D.filters.status || D.filters.zone || _getSelectedSenders().length || (isFollower && D.filters.rep) || D.filters.search.trim() || D.filterNoRep);
+    var hasAnySubFilter = !!(D.filters.status || _getSelectedZones().length || _getSelectedSenders().length || (isFollower && _getSelectedReps().length) || D.filters.search.trim() || D.filterNoRep);
     h += '<div class="flex flex-wrap items-center justify-between gap-2 mb-2">';
     h += '<div class="flex items-center gap-1.5 text-xs text-text-muted font-medium"><span>النتائج: <span class="text-text-main font-extrabold tabular-nums">' + filteredShipments.length + '</span> شحنة</span>';
     if (D.filters.status || D.filterNoRep) {
@@ -2013,13 +1988,11 @@
       if (archMode === 'نشطة' && arch) return false;
       if (archMode === 'مؤرشفة' && !arch) return false;
       if (D.exportDaily && (s['اليومية'] || '').trim() !== D.exportDaily) return false;
-      if (D.exportStatus) {
+      var _es = _getExportStatuses();
+      if (_es.length) {
         var st = _normalizeStatus(s);
-        if (D.exportStatus === 'بحاجة لمتابعة') {
-          if (!FOLLOWUP_STATUSES.includes(st)) return false;
-        } else if (st !== D.exportStatus) {
-          return false;
-        }
+        var okE = _es.some(function(v) { return v === 'بحاجة لمتابعة' ? FOLLOWUP_STATUSES.includes(st) : st === v; });
+        if (!okE) return false;
       }
       return true;
     });
@@ -2110,6 +2083,55 @@
       });
   }
 
+  // ===== اختيار متعدد لأي فلتر (قائمة بخانات) =====
+  function _getSelectedZones() { if (Array.isArray(D.filters.zones) && D.filters.zones.length) return D.filters.zones; return D.filters.zone ? [D.filters.zone] : []; }
+  function _getSelectedReps() { if (Array.isArray(D.filters.reps) && D.filters.reps.length) return D.filters.reps; return D.filters.rep ? [D.filters.rep] : []; }
+  function _getExportStatuses() { if (Array.isArray(D.exportStatuses) && D.exportStatuses.length) return D.exportStatuses; return D.exportStatus ? [D.exportStatus] : []; }
+  function _getCallStatuses() { if (Array.isArray(D.callStatuses) && D.callStatuses.length) return D.callStatuses; return D.callStatus ? [D.callStatus] : []; }
+
+  function _msHtml(cfg) {
+    var sel = (cfg.selected || []).filter(function(v) { return cfg.options.some(function(o) { return o.value === v; }); });
+    var txt = !sel.length ? cfg.allLabel : (sel.length === 1 ? sel[0] : (enNum(sel.length) + ' ' + cfg.plural));
+    var h = '<details id="' + cfg.id + '" class="relative min-w-0 w-full">';
+    h += '<summary class="list-none cursor-pointer w-full min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold flex items-center gap-1 ' + (sel.length ? 'bg-primary/10 border-primary text-primary' : 'bg-bg-surface border-border-strong text-text-main') + '">' + icon(cfg.icon, 'w-3.5 h-3.5 shrink-0') + '<span class="truncate">' + escHtml(txt) + '</span></summary>';
+    h += '<div class="absolute right-0 z-40 mt-1 w-64 max-w-[85vw] max-h-72 overflow-y-auto bg-bg-surface border border-border-strong rounded-xl shadow-lg p-1.5 space-y-0.5">';
+    h += '<button type="button" data-ms-clear class="w-full text-right px-2 py-1.5 rounded-lg text-xs font-bold text-primary hover:bg-primary/10">مسح الاختيار</button>';
+    cfg.options.forEach(function(o) {
+      var chk = sel.indexOf(o.value) !== -1;
+      h += '<label class="flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"><input type="checkbox" data-ms-check value="' + escHtml(o.value) + '"' + (chk ? ' checked' : '') + ' class="accent-primary"><span class="flex-1 truncate">' + escHtml(o.label) + '</span>' + (o.count != null ? '<span class="text-[10px] text-text-muted tabular-nums">' + enNum(o.count || 0) + '</span>' : '') + '</label>';
+    });
+    h += '</div></details>';
+    return h;
+  }
+
+  // يربط قائمة الاختيار المتعدد بعد الرسم؛ cfg: {id, get(), set(arr), apply()}
+  function _msBind(cfg) {
+    var root = document.getElementById(cfg.id);
+    if (!root) return;
+    var dirty = false;
+    root.querySelectorAll('input[data-ms-check]').forEach(function(cb) {
+      cb.addEventListener('change', function() {
+        var cur = (cfg.get() || []).slice();
+        var v = this.value, i = cur.indexOf(v);
+        if (this.checked && i === -1) cur.push(v);
+        if (!this.checked && i !== -1) cur.splice(i, 1);
+        cfg.set(cur);
+        dirty = true;
+      });
+    });
+    var clr = root.querySelector('[data-ms-clear]');
+    if (clr) clr.addEventListener('click', function(e) {
+      e.preventDefault();
+      cfg.set([]);
+      root.querySelectorAll('input[data-ms-check]').forEach(function(c) { c.checked = false; });
+      dirty = true;
+    });
+    // تُطبَّق الفلاتر عند إغلاق القائمة حتى تبقى مفتوحة أثناء الاختيار
+    root.addEventListener('toggle', function() {
+      if (!root.open && dirty) { dirty = false; cfg.apply(); }
+    });
+  }
+
   // الراسلون المختارون في الفلتر (اختيار متعدد)
   function _getSelectedSenders() {
     if (Array.isArray(D.filters.senders) && D.filters.senders.length) return D.filters.senders;
@@ -2170,26 +2192,7 @@
       searchPlaceholder: 'ابحث عن اليومية...'
     });
 
-    h += _renderCustomSelect({
-      id: 'export-status',
-      label: 'الحالة',
-      placeholder: 'كل الحالات',
-      iconName: 'filter',
-      value: D.exportStatus || '',
-      variant: 'filter',
-      compact: true,
-      emptyOption: { value: '', label: 'كل الحالات' },
-      options: [
-        { value: 'قيد التوصيل', label: 'قيد التوصيل' },
-        { value: 'تم', label: 'تم' },
-        { value: 'تعديل سعر', label: 'تعديل سعر' },
-        { value: 'شحن', label: 'شحن' },
-        { value: 'مؤجل', label: 'مؤجل' },
-        { value: 'الغاء', label: 'الغاء' },
-        { value: 'بحاجة لمتابعة', label: 'بحاجة لمتابعة' }
-      ],
-      searchPlaceholder: 'ابحث عن الحالة...'
-    });
+    h += _msHtml({ id: 'export-status-multi', icon: 'filter', allLabel: 'كل الحالات', plural: 'حالة', selected: _getExportStatuses(), options: ['قيد التوصيل', 'تم', 'تعديل سعر', 'شحن', 'مؤجل', 'الغاء', 'بحاجة لمتابعة'].map(function(v) { return { value: v, label: v }; }) });
     h += '</div>';
 
     if (D.exportDaily) h += '<div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border-subtle text-[11px] text-text-muted font-bold">';

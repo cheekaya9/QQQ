@@ -87,7 +87,7 @@
   };
 
   // حفظ حالة التبويب والفلاتر في sessionStorage حتى لا تضيع عند إعادة تحميل الصفحة بعد تحديث
-  var _UI_STATE_KEYS = ['repSubTab', 'exportArchive', 'exportDaily', 'exportStatus', 'exportSearch', 'callDaily', 'callArchive', 'callStatus', 'repArchiveFilter', 'adminTab'];
+  var _UI_STATE_KEYS = ['repSubTab', 'exportArchive', 'exportDaily', 'exportStatus', 'exportSearch', 'callDaily', 'callArchive', 'callStatus', 'exportStatuses', 'callStatuses', 'repArchiveFilter', 'adminTab'];
   (function _restoreUiState() {
     try {
       var saved = JSON.parse(sessionStorage.getItem('qqq_ui_state') || '{}') || {};
@@ -104,7 +104,7 @@
 
   function _restoreFilters() {
     var saved = localStorage.getItem('repFilters');
-    if (saved) { try { var p = JSON.parse(saved); D.filters = { status: p.status === 'الكل' ? '' : (p.status || ''), search: p.search || '', daily: p.daily || '', zone: p.zone || '', senders: Array.isArray(p.senders) ? p.senders.filter(function(x) { return typeof x === 'string' && x; }) : [], sender: p.sender || '', rep: p.rep || '' }; D.filterNoRep = !!p.filterNoRep; } catch(e) {} }
+    if (saved) { try { var p = JSON.parse(saved); D.filters = { status: p.status === 'الكل' ? '' : (p.status || ''), search: p.search || '', daily: p.daily || '', zone: p.zone || '', senders: Array.isArray(p.senders) ? p.senders : [], zones: Array.isArray(p.zones) ? p.zones : [], reps: Array.isArray(p.reps) ? p.reps : [], sender: p.sender || '', rep: p.rep || '' }; D.filterNoRep = !!p.filterNoRep; } catch(e) {} }
   }
 
   function _saveFilters() { localStorage.setItem('repFilters', JSON.stringify(Object.assign({}, D.filters, { filterNoRep: D.filterNoRep }))); }
@@ -971,6 +971,11 @@
       }
     });
 
+    var _reRender = function() { D._skipStatAnim = true; _renderDashboardMain(); };
+    _msBind({ id: 'rep-zone-multi', get: _getSelectedZones, set: function(a) { D.filters.zones = a; D.filters.zone = ''; _saveFilters(); }, apply: _reRender });
+    _msBind({ id: 'rep-rep-multi', get: _getSelectedReps, set: function(a) { D.filters.reps = a; D.filters.rep = ''; _saveFilters(); }, apply: _reRender });
+    _msBind({ id: 'export-status-multi', get: _getExportStatuses, set: function(a) { D.exportStatuses = a; D.exportStatus = ''; }, apply: _reRender });
+    _msBind({ id: 'call-status-multi', get: _getCallStatuses, set: function(a) { D.callStatuses = a; D.callStatus = ''; }, apply: _reRender });
     var senderMulti = document.getElementById('rep-sender-multi');
     if (senderMulti) {
       var senderDirty = false;
@@ -1010,9 +1015,11 @@
     if (clearFiltersBtn) clearFiltersBtn.addEventListener('click', function() {
       D.filters.status = '';
       D.filters.zone = '';
+      D.filters.zones = [];
       D.filters.sender = '';
       D.filters.senders = [];
       D.filters.rep = '';
+      D.filters.reps = [];
       D.filters.search = '';
       D.filterNoRep = false;
       _saveFilters();
