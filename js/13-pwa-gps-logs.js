@@ -121,7 +121,7 @@
               if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
                 self.swUpdateWaiting = true;
                 newWorker.postMessage({ type: 'SKIP_WAITING' });
-                if (typeof Toast !== 'undefined' && Toast.info) Toast.info('جاري تطبيق التحديث الجديد تلقائياً...');
+                Toast.info('جاري تطبيق التحديث الجديد تلقائياً...');
               }
             });
           });
