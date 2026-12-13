@@ -2267,7 +2267,7 @@
     var archBtn = document.querySelector('[data-export-archive]');
     if (archBtn) {
       archBtn.addEventListener('click', function() {
-        var order = ['نشطة', 'مؤرشفة', 'الكل'];
+        var order = ['نشطة', 'مؤرشفة'];
         var idx = order.indexOf(D.exportArchive || 'نشطة');
         D.exportArchive = order[(idx + 1) % order.length];
         D.exportDaily = '';
