@@ -2200,11 +2200,9 @@
     h += '<div class="relative"><div class="absolute inset-y-0 right-0 flex items-center pr-2.5 pointer-events-none">' + icon('search', 'w-3.5 h-3.5 text-text-muted') + '</div><input type="text" data-export-search value="' + escHtml(D.exportSearch || '') + '" class="w-full bg-bg-main text-text-main border border-border-strong rounded-xl pr-8 pl-2.5 py-1.5 text-xs focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary text-right" placeholder="بحث باسم الراسل..." /></div>';
 
     h += '</div><div class="grid grid-cols-3 gap-1.5">';
-    var exportArchCount = 0;
-    Object.keys(D.followerSummary || {}).forEach(function(dn) { var sm = D.followerSummary[dn]; exportArchCount += archMode === 'نشطة' ? sm.active : (archMode === 'مؤرشفة' ? sm.archived : sm.active + sm.archived); });
     var archCycleLabel = archMode === 'نشطة' ? 'النشطة' : (archMode === 'مؤرشفة' ? 'المؤرشفة' : 'الكل');
     var archBtnCls = archMode === 'نشطة' ? 'bg-primary/10 border-primary text-primary' : (archMode === 'مؤرشفة' ? 'bg-red-500/10 border-red-500/40 text-red-500' : 'bg-bg-main border-border-strong text-text-main');
-    h += '<button type="button" data-export-archive class="w-full min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-between gap-1 whitespace-nowrap ' + archBtnCls + '"><span class="flex items-center gap-1 truncate">' + icon('archive', 'w-3.5 h-3.5 shrink-0') + '<span class="truncate">' + archCycleLabel + '</span></span><span class="tabular-nums text-[10px]">' + enNum(exportArchCount) + '</span></button>';
+    h += '<button type="button" data-export-archive class="w-full min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-between gap-1 whitespace-nowrap ' + archBtnCls + '"><span class="flex items-center gap-1 truncate">' + icon('archive', 'w-3.5 h-3.5 shrink-0') + '<span class="truncate">' + archCycleLabel + '</span></span></button>';
 
     h += _renderCustomSelect({
       id: 'export-daily',
