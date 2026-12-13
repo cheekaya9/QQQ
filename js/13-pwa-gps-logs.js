@@ -573,7 +573,7 @@
       h += '<p class="text-text-main leading-relaxed">هل أنت متأكد من حذف جميع سجلات مكالمات المندوب <b class="text-red-500">' + escHtml(repName) + '</b> نهائياً؟</p>';
       h += '<p class="text-[11px] text-text-muted">لا يمكن التراجع عن هذا الإجراء بعد التنفيذ.</p>';
       h += '<div class="flex items-center justify-end gap-2 pt-1">';
-      h += '<button type="button" data-calllog-del-cancel class="px-3 py-2 rounded-xl border border-border-strong bg-bg-main text-text-main font-bold cursor-pointer">إلغاء</button>';
+      h += '<button type="button" data-calllog-del-cancel class="px-3 py-2 rounded-xl border border-border-strong bg-bg-main text-text-main font-bold cursor-pointer">الغاء</button>';
       h += '<button type="button" data-calllog-del-confirm class="px-3.5 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white font-bold flex items-center gap-1.5 cursor-pointer">' + icon('trash', 'w-3.5 h-3.5') + ' تأكيد الحذف</button>';
       h += '</div></div>';
       _showDialog('تأكيد حذف سجل المكالمات', h);
@@ -1276,7 +1276,7 @@
       h += '<p class="text-text-main leading-relaxed">هل أنت متأكد من حذف جميع مسارات وإحداثيات المندوب <b class="text-red-500">' + escHtml(repName) + '</b> نهائياً؟</p>';
       h += '<p class="text-[11px] text-text-muted">لا يمكن التراجع عن هذا الإجراء بعد التنفيذ.</p>';
       h += '<div class="flex items-center justify-end gap-2 pt-1">';
-      h += '<button type="button" data-gps-del-cancel class="px-3 py-2 rounded-xl border border-border-strong bg-bg-main text-text-main font-bold cursor-pointer">إلغاء</button>';
+      h += '<button type="button" data-gps-del-cancel class="px-3 py-2 rounded-xl border border-border-strong bg-bg-main text-text-main font-bold cursor-pointer">الغاء</button>';
       h += '<button type="button" data-gps-del-confirm class="px-3.5 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white font-bold flex items-center gap-1.5 cursor-pointer">' + icon('trash', 'w-3.5 h-3.5') + ' تأكيد الحذف</button>';
       h += '</div></div>';
       _showDialog('تأكيد حذف سجل المسارات', h);
@@ -2069,7 +2069,7 @@
           h += '<p class="text-[11px] text-text-muted">لحذف سجل «' + escHtml(curDaily) + '» أدخل كلمة مرور حسابك للتأكيد. لا يمكن التراجع عن الحذف.</p>';
           h += '<input type="password" data-audit-del-pass autocomplete="current-password" placeholder="كلمة المرور" class="w-full bg-bg-main text-xs text-text-main border border-border-subtle rounded-xl px-3 py-2 outline-none">';
           h += '<div class="grid grid-cols-2 gap-2">';
-          h += '<button type="button" data-audit-del-cancel class="px-3 py-2 rounded-xl border border-border-strong text-xs font-bold text-text-main cursor-pointer">إلغاء</button>';
+          h += '<button type="button" data-audit-del-cancel class="px-3 py-2 rounded-xl border border-border-strong text-xs font-bold text-text-main cursor-pointer">الغاء</button>';
           h += '<button type="button" data-audit-del-confirm class="px-3 py-2 rounded-xl bg-red-600 text-white text-xs font-bold cursor-pointer">تأكيد الحذف</button>';
           h += '</div>';
         }

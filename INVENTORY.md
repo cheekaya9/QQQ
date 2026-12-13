@@ -588,7 +588,7 @@ converted-html-project/
 
 1. **`isEligibleStatus` و `isDeliveredStatus` متطابقتان تمامًا** — كلاهما يتحقق من same 5 statuses. هذا سلوك موجود في الأصل.
 
-2. **الحالة "إلغاء" تتحول لـ "الغاء"** — يتم normalization في `ShipmentCard` و `Dashboard` (statusCounts).
+2. **الحالة "الغاء" تتحول لـ "الغاء"** — يتم normalization في `ShipmentCard` و `Dashboard` (statusCounts).
 
 3. **`ShipmentCard` يقرأ `localStorage.user`** (وليس `courier_user`) في دوال `getFollowerKey` و `getFollowupsSent` و `getFollowupsDismissed`. هذا قد يكون bug في الأصل لكن سنحافظ عليه.
 
