@@ -1,5 +1,5 @@
 /* Service Worker for App Test — Network-First Live Updates, Offline Fallback & Push */
-const CACHE_NAME = 'courier-pwa-v20261257';
+const CACHE_NAME = 'courier-pwa-v20261258';
 
 const APP_SHELL = [
   './',
@@ -65,6 +65,26 @@ self.addEventListener('fetch', function (event) {
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.indexOf('/api/') !== -1) return;
+
+  /* Versioned JS/CSS (?v=...) change URL on every deploy, so Cache-First is safe and makes repeat opens fast.
+     HTML and manifest stay Network-First so new versions still appear immediately. */
+  if (url.searchParams.has('v') && (url.pathname.endsWith('.js') || url.pathname.endsWith('.css'))) {
+    event.respondWith(
+      caches.match(req).then(function (cached) {
+        if (cached) return cached;
+        return fetch(req).then(function (res) {
+          if (res && res.ok) {
+            var copy = res.clone();
+            caches.open(CACHE_NAME).then(function (cache) { cache.put(req, copy); });
+          }
+          return res;
+        }).catch(function () {
+          return caches.match(req, { ignoreSearch: true });
+        });
+      })
+    );
+    return;
+  }
 
   /* Network-First for HTML, JS, CSS & manifest so GitHub/server updates appear immediately inside installed PWA/APK */
   if (req.mode === 'navigate' || isDynamicCodeAsset(url)) {
