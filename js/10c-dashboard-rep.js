@@ -711,11 +711,13 @@
       if (D.repSubTab === 'calls') {
         var callDailies = {};
         var codeToDaily = {};
+        var codeToStatus = {};
         var callWantArch = D.callArchive === 'مؤرشفة';
         (D.shipments || []).forEach(function(s) {
           var dn = String(s['اليومية'] || '').trim();
           var cc = String(s['كود الشحنة'] || '').trim();
           if (dn && cc) codeToDaily[cc] = dn;
+          if (cc) codeToStatus[cc] = String(s['الحالة'] || '').trim();
           if (dn && !!_isArchived(s) === callWantArch) callDailies[dn] = true;
         });
         var callDailyList = Object.keys(callDailies).sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); });
@@ -731,6 +733,15 @@
           options: callDailyList.map(function(d) { return { value: d, label: d }; }),
           searchPlaceholder: 'ابحث عن اليومية...'
         });
+        h += '</div>';
+        h += '<div class="w-28 sm:w-40 shrink-0">';
+        h += _renderCustomSelect({
+          id: 'call-status', label: 'الحالة', placeholder: 'كل الحالات', iconName: 'filter',
+          value: D.callStatus || '', variant: 'filter', compact: true,
+          emptyOption: { value: '', label: 'كل الحالات' },
+          options: ['قيد التوصيل', 'تم', 'تعديل سعر', 'شحن', 'مؤجل', 'الغاء', 'بحاجة لمتابعة'].map(function(v) { return { value: v, label: v }; }),
+          searchPlaceholder: 'ابحث عن الحالة...'
+        });
         h += '</div></div>';
         if (!D.callDaily) {
           h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-8 text-center text-xs text-text-muted font-bold shadow-sm">اختر اليومية لعرض سجل المكالمات</div>';
@@ -740,7 +751,12 @@
           h += '<div class="text-center py-8"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div><p class="text-xs text-text-muted">جاري تحميل سجل المكالمات...</p></div>';
           return h;
         }
-        var callsOfDaily = (D.callLogs || []).filter(function(l) { return (String(l.daily || '').trim() || codeToDaily[String(l.shipment_code || '').trim()]) === D.callDaily; });
+        var callsOfDaily = (D.callLogs || []).filter(function(l) {
+          var code = String(l.shipment_code || '').trim();
+          if ((String(l.daily || '').trim() || codeToDaily[code]) !== D.callDaily) return false;
+          if (D.callStatus && codeToStatus[code] !== D.callStatus) return false;
+          return true;
+        });
         h += window.CallTracker ? CallTracker.renderLogsPanelHtml(callsOfDaily) : '';
         return h;
       }

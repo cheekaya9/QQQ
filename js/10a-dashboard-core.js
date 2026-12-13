@@ -1014,6 +1014,11 @@
         D._skipStatAnim = true;
         _renderDashboardMain();
       },
+      'call-status': function(val) {
+        D.callStatus = val || '';
+        D._skipStatAnim = true;
+        _renderDashboardMain();
+      },
       'call-daily': function(val) {
         D.callDaily = val || '';
         if (!D.callDaily || D.callLogsLoaded) { D._skipStatAnim = true; _renderDashboardMain(); return; }
