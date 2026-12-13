@@ -86,6 +86,22 @@
     _csConfigs: {}, _csHandlers: {}, _csActiveId: null,
   };
 
+  // حفظ حالة التبويب والفلاتر في sessionStorage حتى لا تضيع عند إعادة تحميل الصفحة بعد تحديث
+  var _UI_STATE_KEYS = ['repSubTab', 'exportArchive', 'exportDaily', 'exportStatus', 'exportSearch', 'callDaily', 'callArchive', 'callStatus', 'repArchiveFilter', 'adminTab'];
+  (function _restoreUiState() {
+    try {
+      var saved = JSON.parse(sessionStorage.getItem('qqq_ui_state') || '{}') || {};
+      _UI_STATE_KEYS.forEach(function(k) { if (saved[k] !== undefined && saved[k] !== null) D[k] = saved[k]; });
+    } catch (e) {}
+  })();
+  function _saveUiState() {
+    try {
+      var st = {};
+      _UI_STATE_KEYS.forEach(function(k) { st[k] = D[k]; });
+      sessionStorage.setItem('qqq_ui_state', JSON.stringify(st));
+    } catch (e) {}
+  }
+
   function _restoreFilters() {
     var saved = localStorage.getItem('repFilters');
     if (saved) { try { var p = JSON.parse(saved); D.filters = { status: p.status === 'الكل' ? '' : (p.status || ''), search: p.search || '', daily: p.daily || '', zone: p.zone || '', sender: p.sender || '', rep: p.rep || '' }; D.filterNoRep = !!p.filterNoRep; } catch(e) {} }
@@ -406,6 +422,7 @@
   function _renderDashboardMain() {
     var mainEl = document.getElementById('dash-main');
     if (!mainEl) return;
+    _saveUiState();
     var user = Auth.user;
     var isAdmin = user && user.role === 'admin';
     var isFollower = user && user.role === 'follower';

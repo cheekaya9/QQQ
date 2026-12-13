@@ -100,8 +100,22 @@
         var refreshing = false;
         navigator.serviceWorker.addEventListener('controllerchange', function () {
           if (refreshing) return;
-          refreshing = true;
-          window.location.reload();
+          // لا نعيد التحميل وصاحب الصفحة يعمل عليها: ننتظر إخفاء الصفحة (أو الخروج منها)
+          if (document.hidden) {
+            refreshing = true;
+            window.location.reload();
+            return;
+          }
+          if (self.swReloadPending) return;
+          self.swReloadPending = true;
+          if (typeof Toast !== 'undefined' && Toast.info) Toast.info('تم نشر تحديث جديد، سيُطبّق عند الخروج من الصفحة أو تبديل التطبيق');
+          document.addEventListener('visibilitychange', function applyPendingSwReload() {
+            if (!document.hidden) return;
+            document.removeEventListener('visibilitychange', applyPendingSwReload);
+            if (refreshing) return;
+            refreshing = true;
+            window.location.reload();
+          });
         });
         navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).then(function (reg) {
           self.swRegistration = reg;
