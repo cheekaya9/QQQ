@@ -1919,6 +1919,23 @@
       }
     }
 
+    if (mode === 'share-wa') {
+      // لا يوجد رقم واتساب للراسل: مشاركة ملف الإكسل إلى واتساب ليختار المستخدم الرقم هناك
+      if (_canShareXlsxFiles()) {
+        try {
+          var shareFile = new File([blob], fileName, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+          await navigator.share({ files: [shareFile], title: 'كشف شحنات - ' + senderName, text: msgText });
+          Toast.success('تم فتح مشاركة الملف، اختر واتساب ثم الرقم');
+          return;
+        } catch(e) {
+          if (e && e.name === 'AbortError') return;
+        }
+      }
+      _downloadBlobFile(blob, fileName);
+      Toast.success('المشاركة غير متاحة هنا، تم تنزيل الملف لإرفاقه في واتساب');
+      return;
+    }
+
     var typedPhone = rawPhoneOverride != null ? String(rawPhoneOverride).trim() : '';
     var phoneVal = typedPhone || _getSenderPhone(senderName, registeredPhone);
     var waNum = _formatPhoneWA(phoneVal);
@@ -2176,7 +2193,8 @@
       h += '</div>';
 
       h += '<div class="flex flex-wrap gap-1.5">';
-      h += '<button type="button" data-export-send-wa="' + idx + '" class="flex-1 min-w-[140px] py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-sm transition-colors ' + (g.shipments.length === 0 ? 'opacity-60' : '') + '">' + icon('message-circle', 'w-3.5 h-3.5 shrink-0') + '<span>تصدير وإرسال لواتساب</span></button>';
+      var hasWaNum = !!_formatPhoneWA(phoneVal);
+      h += '<button type="button" data-export-send-wa="' + idx + '" data-wa-mode="' + (hasWaNum ? 'send' : 'share') + '" class="flex-1 min-w-[140px] py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-sm transition-colors ' + (g.shipments.length === 0 ? 'opacity-60' : '') + '">' + icon(hasWaNum ? 'message-circle' : 'send', 'w-3.5 h-3.5 shrink-0') + '<span>' + (hasWaNum ? 'تصدير وإرسال لواتساب' : 'مشاركة إلى واتساب') + '</span></button>';
       h += '<button type="button" data-export-download="' + idx + '" class="py-2 px-3 rounded-xl border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors ' + (g.shipments.length === 0 ? 'opacity-60' : '') + '">' + icon('download', 'w-3.5 h-3.5 shrink-0') + '<span>تنزيل إكسل</span></button>';
       if (canShare) {
         h += '<button type="button" data-export-share="' + idx + '" class="py-2 px-2.5 rounded-xl border border-border-strong bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main font-bold text-xs flex items-center justify-center gap-1 cursor-pointer transition-colors ' + (g.shipments.length === 0 ? 'opacity-60' : '') + '" title="مشاركة ملف الإكسل مباشرة">' + icon('send', 'w-3.5 h-3.5 shrink-0') + '<span>مشاركة</span></button>';
@@ -2243,6 +2261,17 @@
         var key = this.getAttribute('data-sender-key');
         _saveSenderPhone(key, this.value);
       });
+      inp.addEventListener('input', function() {
+        var card = this.closest('[data-export-sender-card]');
+        var btn = card ? card.querySelector('[data-export-send-wa]') : null;
+        if (!btn) return;
+        var hasNum = !!_formatPhoneWA(this.value);
+        btn.setAttribute('data-wa-mode', hasNum ? 'send' : 'share');
+        var lbl = btn.querySelector('span');
+        if (lbl) lbl.textContent = hasNum ? 'تصدير وإرسال لواتساب' : 'مشاركة إلى واتساب';
+        var ic = btn.querySelector('svg');
+        if (ic) ic.outerHTML = icon(hasNum ? 'message-circle' : 'send', 'w-3.5 h-3.5 shrink-0');
+      });
     });
 
     function getGroupPhoneInputVal(idx) {
@@ -2256,7 +2285,9 @@
         var idx = parseInt(this.getAttribute('data-export-send-wa'), 10);
         var g = senderGroups[idx];
         if (!g) return;
-        _handleSenderExportAction(g.sender, g.shipments, 'whatsapp', getGroupPhoneInputVal(idx), g.registeredPhone);
+        var curPhone = getGroupPhoneInputVal(idx);
+        var mode = _formatPhoneWA(curPhone || _getSenderPhone(g.sender, g.registeredPhone)) ? 'whatsapp' : 'share-wa';
+        _handleSenderExportAction(g.sender, g.shipments, mode, curPhone, g.registeredPhone);
       });
     });
 
