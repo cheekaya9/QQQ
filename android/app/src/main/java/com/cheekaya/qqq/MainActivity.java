@@ -14,8 +14,13 @@ import android.graphics.Color;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
 import android.net.Uri;
+import android.util.Base64;
 import android.os.Build;
 import android.os.Bundle;
+import android.content.ActivityNotFoundException;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.io.FileOutputStream;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -115,6 +120,32 @@ public class MainActivity extends Activity {
     }
 
     class Bridge {
+        // مشاركة ملف الإكسل (base64) إلى واتساب مع نص الرسالة؛ يرجع true عند فتح المشاركة
+        @JavascriptInterface public boolean shareXlsx(String base64, String fileName, String text) {
+            try {
+                byte[] data = Base64.decode(base64, Base64.DEFAULT);
+                File dir = new File(getCacheDir(), "shares");
+                if (!dir.exists()) dir.mkdirs();
+                String safe = (fileName == null || fileName.trim().isEmpty()) ? "shipments.xlsx" : fileName.replaceAll("[\\/:*?\"<>|]", "_");
+                File f = new File(dir, safe);
+                FileOutputStream out = new FileOutputStream(f);
+                out.write(data);
+                out.close();
+                Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", f);
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+                send.putExtra(Intent.EXTRA_STREAM, uri);
+                send.putExtra(Intent.EXTRA_TEXT, text == null ? "" : text);
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                final Intent toWa = new Intent(send).setPackage("com.whatsapp");
+                final Intent chooser = Intent.createChooser(send, "مشاركة إلى واتساب");
+                runOnUiThread(new Runnable() { public void run() {
+                    try { startActivity(toWa); }
+                    catch (ActivityNotFoundException e) { startActivity(chooser); }
+                } });
+                return true;
+            } catch (Exception e) { return false; }
+        }
         @JavascriptInterface public String permission() {
             if (notifGranted()) return "granted";
             return prefs.getBoolean("asked", false) ? "denied" : "default";

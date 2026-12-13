@@ -1875,6 +1875,15 @@
     setTimeout(function() { URL.revokeObjectURL(url); }, 1500);
   }
 
+  function _blobToBase64(blob) {
+    return new Promise(function(resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function() { var r = String(fr.result || ''); resolve(r.indexOf(',') >= 0 ? r.split(',')[1] : r); };
+      fr.onerror = function() { reject(fr.error); };
+      fr.readAsDataURL(blob);
+    });
+  }
+
   function _openWhatsAppUrl(url) {
     var a = document.createElement('a');
     a.href = url;
@@ -1955,9 +1964,19 @@
           if (e && e.name === 'AbortError') return;
         }
       }
+      // تطبيق أندرويد: مشاركة الملف الفعلي إلى واتساب عبر الجسر الأصلي
+      if (window.QQQ && typeof window.QQQ.shareXlsx === 'function') {
+        try {
+          var b64 = await _blobToBase64(blob);
+          if (window.QQQ.shareXlsx(b64, fileName, msgText) === true) {
+            Toast.success('تم فتح واتساب لمشاركة الملف، اختر المحادثة');
+            return;
+          }
+        } catch(e) {}
+      }
+      // لا توجد مشاركة للملف هنا: تنزيل الملف فقط (بدون نص يدّعي أنه مرفق)
       _downloadBlobFile(blob, fileName);
-      _openWhatsAppUrl('https://api.whatsapp.com/send?text=' + encodeURIComponent(msgText));
-      Toast.success('تم تنزيل الملف، أرفقه في المحادثة التي تختارها من واتساب');
+      Toast.error('المشاركة المباشرة غير متاحة في هذا الجهاز، تم تنزيل الملف');
       return;
     }
 
