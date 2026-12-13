@@ -1928,8 +1928,7 @@
       'مرحباً أ/ ' + (senderName || 'الراسل') + '\n' +
       'مرفق كشف شحنات الإكسل (' + (dailyLabel || 'كل اليوميات') + ')\n' +
       'إجمالي الشحنات: ' + enNum(shipments.length) + '\n' +
-      'تم/تعديل/شحن: ' + enNum(done) + ' | قيد التوصيل: ' + enNum(inTransit) + (delayedOrCancel ? (' | مؤجل/الغاء: ' + enNum(delayedOrCancel)) : '') + '\n' +
-      'إجمالي المبالغ: ' + enNum(totalAmount) + ' | إجمالي المدفوع: ' + enNum(totalPaid)
+      'تم/تعديل/شحن: ' + enNum(done) + ' | قيد التوصيل: ' + enNum(inTransit) + (delayedOrCancel ? (' | مؤجل/الغاء: ' + enNum(delayedOrCancel)) : '')
     );
   }
 
