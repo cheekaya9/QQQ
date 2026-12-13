@@ -17,7 +17,6 @@ import android.net.Uri;
 import android.util.Base64;
 import android.os.Build;
 import android.os.Bundle;
-import android.content.ActivityNotFoundException;
 import androidx.core.content.FileProvider;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -137,12 +136,9 @@ public class MainActivity extends Activity {
                 send.putExtra(Intent.EXTRA_STREAM, uri);
                 send.putExtra(Intent.EXTRA_TEXT, text == null ? "" : text);
                 send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                final Intent toWa = new Intent(send).setPackage("com.whatsapp");
+                // قائمة المشاركة دائماً حتى يختار المستخدم حساب واتساب (العادي أو Business) والمحادثة
                 final Intent chooser = Intent.createChooser(send, "مشاركة إلى واتساب");
-                runOnUiThread(new Runnable() { public void run() {
-                    try { startActivity(toWa); }
-                    catch (ActivityNotFoundException e) { startActivity(chooser); }
-                } });
+                runOnUiThread(new Runnable() { public void run() { startActivity(chooser); } });
                 return true;
             } catch (Exception e) { return false; }
         }
