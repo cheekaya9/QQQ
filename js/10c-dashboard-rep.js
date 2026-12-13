@@ -728,7 +728,7 @@
         if (D.callDaily && !callDailies[D.callDaily]) D.callDaily = '';
         var callArchColor = callWantArch ? 'bg-red-500/10 border-red-500/40 text-red-500' : 'bg-primary/10 border-primary text-primary';
         h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-2 sm:p-3 shadow-sm mb-2 flex items-center gap-1.5">';
-        h += '<button type="button" data-call-archive class="shrink-0 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap ' + callArchColor + '">' + icon('archive', 'w-3.5 h-3.5 shrink-0') + '<span>' + (callWantArch ? 'مؤرشفة' : 'نشطة') + '</span><span class="tabular-nums text-[10px]">' + enNum(Object.keys(D.followerSummary || {}).reduce(function(t, dn) { var sm = D.followerSummary[dn]; return t + (callWantArch ? sm.archived : sm.active); }, 0)) + '</span></button>';
+        h += '<button type="button" data-call-archive class="shrink-0 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap ' + callArchColor + '">' + icon('archive', 'w-3.5 h-3.5 shrink-0') + '<span>' + (callWantArch ? 'مؤرشفة' : 'نشطة') + '</span></button>';
         h += '<div class="flex-1 min-w-0">';
         h += _renderCustomSelect({
           id: 'call-daily', label: 'اليومية', placeholder: 'اختر اليومية', iconName: 'calendar',
