@@ -726,10 +726,11 @@
         if (isFollower) Object.keys(D.followerSummary || {}).forEach(function(dn) { var sm = D.followerSummary[dn]; if (callWantArch ? sm.archived > 0 : sm.active > 0) callDailies[dn] = true; });
         var callDailyList = Object.keys(callDailies).sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); });
         if (D.callDaily && !callDailies[D.callDaily]) D.callDaily = '';
-        var callArchColor = callWantArch ? 'bg-red-500/10 border-red-500/40 text-red-500' : 'bg-primary/10 border-primary text-primary';
-        h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-2 sm:p-3 shadow-sm mb-2 flex items-center gap-1.5">';
-        h += '<button type="button" data-call-archive class="shrink-0 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap ' + callArchColor + '">' + icon('archive', 'w-3.5 h-3.5 shrink-0') + '<span>' + (callWantArch ? 'مؤرشفة' : 'نشطة') + '</span><span class="tabular-nums text-[10px]">' + enNum(callDailyList.length) + '</span></button>';
-        h += '<div class="flex-1 min-w-0">';
+        var callArchLabel = callWantArch ? 'المؤرشفة' : 'النشطة';
+        var callArchBtnCls = callWantArch ? 'bg-red-500/10 border-red-500/40 text-red-500' : 'bg-primary/10 border-primary text-primary';
+        h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 sm:p-4 shadow-sm mb-2.5">';
+        h += '<div class="grid grid-cols-3 gap-1.5">';
+        h += '<button type="button" data-call-archive class="w-full min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-between gap-1 whitespace-nowrap ' + callArchBtnCls + '"><span class="flex items-center gap-1 truncate">' + icon('archive', 'w-3.5 h-3.5 shrink-0') + '<span class="truncate">' + callArchLabel + '</span></span><span class="tabular-nums text-[10px]">' + enNum(callDailyList.length) + '</span></button>';
         h += _renderCustomSelect({
           id: 'call-daily', label: 'اليومية', placeholder: 'اختر اليومية', iconName: 'calendar',
           value: D.callDaily || '', variant: 'filter', compact: true,
@@ -737,8 +738,6 @@
           options: callDailyList.map(function(d) { return { value: d, label: d }; }),
           searchPlaceholder: 'ابحث عن اليومية...'
         });
-        h += '</div>';
-        h += '<div class="w-28 sm:w-40 shrink-0">';
         h += _msHtml({ id: 'call-status-multi', icon: 'filter', allLabel: 'كل الحالات', plural: 'حالة', selected: _getCallStatuses(), options: ['قيد التوصيل', 'تم', 'تعديل سعر', 'شحن', 'مؤجل', 'الغاء', 'بحاجة لمتابعة'].map(function(v) { return { value: v, label: v }; }) });
         h += '</div></div>';
         if (!D.callDaily) {
