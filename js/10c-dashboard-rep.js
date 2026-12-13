@@ -728,13 +728,13 @@
         if (D.callDaily && !callDailies[D.callDaily]) D.callDaily = '';
         var callArchColor = callWantArch ? 'bg-red-500/10 border-red-500/40 text-red-500' : 'bg-primary/10 border-primary text-primary';
         h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-2 sm:p-3 shadow-sm mb-2 flex items-center gap-1.5">';
-        h += '<button type="button" data-call-archive class="shrink-0 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap ' + callArchColor + '">' + icon('archive', 'w-3.5 h-3.5 shrink-0') + '<span>' + (callWantArch ? 'مؤرشفة' : 'نشطة') + '</span></button>';
+        h += '<button type="button" data-call-archive class="shrink-0 px-2 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap ' + callArchColor + '">' + icon('archive', 'w-3.5 h-3.5 shrink-0') + '<span>' + (callWantArch ? 'مؤرشفة' : 'نشطة') + '</span><span class="tabular-nums text-[10px]">' + enNum(Object.keys(D.followerSummary || {}).reduce(function(t, dn) { var sm = D.followerSummary[dn]; return t + (callWantArch ? sm.archived : sm.active); }, 0)) + '</span></button>';
         h += '<div class="flex-1 min-w-0">';
         h += _renderCustomSelect({
           id: 'call-daily', label: 'اليومية', placeholder: 'اختر اليومية', iconName: 'calendar',
           value: D.callDaily || '', variant: 'filter', compact: true,
           emptyOption: { value: '', label: 'اختر اليومية' },
-          options: callDailyList.map(function(d) { var sm = (D.followerSummary || {})[d]; return { value: d, label: d, count: sm ? (callWantArch ? sm.archived : sm.active) : undefined }; }),
+          options: callDailyList.map(function(d) { return { value: d, label: d }; }),
           searchPlaceholder: 'ابحث عن اليومية...'
         });
         h += '</div>';
@@ -2200,9 +2200,11 @@
     h += '<div class="relative"><div class="absolute inset-y-0 right-0 flex items-center pr-2.5 pointer-events-none">' + icon('search', 'w-3.5 h-3.5 text-text-muted') + '</div><input type="text" data-export-search value="' + escHtml(D.exportSearch || '') + '" class="w-full bg-bg-main text-text-main border border-border-strong rounded-xl pr-8 pl-2.5 py-1.5 text-xs focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary text-right" placeholder="بحث باسم الراسل..." /></div>';
 
     h += '</div><div class="grid grid-cols-3 gap-1.5">';
+    var exportArchCount = 0;
+    Object.keys(D.followerSummary || {}).forEach(function(dn) { var sm = D.followerSummary[dn]; exportArchCount += archMode === 'نشطة' ? sm.active : (archMode === 'مؤرشفة' ? sm.archived : sm.active + sm.archived); });
     var archCycleLabel = archMode === 'نشطة' ? 'النشطة' : (archMode === 'مؤرشفة' ? 'المؤرشفة' : 'الكل');
     var archBtnCls = archMode === 'نشطة' ? 'bg-primary/10 border-primary text-primary' : (archMode === 'مؤرشفة' ? 'bg-red-500/10 border-red-500/40 text-red-500' : 'bg-bg-main border-border-strong text-text-main');
-    h += '<button type="button" data-export-archive class="w-full min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-between gap-1 whitespace-nowrap ' + archBtnCls + '"><span class="flex items-center gap-1 truncate">' + icon('archive', 'w-3.5 h-3.5 shrink-0') + '<span class="truncate">' + archCycleLabel + '</span></span></button>';
+    h += '<button type="button" data-export-archive class="w-full min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-between gap-1 whitespace-nowrap ' + archBtnCls + '"><span class="flex items-center gap-1 truncate">' + icon('archive', 'w-3.5 h-3.5 shrink-0') + '<span class="truncate">' + archCycleLabel + '</span></span><span class="tabular-nums text-[10px]">' + enNum(exportArchCount) + '</span></button>';
 
     h += _renderCustomSelect({
       id: 'export-daily',
