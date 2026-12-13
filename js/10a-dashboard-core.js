@@ -640,7 +640,7 @@
           await Promise.all([_fetchDailyOptions(), _fetchUsers(), _fetchShipments(true, D.selectedDaily)]);
           if (!D.archiveStats) _fetchArchiveStats();
         } else {
-          await _followerRefresh(true);
+          await (user.role === 'follower' ? _followerRefresh(true) : _fetchShipments(true, null));
         }
         _checkNotifications(D.shipments);
         D._skipStatAnim = true;
@@ -651,7 +651,7 @@
           await Promise.all([_fetchDailyOptions(), _fetchUsers(), _fetchShipments(false, D.selectedDaily)]);
           if (!D.archiveStats) _fetchArchiveStats();
         } else {
-          await _followerRefresh(false);
+          await (user.role === 'follower' ? _followerRefresh(false) : _fetchShipments(false, null));
         }
         _checkNotifications(D.shipments);
         _renderDashboardMain();
