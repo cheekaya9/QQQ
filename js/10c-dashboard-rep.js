@@ -836,7 +836,8 @@
         else { var ns = (s['الحالة'] || '').trim(); if (ns === 'الغاء') ns = 'الغاء'; if (ns !== D.filters.status) return false; }
       }
       if (D.filters.zone && (s['الزون'] || '').trim() !== D.filters.zone) return false;
-      if (D.filters.sender && (s['الراسل'] || '').trim() !== D.filters.sender) return false;
+      var _selSenders = _getSelectedSenders();
+      if (_selSenders.length && _selSenders.indexOf((s['الراسل'] || '').trim()) === -1) return false;
       if (isFollower && D.filters.rep && (s['المندوب'] || '').trim() !== D.filters.rep) return false;
       if (D.filterNoRep && (s['المندوب'] || '').trim()) return false;
       if (D.filters.search.trim()) {
@@ -994,18 +995,17 @@
     var senderOptsList = filterOpts.sender.map(function(opt) {
       return { value: opt, label: opt, count: (filterCounts.sender || {})[opt] };
     });
-    h += _renderCustomSelect({
-      id: 'rep-sender',
-      label: 'الراسل',
-      placeholder: 'الراسل',
-      iconName: 'building',
-      value: D.filters.sender || '',
-      variant: 'filter',
-      compact: true,
-      emptyOption: { value: '', label: 'كل الراسلين' },
-      options: senderOptsList,
-      searchPlaceholder: 'ابحث عن الراسل...'
+    var selSenders = _getSelectedSenders().filter(function(x) { return senderOptsList.some(function(o) { return o.value === x; }); });
+    var sLabel = !selSenders.length ? 'كل الراسلين' : (selSenders.length === 1 ? selSenders[0] : (enNum(selSenders.length) + ' راسلين'));
+    h += '<details id="rep-sender-multi" class="relative min-w-0">';
+    h += '<summary class="list-none cursor-pointer w-full min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold flex items-center gap-1 ' + (selSenders.length ? 'bg-primary/10 border-primary text-primary' : 'bg-bg-surface border-border-strong text-text-main') + '">' + icon('building', 'w-3.5 h-3.5 shrink-0') + '<span class="truncate">' + escHtml(sLabel) + '</span></summary>';
+    h += '<div class="absolute right-0 z-40 mt-1 w-64 max-w-[85vw] max-h-72 overflow-y-auto bg-bg-surface border border-border-strong rounded-xl shadow-lg p-1.5 space-y-0.5">';
+    h += '<button type="button" data-sender-clear class="w-full text-right px-2 py-1.5 rounded-lg text-xs font-bold text-primary hover:bg-primary/10">مسح الاختيار</button>';
+    senderOptsList.forEach(function(o) {
+      var chk = selSenders.indexOf(o.value) !== -1;
+      h += '<label class="flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"><input type="checkbox" data-sender-check value="' + escHtml(o.value) + '"' + (chk ? ' checked' : '') + ' class="accent-primary"><span class="flex-1 truncate">' + escHtml(o.label) + '</span><span class="text-[10px] text-text-muted tabular-nums">' + enNum(o.count || 0) + '</span></label>';
     });
+    h += '</div></details>';
     if (isFollower) {
       var repOptsList = filterOpts.rep.map(function(opt) {
         return { value: opt, label: opt, count: (filterCounts.rep || {})[opt] };
@@ -1025,7 +1025,7 @@
     }
     h += '</div></div></div>';
 
-    var hasAnySubFilter = !!(D.filters.status || D.filters.zone || D.filters.sender || (isFollower && D.filters.rep) || D.filters.search.trim() || D.filterNoRep);
+    var hasAnySubFilter = !!(D.filters.status || D.filters.zone || _getSelectedSenders().length || (isFollower && D.filters.rep) || D.filters.search.trim() || D.filterNoRep);
     h += '<div class="flex flex-wrap items-center justify-between gap-2 mb-2">';
     h += '<div class="flex items-center gap-1.5 text-xs text-text-muted font-medium"><span>النتائج: <span class="text-text-main font-extrabold tabular-nums">' + filteredShipments.length + '</span> شحنة</span>';
     if (D.filters.status || D.filterNoRep) {
@@ -2108,6 +2108,12 @@
         }
         return b.shipments.length - a.shipments.length || a.sender.localeCompare(b.sender, 'ar');
       });
+  }
+
+  // الراسلون المختارون في الفلتر (اختيار متعدد)
+  function _getSelectedSenders() {
+    if (Array.isArray(D.filters.senders) && D.filters.senders.length) return D.filters.senders;
+    return D.filters.sender ? [D.filters.sender] : [];
   }
 
   function _renderFollowerExportTab() {

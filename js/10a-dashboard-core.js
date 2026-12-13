@@ -104,7 +104,7 @@
 
   function _restoreFilters() {
     var saved = localStorage.getItem('repFilters');
-    if (saved) { try { var p = JSON.parse(saved); D.filters = { status: p.status === 'الكل' ? '' : (p.status || ''), search: p.search || '', daily: p.daily || '', zone: p.zone || '', sender: p.sender || '', rep: p.rep || '' }; D.filterNoRep = !!p.filterNoRep; } catch(e) {} }
+    if (saved) { try { var p = JSON.parse(saved); D.filters = { status: p.status === 'الكل' ? '' : (p.status || ''), search: p.search || '', daily: p.daily || '', zone: p.zone || '', senders: Array.isArray(p.senders) ? p.senders.filter(function(x) { return typeof x === 'string' && x; }) : [], sender: p.sender || '', rep: p.rep || '' }; D.filterNoRep = !!p.filterNoRep; } catch(e) {} }
   }
 
   function _saveFilters() { localStorage.setItem('repFilters', JSON.stringify(Object.assign({}, D.filters, { filterNoRep: D.filterNoRep }))); }
@@ -971,11 +971,47 @@
       }
     });
 
+    var senderMulti = document.getElementById('rep-sender-multi');
+    if (senderMulti) {
+      var senderDirty = false;
+      senderMulti.querySelectorAll('[data-sender-check]').forEach(function(cb) {
+        cb.addEventListener('change', function() {
+          var cur = _getSelectedSenders().slice();
+          var v = this.value;
+          var i = cur.indexOf(v);
+          if (this.checked && i === -1) cur.push(v);
+          if (!this.checked && i !== -1) cur.splice(i, 1);
+          D.filters.senders = cur;
+          D.filters.sender = '';
+          _saveFilters();
+          senderDirty = true;
+        });
+      });
+      var senderClear = senderMulti.querySelector('[data-sender-clear]');
+      if (senderClear) senderClear.addEventListener('click', function(e) {
+        e.preventDefault();
+        D.filters.senders = [];
+        D.filters.sender = '';
+        _saveFilters();
+        senderMulti.querySelectorAll('[data-sender-check]').forEach(function(c) { c.checked = false; });
+        senderDirty = true;
+      });
+      // تُطبَّق الفلاتر عند إغلاق القائمة (حتى تبقى مفتوحة أثناء الاختيار)
+      senderMulti.addEventListener('toggle', function() {
+        if (!senderMulti.open && senderDirty) {
+          senderDirty = false;
+          D._skipStatAnim = true;
+          _renderDashboardMain();
+        }
+      });
+    }
+
     var clearFiltersBtn = document.querySelector('[data-clear-rep-filters]');
     if (clearFiltersBtn) clearFiltersBtn.addEventListener('click', function() {
       D.filters.status = '';
       D.filters.zone = '';
       D.filters.sender = '';
+      D.filters.senders = [];
       D.filters.rep = '';
       D.filters.search = '';
       D.filterNoRep = false;
