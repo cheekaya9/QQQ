@@ -1733,24 +1733,29 @@
   }
 
   function _buildSenderXlsxBlob(senderName, shipments) {
-    var cols = [
-      { header: 'م', width: 7 },
-      { header: 'كود الشحنة', width: 16 },
-      { header: 'اسم العميل', width: 22 },
-      { header: 'الهاتف', width: 16 },
-      { header: 'هاتف بديل', width: 16 },
-      { header: 'العنوان', width: 32 },
-      { header: 'الزون', width: 16 },
-      { header: 'المنتج', width: 22 },
-      { header: 'المبلغ', width: 12 },
-      { header: 'المدفوع', width: 12 },
-      { header: 'الحالة', width: 16 },
-      { header: 'سبب الحالة', width: 22 },
-      { header: 'ملاحظات', width: 24 },
-      { header: 'المندوب', width: 18 },
-      { header: 'اليومية', width: 14 },
-      { header: 'تاريخ التحديث', width: 16 }
+    // الأعمدة بالترتيب المطلوب من الراسل
+    var SPEC = [
+      { h: 'اسم العميل', w: 22, k: 'اسم العميل' },
+      { h: 'العنوان', w: 32, k: 'العنوان' },
+      { h: 'الزون', w: 16, k: 'الزون' },
+      { h: 'المنتج', w: 22, k: 'المنتج' },
+      { h: 'الهاتف', w: 16, k: 'الهاتف', en: true },
+      { h: 'هاتف بديل', w: 16, k: 'هاتف بديل', en: true },
+      { h: 'المبلغ', w: 12, k: 'المبلغ', num: true, sum: true },
+      { h: 'الراسل', w: 18, k: 'الراسل' },
+      { h: 'كود الشحنة', w: 16, k: 'كود الشحنة', en: true },
+      { h: 'المندوب', w: 18, k: 'المندوب' },
+      { h: 'الحالة', w: 16, k: 'الحالة' },
+      { h: 'سبب الحالة', w: 22, k: 'سبب الحالة' },
+      { h: 'ملاحظات', w: 24, k: 'ملاحظات' },
+      { h: 'المدفوع', w: 12, k: 'المدفوع', num: true, sum: true },
+      { h: 'الصافي', w: 12, k: 'الصافي', num: true, sum: true },
+      { h: 'الشحن', w: 12, k: 'الشحن', num: true, sum: true },
+      { h: 'عدد', w: 10, k: 'عدد', num: true },
+      { h: 'اليومية', w: 14, k: 'اليومية', en: true },
+      { h: 'تاريخ التحديث', w: 16, k: 'تاريخ التحديث', en: true }
     ];
+    var cols = SPEC.map(function(c) { return { header: c.h, width: c.w }; });
 
     function cellXml(rIdx, cIdx, val, styleIdx, isNum) {
       var ref = _xlsxColLetter(cIdx) + rIdx;
@@ -1767,46 +1772,31 @@
     var headerCells = cols.map(function(col, ci) { return cellXml(1, ci, col.header, 1, false); }).join('');
     rowsXml.push('<row r="1" ht="24" customHeight="1">' + headerCells + '</row>');
 
-    var totalAmount = 0;
-    var totalPaid = 0;
+    var sums = SPEC.map(function() { return 0; });
     shipments.forEach(function(s, idx) {
       var rowNum = idx + 2;
-      var amt = Number(s['المبلغ'] || 0) || 0;
-      var paid = Number(s['المدفوع'] || 0) || 0;
-      totalAmount += amt;
-      totalPaid += paid;
-      var vals = [
-        { v: idx + 1, n: true },
-        { v: enNum(s['كود الشحنة'] || ''), n: false },
-        { v: s['اسم العميل'] || '', n: false },
-        { v: enNum(s['الهاتف'] || ''), n: false },
-        { v: enNum(s['هاتف بديل'] || ''), n: false },
-        { v: s['العنوان'] || '', n: false },
-        { v: s['الزون'] || '', n: false },
-        { v: s['المنتج'] || '', n: false },
-        { v: amt, n: true },
-        { v: paid, n: true },
-        { v: s['الحالة'] || '', n: false },
-        { v: s['سبب الحالة'] || '', n: false },
-        { v: s['ملاحظات'] || '', n: false },
-        { v: s['المندوب'] || '', n: false },
-        { v: enNum(s['اليومية'] || ''), n: false },
-        { v: enNum(s['تاريخ التحديث'] || ''), n: false }
-      ];
+      var vals = SPEC.map(function(c, ci) {
+        var raw = s[c.k];
+        if (c.num) {
+          var n = Number(raw || 0) || 0;
+          if (c.sum) sums[ci] += n;
+          return { v: n, n: true };
+        }
+        var text = raw == null ? '' : String(raw);
+        if (c.en) text = enNum(text);
+        return { v: text, n: false };
+      });
       var cXml = vals.map(function(item, ci) { return cellXml(rowNum, ci, item.v, 0, item.n); }).join('');
       rowsXml.push('<row r="' + rowNum + '">' + cXml + '</row>');
     });
 
     var totRowNum = shipments.length + 2;
-    var totVals = [
-      { v: 'الإجمالي', n: false },
-      { v: shipments.length + ' شحنة', n: false },
-      { v: senderName || '', n: false },
-      { v: '', n: false }, { v: '', n: false }, { v: '', n: false }, { v: '', n: false }, { v: '', n: false },
-      { v: totalAmount, n: true },
-      { v: totalPaid, n: true },
-      { v: '', n: false }, { v: '', n: false }, { v: '', n: false }, { v: '', n: false }, { v: '', n: false }, { v: '', n: false }
-    ];
+    var totVals = SPEC.map(function(c, ci) {
+      if (ci === 0) return { v: 'الإجمالي', n: false };
+      if (ci === 1) return { v: shipments.length + ' شحنة', n: false };
+      if (c.sum) return { v: sums[ci], n: true };
+      return { v: '', n: false };
+    });
     rowsXml.push('<row r="' + totRowNum + '" ht="22" customHeight="1">' + totVals.map(function(item, ci) { return cellXml(totRowNum, ci, item.v, 2, item.n); }).join('') + '</row>');
 
     var colsXml = '<cols>' + cols.map(function(c, ci) {
