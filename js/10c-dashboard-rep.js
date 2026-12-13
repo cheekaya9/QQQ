@@ -2190,10 +2190,6 @@
 
       h += '<div class="flex flex-wrap gap-1.5">';
       h += '<button type="button" data-export-send-wa="' + idx + '" class="flex-1 min-w-[140px] py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-sm transition-colors ' + (g.shipments.length === 0 ? 'opacity-60' : '') + '">' + icon('send', 'w-3.5 h-3.5 shrink-0') + '<span>مشاركة إلى واتساب</span></button>';
-      h += '<button type="button" data-export-download="' + idx + '" class="py-2 px-3 rounded-xl border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors ' + (g.shipments.length === 0 ? 'opacity-60' : '') + '">' + icon('download', 'w-3.5 h-3.5 shrink-0') + '<span>تنزيل إكسل</span></button>';
-      if (canShare) {
-        h += '<button type="button" data-export-share="' + idx + '" class="py-2 px-2.5 rounded-xl border border-border-strong bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main font-bold text-xs flex items-center justify-center gap-1 cursor-pointer transition-colors ' + (g.shipments.length === 0 ? 'opacity-60' : '') + '" title="مشاركة ملف الإكسل مباشرة">' + icon('send', 'w-3.5 h-3.5 shrink-0') + '<span>مشاركة</span></button>';
-      }
       h += '</div>';
       h += '</div>';
     });
