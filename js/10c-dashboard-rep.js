@@ -147,7 +147,7 @@
 
   function _normalizeStatus(s) {
     var st = (s['الحالة'] || '').trim();
-    if (st === 'إلغاء') st = 'الغاء';
+    if (st === 'الغاء') st = 'الغاء';
     return st;
   }
 
@@ -833,7 +833,7 @@
       if (D.filters.status) {
         if (D.filters.status === 'المفضلة') { if (!favs[String(s.id || s.m)]) return false; }
         else if (D.filters.status === 'بحاجة لمتابعة') { if (!FOLLOWUP_STATUSES.includes((s['الحالة'] || '').trim()) || dismissed[String(s.id || s.m)]) return false; }
-        else { var ns = (s['الحالة'] || '').trim(); if (ns === 'إلغاء') ns = 'الغاء'; if (ns !== D.filters.status) return false; }
+        else { var ns = (s['الحالة'] || '').trim(); if (ns === 'الغاء') ns = 'الغاء'; if (ns !== D.filters.status) return false; }
       }
       if (D.filters.zone && (s['الزون'] || '').trim() !== D.filters.zone) return false;
       if (D.filters.sender && (s['الراسل'] || '').trim() !== D.filters.sender) return false;

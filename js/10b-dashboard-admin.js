@@ -475,7 +475,7 @@
     var paidDone = 0, paidPA = 0, paidShip = 0, totalPaid = 0, totalComm = 0, other = 0;
     filtered.forEach(function(s) {
       var st = (s['الحالة'] || '').trim();
-      if (st === 'إلغاء') st = 'الغاء';
+      if (st === 'الغاء') st = 'الغاء';
       if (st in sc) { sc[st]++; var p = Number(s['المدفوع'] || 0); if (st === 'تم') paidDone += p; else if (st === 'تعديل سعر') paidPA += p; else if (st === 'شحن') paidShip += p; }
       else other++;
       if (_isEligible(st)) { totalPaid += Number(s['المدفوع'] || 0); totalComm += Number(s['عمولة المندوب'] || 0); }
@@ -771,14 +771,14 @@
       var totalPaid = 0, totalComm = 0;
       allArchived.forEach(function(s) {
         var st = (s['الحالة'] || '').trim();
-        if (st === 'إلغاء') st = 'الغاء';
+        if (st === 'الغاء') st = 'الغاء';
         statusCounts[st] = (statusCounts[st] || 0) + 1;
         var eligible = st === 'تم' || st === 'تعديل سعر' || st === 'شحن';
         if (eligible) { totalPaid += Number(s['المدفوع'] || 0); totalComm += Number(s['عمولة المندوب'] || 0); }
       });
       var summary = Object.keys(statusCounts).map(function(st) {
         var paid = 0, comm = 0;
-        allArchived.forEach(function(s) { var ss = (s['الحالة'] || '').trim(); if (ss === 'إلغاء') ss = 'الغاء'; if (ss === st && (ss === 'تم' || ss === 'تعديل سعر' || ss === 'شحن')) { paid += Number(s['المدفوع'] || 0); comm += Number(s['عمولة المندوب'] || 0); } });
+        allArchived.forEach(function(s) { var ss = (s['الحالة'] || '').trim(); if (ss === 'الغاء') ss = 'الغاء'; if (ss === st && (ss === 'تم' || ss === 'تعديل سعر' || ss === 'شحن')) { paid += Number(s['المدفوع'] || 0); comm += Number(s['عمولة المندوب'] || 0); } });
         return { status: st, cnt: statusCounts[st], paid_sum: paid, commission_sum: comm };
       });
       var dailyMap = {};
@@ -786,7 +786,7 @@
         var d = (s['اليومية'] || '').trim(); if (!d) return;
         if (!dailyMap[d]) dailyMap[d] = { cnt: 0, paid: 0, comm: 0 };
         dailyMap[d].cnt++;
-        var st = (s['الحالة'] || '').trim(); if (st === 'إلغاء') st = 'الغاء';
+        var st = (s['الحالة'] || '').trim(); if (st === 'الغاء') st = 'الغاء';
         if (st === 'تم' || st === 'تعديل سعر' || st === 'شحن') { dailyMap[d].paid += Number(s['المدفوع'] || 0); dailyMap[d].comm += Number(s['عمولة المندوب'] || 0); }
       });
       var daily = Object.keys(dailyMap).map(function(d) { return { 'اليومية': d, cnt: dailyMap[d].cnt, remittance: dailyMap[d].paid - dailyMap[d].comm }; });
@@ -795,7 +795,7 @@
         var r = (s['المندوب'] || '').trim() || 'غير محدد';
         if (!repMap[r]) repMap[r] = { cnt: 0, comm: 0, paid: 0 };
         repMap[r].cnt++;
-        var st = (s['الحالة'] || '').trim(); if (st === 'إلغاء') st = 'الغاء';
+        var st = (s['الحالة'] || '').trim(); if (st === 'الغاء') st = 'الغاء';
         if (st === 'تم' || st === 'تعديل سعر' || st === 'شحن') { repMap[r].comm += Number(s['عمولة المندوب'] || 0); repMap[r].paid += Number(s['المدفوع'] || 0); }
       });
       var reps = Object.keys(repMap).map(function(r) { return { 'المندوب': r, cnt: repMap[r].cnt, commission: repMap[r].comm, remittance: repMap[r].paid - repMap[r].comm }; }).sort(function(a, b) { return b.cnt - a.cnt; });
@@ -967,7 +967,7 @@
       if (!dayMap[day]) dayMap[day] = { total: 0, success: 0, reject: 0 };
       dayMap[day].total++;
       var st = (row['الحالة'] || '').trim();
-      if (st === 'إلغاء') st = 'الغاء';
+      if (st === 'الغاء') st = 'الغاء';
       if (st === 'تم' || st === 'شحن' || st === 'تعديل سعر') dayMap[day].success++;
       else if (st === 'الغاء') dayMap[day].reject++;
     });
@@ -1160,7 +1160,7 @@
     var totalPaid = 0, totalComm = 0;
     (data.summary || []).forEach(function(row) {
       var st = (row.status || '').trim();
-      if (st === 'إلغاء') st = 'الغاء';
+      if (st === 'الغاء') st = 'الغاء';
       if (st in statusCounts) statusCounts[st] = Number(row.cnt || 0);
       totalPaid += Number(row.paid_sum || 0);
       totalComm += Number(row.commission_sum || 0);
