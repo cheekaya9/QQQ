@@ -106,16 +106,7 @@
             window.location.reload();
             return;
           }
-          if (self.swReloadPending) return;
-          self.swReloadPending = true;
-          if (typeof Toast !== 'undefined' && Toast.info) Toast.info('تم نشر تحديث جديد، سيُطبّق عند الخروج من الصفحة أو تبديل التطبيق');
-          document.addEventListener('visibilitychange', function applyPendingSwReload() {
-            if (!document.hidden) return;
-            document.removeEventListener('visibilitychange', applyPendingSwReload);
-            if (refreshing) return;
-            refreshing = true;
-            window.location.reload();
-          });
+          // لا رسالة ولا إعادة تحميل هنا: التحديث الظاهر للمستخدم عبر شريط التحديث الموحّد (js/14-update.js)
         });
         navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).then(function (reg) {
           self.swRegistration = reg;
