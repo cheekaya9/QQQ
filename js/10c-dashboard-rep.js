@@ -2092,17 +2092,10 @@
 
     var h = '<div class="space-y-2.5 animate-fadeIn">';
     h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 sm:p-4 shadow-sm space-y-2.5">';
-    h += '<div class="flex flex-wrap items-center justify-between gap-2">';
-    h += '<div class="flex items-center gap-2 min-w-0">';
-    h += '<div class="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">' + icon('file-text', 'w-4 h-4') + '</div>';
-    h += '<div class="min-w-0"><h2 class="text-xs sm:text-sm font-extrabold text-text-main truncate">تصدير ملف إكسل وإرسال لواتساب الراسل</h2><p class="text-[10px] sm:text-[11px] text-text-muted truncate">حسابات الراسلين المسجلين تظهر أولاً مع أرقامهم المسجلة للتصدير والإرسال مباشرة</p></div>';
-    h += '</div>';
-    h += '<button type="button" data-export-refresh-phones class="px-2.5 py-1.5 rounded-xl border border-border-strong bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors shrink-0">' + icon('refresh-cw', 'w-3.5 h-3.5') + '<span>تحديث الأرقام</span></button>';
-    h += '</div>';
-
-    h += '<div class="grid grid-cols-1 sm:grid-cols-4 gap-1.5">';
+    h += '<div class="grid grid-cols-1 gap-1.5">';
     h += '<div class="relative"><div class="absolute inset-y-0 right-0 flex items-center pr-2.5 pointer-events-none">' + icon('search', 'w-3.5 h-3.5 text-text-muted') + '</div><input type="text" data-export-search value="' + escHtml(D.exportSearch || '') + '" class="w-full bg-bg-main text-text-main border border-border-strong rounded-xl pr-8 pl-2.5 py-1.5 text-xs focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary text-right" placeholder="بحث باسم الراسل..." /></div>';
 
+    h += '</div><div class="grid grid-cols-3 gap-1.5">';
     var archCycleLabel = archMode === 'نشطة' ? 'النشطة' : (archMode === 'مؤرشفة' ? 'المؤرشفة' : 'الكل');
     var archBtnCls = archMode === 'نشطة' ? 'bg-primary/10 border-primary text-primary' : (archMode === 'مؤرشفة' ? 'bg-red-500/10 border-red-500/40 text-red-500' : 'bg-bg-main border-border-strong text-text-main');
     h += '<button type="button" data-export-archive class="w-full px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-1 cursor-pointer transition-colors ' + archBtnCls + '"><span class="flex items-center gap-1.5">' + icon('archive', 'w-3.5 h-3.5 shrink-0') + '<span>النطاق: ' + archCycleLabel + '</span></span><span class="text-[10px] opacity-80">تبديل</span></button>';
@@ -2188,8 +2181,10 @@
         h += '<div class="text-[10px] font-bold text-text-muted">لا توجد شحنات لهذا الحساب في التصفية الحالية</div>';
       }
 
+      var directNum = !!g.isRegistered && !!_formatPhoneWA(phoneVal);
+      if (directNum) h += '<div class="text-[11px] font-mono font-bold text-emerald-600 dark:text-emerald-400 text-left" dir="ltr">' + escHtml(phoneVal) + '</div>';
       h += '<div class="flex flex-wrap gap-1.5">';
-      h += '<button type="button" data-export-send-wa="' + idx + '" class="flex-1 min-w-[140px] py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-sm transition-colors ' + (g.shipments.length === 0 ? 'opacity-60' : '') + '">' + icon('send', 'w-3.5 h-3.5 shrink-0') + '<span>مشاركة إلى واتساب</span></button>';
+      h += '<button type="button" data-export-send-wa="' + idx + '" data-wa-mode="' + (directNum ? 'direct' : 'share') + '" class="flex-1 min-w-[140px] py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-sm transition-colors ' + (g.shipments.length === 0 ? 'opacity-60' : '') + '">' + icon(directNum ? 'message-circle' : 'send', 'w-3.5 h-3.5 shrink-0') + '<span>' + (directNum ? 'تصدير وإرسال لواتساب' : 'مشاركة إلى واتساب') + '</span></button>';
       h += '</div>';
       h += '</div>';
     });
@@ -2265,7 +2260,8 @@
         var idx = parseInt(this.getAttribute('data-export-send-wa'), 10);
         var g = senderGroups[idx];
         if (!g) return;
-        _handleSenderExportAction(g.sender, g.shipments, 'share-wa');
+        if (this.getAttribute('data-wa-mode') === 'direct') _handleSenderExportAction(g.sender, g.shipments, 'whatsapp', null, g.registeredPhone);
+        else _handleSenderExportAction(g.sender, g.shipments, 'share-wa');
       });
     });
 
