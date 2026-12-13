@@ -2092,6 +2092,7 @@
 
   // اختيار متعدد: زر يفتح نافذة في منتصف الشاشة بها قائمة بعمود تمرير
   function _msHtml(cfg) {
+    (window._msRegistry = window._msRegistry || {})[cfg.id] = cfg;
     var sel = (cfg.selected || []).filter(function(v) { return cfg.options.some(function(o) { return o.value === v; }); });
     var txt = !sel.length ? cfg.allLabel : (sel.length === 1 ? sel[0] : (enNum(sel.length) + ' ' + cfg.plural));
     return '<button type="button" id="' + cfg.id + '" data-ms-open class="w-full min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold flex items-center gap-1 cursor-pointer ' + (sel.length ? 'bg-primary/10 border-primary text-primary' : 'bg-bg-surface border-border-strong text-text-main') + '">' + icon(cfg.icon, 'w-3.5 h-3.5 shrink-0') + '<span class="truncate">' + escHtml(txt) + '</span></button>';
@@ -2101,9 +2102,10 @@
   function _msBind(cfg) {
     var btn = document.getElementById(cfg.id);
     if (!btn) return;
+    var full = Object.assign({}, (window._msRegistry || {})[cfg.id] || {}, cfg);
     btn.addEventListener('click', function(e) {
       e.preventDefault();
-      try { _msOpen(cfg); } catch (err) { if (typeof Toast !== 'undefined' && Toast.error) Toast.error('خطأ في الفلتر: ' + (err && err.message ? err.message : err)); }
+      try { _msOpen(full); } catch (err) { if (typeof Toast !== 'undefined' && Toast.error) Toast.error('خطأ في الفلتر: ' + (err && err.message ? err.message : err)); }
     });
   }
 
