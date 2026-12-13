@@ -709,11 +709,35 @@
       h += '</div>';
 
       if (D.repSubTab === 'calls') {
+        var callDailies = {};
+        var codeToDaily = {};
+        (D.shipments || []).forEach(function(s) {
+          var dn = String(s['اليومية'] || '').trim();
+          var cc = String(s['كود الشحنة'] || '').trim();
+          if (dn) callDailies[dn] = true;
+          if (dn && cc) codeToDaily[cc] = dn;
+        });
+        var callDailyList = Object.keys(callDailies).sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); });
+        if (D.callDaily && !callDailies[D.callDaily]) D.callDaily = '';
+        h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 shadow-sm mb-2">';
+        h += _renderCustomSelect({
+          id: 'call-daily', label: 'اليومية', placeholder: 'اختر اليومية', iconName: 'calendar',
+          value: D.callDaily || '', variant: 'filter', compact: true,
+          emptyOption: { value: '', label: 'اختر اليومية' },
+          options: callDailyList.map(function(d) { return { value: d, label: d }; }),
+          searchPlaceholder: 'ابحث عن اليومية...'
+        });
+        h += '</div>';
+        if (!D.callDaily) {
+          h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-8 text-center text-xs text-text-muted font-bold shadow-sm">اختر اليومية لعرض سجل المكالمات</div>';
+          return h;
+        }
         if (D.callLogsLoading) {
           h += '<div class="text-center py-8"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div><p class="text-xs text-text-muted">جاري تحميل سجل المكالمات...</p></div>';
           return h;
         }
-        h += window.CallTracker ? CallTracker.renderLogsPanelHtml(D.callLogs) : '';
+        var callsOfDaily = (D.callLogs || []).filter(function(l) { return codeToDaily[String(l.shipment_code || '').trim()] === D.callDaily; });
+        h += window.CallTracker ? CallTracker.renderLogsPanelHtml(callsOfDaily) : '';
         return h;
       }
 
@@ -2103,12 +2127,12 @@
     h += _renderCustomSelect({
       id: 'export-daily',
       label: 'اليومية',
-      placeholder: 'كل اليوميات',
+      placeholder: 'اختر اليومية',
       iconName: 'calendar',
       value: D.exportDaily || '',
       variant: 'filter',
       compact: true,
-      emptyOption: { value: '', label: 'كل اليوميات' },
+      emptyOption: { value: '', label: 'اختر اليومية' },
       options: dailies.map(function(d) { return { value: d, label: d, count: dailyCounts[d] }; }),
       searchPlaceholder: 'ابحث عن اليومية...'
     });
@@ -2135,11 +2159,16 @@
     });
     h += '</div>';
 
-    h += '<div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border-subtle text-[11px] text-text-muted font-bold">';
-    h += '<span>عدد الراسلين: <span class="text-text-main font-black tabular-nums">' + enNum(senderGroups.length) + '</span></span>';
-    h += '<span>إجمالي الشحنات المطابقة: <span class="text-primary font-black tabular-nums">' + enNum(filteredList.length) + '</span></span>';
+    if (D.exportDaily) h += '<div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border-subtle text-[11px] text-text-muted font-bold">';
+    if (D.exportDaily) h += '<span>عدد الراسلين: <span class="text-text-main font-black tabular-nums">' + enNum(senderGroups.length) + '</span></span>';
+    if (D.exportDaily) h += '<span>إجمالي الشحنات المطابقة: <span class="text-primary font-black tabular-nums">' + enNum(filteredList.length) + '</span></span>';
+    if (D.exportDaily) h += '</div>';
     h += '</div>';
-    h += '</div>';
+    if (!D.exportDaily) {
+      h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-8 text-center text-xs text-text-muted font-bold shadow-sm">اختر اليومية لعرض الشحنات والراسلين</div>';
+      h += '</div>';
+      return h;
+    }
 
     if (D.senderPhonesRestricted && (D.registeredSenders || []).length === 0) {
       h += '<div class="p-2.5 rounded-xl border border-border-subtle bg-bg-surface text-[11px] text-text-muted font-bold">لم يتم تحميل أرقام الراسلين تلقائياً — اكتب رقم واتساب الراسل في الخانة وسيتم حفظه لاستخدامه لاحقاً.</div>';

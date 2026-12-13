@@ -1014,6 +1014,19 @@
         D._skipStatAnim = true;
         _renderDashboardMain();
       },
+      'call-daily': function(val) {
+        D.callDaily = val || '';
+        if (!D.callDaily || D.callLogsLoaded) { D._skipStatAnim = true; _renderDashboardMain(); return; }
+        D.callLogsLoading = true;
+        _renderDashboardMain();
+        var sName = (Auth.user && Auth.user.role === 'sender') ? (Auth.user.username || '') : '';
+        CallTracker.fetchLogs({ senderName: sName }).then(function(logs) {
+          D.callLogs = logs;
+          D.callLogsLoaded = true;
+          D.callLogsLoading = false;
+          _renderDashboardMain();
+        });
+      },
       'export-daily': function(val) {
         D.exportDaily = val || '';
         D._skipStatAnim = true;
@@ -1035,14 +1048,8 @@
         if (D.repSubTab === nxt) return;
         D.repSubTab = nxt;
         if (nxt === 'calls' && window.CallTracker) {
-          D.callLogsLoading = true;
+          // لا جلب لسجل المكالمات قبل اختيار اليومية
           _renderDashboardMain();
-          var sName = (Auth.user && Auth.user.role === 'sender') ? (Auth.user.username || '') : '';
-          CallTracker.fetchLogs({ senderName: sName }).then(function(logs) {
-            D.callLogs = logs;
-            D.callLogsLoading = false;
-            _renderDashboardMain();
-          });
         } else if (nxt === 'updates' && window.ShipmentAuditTracker) {
           if (Auth.user && Auth.user.role === 'rep') {
             // المندوب: لا جلب للسجل قبل اختيار اليومية، فقط عدّادات التحديثات لكل يومية
