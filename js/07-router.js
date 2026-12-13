@@ -26,6 +26,12 @@
     Theme.apply();
     const hash = window.location.hash || '#/';
 
+    if (hash === '#/login' && Auth.user) {
+      // حساب مسجّل الدخول: الرجوع لا يعود إلى صفحة الدخول أبداً، بل يبقى في الصفحة الرئيسية (الخروج وحده يعيد للدخول)
+      history.replaceState(null, '', '#/');
+      handleRoute();
+      return;
+    }
     if (hash === '#/login') {
       _clearDashIntervals();
       window.scrollTo(0, 0);
