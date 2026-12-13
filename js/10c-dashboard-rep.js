@@ -736,7 +736,7 @@
           h += '<div class="text-center py-8"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div><p class="text-xs text-text-muted">جاري تحميل سجل المكالمات...</p></div>';
           return h;
         }
-        var callsOfDaily = (D.callLogs || []).filter(function(l) { return codeToDaily[String(l.shipment_code || '').trim()] === D.callDaily; });
+        var callsOfDaily = (D.callLogs || []).filter(function(l) { return (String(l.daily || '').trim() || codeToDaily[String(l.shipment_code || '').trim()]) === D.callDaily; });
         h += window.CallTracker ? CallTracker.renderLogsPanelHtml(callsOfDaily) : '';
         return h;
       }
