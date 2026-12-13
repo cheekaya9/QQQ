@@ -2109,12 +2109,12 @@
     var cur = (cfg.get() || []).slice();
     var overlay = document.createElement('div');
     overlay.id = cfg.id + '-modal';
-    overlay.className = 'fixed inset-0 z-[80] bg-black/50 flex items-center justify-center p-4';
-    var h = '<div role="dialog" aria-modal="true" class="w-full max-w-sm max-h-[80vh] flex flex-col bg-bg-surface border border-border-strong rounded-2xl shadow-xl overflow-hidden">';
+    overlay.setAttribute('style', 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px;');
+    var h = '<div role="dialog" aria-modal="true" style="width:100%;max-width:24rem;max-height:80vh;display:flex;flex-direction:column;overflow:hidden" class="bg-bg-surface border border-border-strong rounded-2xl shadow-xl">';
     h += '<div class="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-border-subtle">';
     h += '<span class="text-sm font-bold text-text-main truncate">' + escHtml(cfg.title || cfg.allLabel) + '</span>';
     h += '<button type="button" data-ms-close aria-label="إغلاق" class="w-8 h-8 shrink-0 flex items-center justify-center rounded-lg text-text-muted hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer">✕</button></div>';
-    h += '<div class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-0.5">';
+    h += '<div style="flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px">';
     if (!cfg.options.length) h += '<div class="px-2 py-3 text-xs text-text-muted font-bold text-center">اختر اليومية أولاً</div>';
     cfg.options.forEach(function(o) {
       var chk = cur.indexOf(o.value) !== -1;
