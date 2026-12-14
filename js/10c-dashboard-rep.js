@@ -80,7 +80,7 @@
     var wantArch = (mode || D.repArchiveFilter) === 'مؤرشفة';
     return Array.from(all).filter(function(d) { return arch.has(d) === wantArch; })
       .sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); })
-      .map(function(d) { return { value: d, label: d }; });
+      .map(function(d) { return { value: d, label: d, isArchived: arch.has(d) }; });
   }
 
   function _globalBarHtml() {
