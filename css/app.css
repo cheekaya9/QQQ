@@ -21,6 +21,10 @@
       background-color: var(--bg-main);
       color: var(--text-main);
       transition: background-color 0.15s ease, color 0.15s ease;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
     }
     .hidden-actions { display: none !important; }
     .text-stat-value { color: var(--stat-value); }
