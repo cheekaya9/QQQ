@@ -177,6 +177,31 @@
     return 'follCache_' + (u ? (u.id || u.username || '') : '');
   }
 
+  // Admin: loads ONE daily filtered by the active/archived mode (فقط الصفوف المطلوبة).
+  // Count first, then the pages are fetched in parallel. NULL "ارشيف" counts as active.
+  async function _fetchAdminDailyRows(table, daily, scope) {
+    function applyScope(q) {
+      return scope === 'active' ? q.or('ارشيف.is.null,ارشيف.eq.false') : q.eq('ارشيف', true);
+    }
+    var cr = await applyScope(supabaseClient.from(table).select('id', { count: 'exact', head: true }).eq('اليومية', daily));
+    if (cr.error) throw cr.error;
+    var total = cr.count || 0;
+    if (total === 0) return [];
+    var pageSize = 1000, reqs = [];
+    for (var p = 0; p * pageSize < total; p++) {
+      reqs.push(applyScope(supabaseClient.from(table).select('*').eq('اليومية', daily))
+        .order('id', { ascending: false })
+        .range(p * pageSize, p * pageSize + pageSize - 1));
+    }
+    var results = await Promise.all(reqs);
+    var out = [];
+    results.forEach(function(r) {
+      if (r.error) throw r.error;
+      if (r.data) out = out.concat(r.data);
+    });
+    return out.filter(function(x) { return ['قيد التوصيل', 'قيد', 'تم', 'مؤجل', 'الغاء', 'إلغاء', 'شحن'].indexOf(String(x['الحالة'] || '').trim()) !== -1; });
+  }
+
   async function _fetchShipments(hideLoading, daily, opts) {
     var user = Auth.user;
     if (!user) return;
@@ -195,7 +220,17 @@
       }
 
       // Admin: never load all shipments without a chosen daily.
+      var adminReq = 0;
+      if (user.role === 'admin') adminReq = D._adminReq = (D._adminReq || 0) + 1;
       if (user.role === 'admin' && !daily) { D.shipments = []; D.isLoading = false; D.isRefreshing = false; return; }
+      if (user.role === 'admin' && daily !== 'الكل') {
+        var adminTables = getTableNames();
+        var adminRows = await _fetchAdminDailyRows(adminTables.invoices, daily, D.archiveFilter === 'مؤرشفة' ? 'arch' : 'active');
+        if (adminReq !== D._adminReq) return; // a newer selection superseded this one
+        D.shipments = adminRows;
+        if (window.ShipmentAuditTracker) ShipmentAuditTracker.syncFromShipments(adminRows);
+        return;
+      }
       var tables = getTableNames();
       var query = supabaseClient.from(tables.invoices).select('*');
 
@@ -805,7 +840,15 @@
       });
 
       var archSel = document.querySelector('[data-admin-archive]');
-      if (archSel) archSel.addEventListener('click', function() { D.archiveFilter = D.archiveFilter === 'نشطة' ? 'مؤرشفة' : 'نشطة'; D.selectedDaily = 'الكل'; localStorage.setItem('adminArchiveFilter', D.archiveFilter); _renderAdminTabPanel(); });
+      if (archSel) archSel.addEventListener('click', function() {
+        D.archiveFilter = D.archiveFilter === 'نشطة' ? 'مؤرشفة' : 'نشطة';
+        D.selectedDaily = 'الكل';
+        localStorage.setItem('adminArchiveFilter', D.archiveFilter);
+        // Drop the previous daily's rows (and cancel any in-flight load) so archived rows never leak into نشطة.
+        D._adminReq = (D._adminReq || 0) + 1;
+        D.shipments = [];
+        _renderAdminTabPanel();
+      });
 
       document.querySelectorAll('[data-status-filter]').forEach(function(el) {
         el.addEventListener('click', function() {
