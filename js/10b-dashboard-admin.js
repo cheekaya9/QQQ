@@ -553,6 +553,7 @@
       return Object.keys(cnt).sort().map(function(r) { return { value: r, label: r, count: cnt[r] }; });
     })();
     h += '<div class="flex-1 sm:w-52">' + _msHtml({ id: 'admin-rep-multi', icon: 'user', allLabel: 'كل المناديب', plural: 'مندوب', selected: D.adminReps || [], options: adminRepOpts }) + '</div>';
+    h += '</div></div>';
 
     var totalAll = D.selectedDaily === 'الكل' ? null : filtered.length;
     var noRepCount = (D.selectedDaily === 'الكل' ? D.shipments : filtered).filter(function(s) { return !(s['المندوب'] || '').trim(); }).length;
