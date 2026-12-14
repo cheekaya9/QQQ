@@ -1203,6 +1203,10 @@
     h += icon('box', 'w-5 h-5 text-primary');
     h += '<h2 class="text-lg font-bold text-text-main">تحليل المؤرشفة</h2>';
     h += '</div>';
+    h += '<div class="grid grid-cols-2 gap-3 items-start">';
+    h += _renderArchiveRepDayPerformance();
+    h += _renderArchiveSenderDayPerformance();
+    h += '</div>';
 
     h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-5 shadow-sm">';
     h += '<h3 class="text-xs font-bold text-text-main mb-3 flex items-center gap-2">' + icon('users', 'w-3.5 h-3.5 text-primary') + ' أداء المناديب في المؤرشف</h3>';
@@ -1257,8 +1261,6 @@
     h += _renderArchiveDailyBars(data.daily);
     h += '</div>';
 
-    h += _renderArchiveRepDayPerformance();
-    h += _renderArchiveSenderDayPerformance();
 
     h += '</div>';
     return h;
