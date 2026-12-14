@@ -64,7 +64,7 @@
   }
 
   // ---- Shared top bar: one archive mode (نشطة/مؤرشفة) + one daily for the shipments, call-log and export tabs ----
-  function _globalDailyOptions() {
+  function _globalDailyOptions(mode) {
     var arch = new Set(), all = new Set();
     (D.shipments || []).forEach(function(s) {
       var d = (s['اليومية'] || '').trim();
@@ -77,7 +77,7 @@
       all.add(dn);
       if (sum[dn].active === 0 && sum[dn].archived > 0) arch.add(dn);
     });
-    var wantArch = D.repArchiveFilter === 'مؤرشفة';
+    var wantArch = (mode || D.repArchiveFilter) === 'مؤرشفة';
     return Array.from(all).filter(function(d) { return arch.has(d) === wantArch; })
       .sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); })
       .map(function(d) { return { value: d, label: d }; });
@@ -90,11 +90,12 @@
     D.callDaily = D.filters.daily || '';
     D.exportDaily = D.filters.daily || '';
     var isArch = D.repArchiveFilter === 'مؤرشفة';
+    var nActive = _globalDailyOptions('نشطة').length, nArch = _globalDailyOptions('مؤرشفة').length;
     var segBase = 'flex-1 min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ';
     var h = '<div class="bg-bg-surface border border-border-subtle rounded-xl shadow-sm p-1.5 mb-2 flex gap-1.5 items-stretch" style="position:sticky;top:0;z-index:20">';
     h += '<div class="flex gap-1 p-0.5 bg-bg-main rounded-lg shrink-0">';
-    h += '<button type="button" data-global-archive="نشطة" class="' + segBase + (!isArch ? 'bg-primary text-white shadow-sm' : 'text-text-muted') + '">نشطة</button>';
-    h += '<button type="button" data-global-archive="مؤرشفة" class="' + segBase + (isArch ? 'bg-red-500 text-white shadow-sm' : 'text-text-muted') + '">مؤرشفة</button>';
+    h += '<button type="button" data-global-archive="نشطة" class="' + segBase + (!isArch ? 'bg-primary text-white shadow-sm' : 'text-text-muted') + '"> نشطة <span class="tabular-nums opacity-80">(' + enNum(nActive) + ')</span></button>';
+    h += '<button type="button" data-global-archive="مؤرشفة" class="' + segBase + (isArch ? 'bg-red-500 text-white shadow-sm' : 'text-text-muted') + '"> مؤرشفة <span class="tabular-nums opacity-80">(' + enNum(nArch) + ')</span></button>';
     h += '</div>';
     h += '<div class="flex-1 min-w-0">' + _renderCustomSelect({
       id: 'global-daily',
@@ -2163,7 +2164,8 @@
   // ===== اختيار متعدد لأي فلتر (قائمة بخانات) =====
   function _getSelectedZones() { if (Array.isArray(D.filters.zones) && D.filters.zones.length) return D.filters.zones; return D.filters.zone ? [D.filters.zone] : []; }
   function _getSelectedReps() { if (Array.isArray(D.filters.reps) && D.filters.reps.length) return D.filters.reps; return D.filters.rep ? [D.filters.rep] : []; }
-  function _getExportStatuses() { if (Array.isArray(D.exportStatuses) && D.exportStatuses.length) return D.exportStatuses; return D.exportStatus ? [D.exportStatus] : []; }
+  // فلتر الحالات في تبويب التصدير أُزيل: لا يُطبَّق أي فلتر حالة
+  function _getExportStatuses() { return []; }
   function _getCallStatuses() { if (Array.isArray(D.callStatuses) && D.callStatuses.length) return D.callStatuses; return D.callStatus ? [D.callStatus] : []; }
 
   // اختيار متعدد: زر يفتح نافذة في منتصف الشاشة بها قائمة بعمود تمرير
@@ -2280,7 +2282,6 @@
     var archBtnCls = archMode === 'نشطة' ? 'bg-primary/10 border-primary text-primary' : (archMode === 'مؤرشفة' ? 'bg-red-500/10 border-red-500/40 text-red-500' : 'bg-bg-main border-border-strong text-text-main');
 
 
-    h += _msHtml({ id: 'export-status-multi', icon: 'filter', allLabel: 'كل الحالات', plural: 'حالة', selected: _getExportStatuses(), options: ['قيد التوصيل', 'تم', 'تعديل سعر', 'شحن', 'مؤجل', 'الغاء', 'بحاجة لمتابعة'].map(function(v) { return { value: v, label: v }; }) });
     h += '</div>';
 
     if (D.exportDaily) h += '<div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border-subtle text-[11px] text-text-muted font-bold">';

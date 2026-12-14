@@ -669,7 +669,7 @@
         h += '<span>ثانية</span></div>';
         h += '</div>';
       }
-      h += '<div class="px-3 py-2 rounded-xl border border-border-subtle bg-bg-surface text-[11px] text-text-muted flex items-center gap-1.5">' + icon('clock', 'w-3.5 h-3.5 text-primary shrink-0') + '<span>تُحفظ المكالمات 30 يوماً فقط</span></div>';
+      h += '<div class="px-3 py-2 rounded-xl border border-border-subtle bg-bg-surface text-[11px] text-text-muted flex items-center gap-1.5">' + icon('clock', 'w-3.5 h-3.5 text-primary shrink-0') + '</div>';
 
       // Compact KPI strip
       var kpiCard = function (label, key, val, tc, ibg, ic) { var act = CallTracker.filters.flag === key; return '<button type="button" data-calllog-kpi="' + key + '" class="bg-bg-surface border ' + (act ? 'border-primary ring-2 ring-primary/40' : 'border-border-subtle') + ' rounded-xl p-2.5 flex items-center justify-between text-start cursor-pointer transition-all"><div><span class="text-[11px] text-text-muted font-bold block">' + label + '</span><span class="text-base font-black ' + tc + ' tabular-nums">' + val + '</span></div><span class="w-7 h-7 rounded-lg ' + ibg + ' ' + tc + ' flex items-center justify-center">' + icon(ic, 'w-3.5 h-3.5') + '</span></button>'; };
