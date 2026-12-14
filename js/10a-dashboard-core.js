@@ -850,15 +850,19 @@
         }
       });
 
-      var archSel = document.querySelector('[data-admin-archive]');
-      if (archSel) archSel.addEventListener('click', function() {
-        D.archiveFilter = D.archiveFilter === 'نشطة' ? 'مؤرشفة' : 'نشطة';
-        D.selectedDaily = 'الكل';
-        localStorage.setItem('adminArchiveFilter', D.archiveFilter);
-        // Drop the previous daily's rows (and cancel any in-flight load) so archived rows never leak into نشطة.
-        D._adminReq = (D._adminReq || 0) + 1;
-        D.shipments = [];
-        _renderAdminTabPanel();
+      document.querySelectorAll('[data-admin-archive-mode]').forEach(function(b) {
+        b.addEventListener('click', function() {
+          var mode = this.getAttribute('data-admin-archive-mode');
+          if (mode !== 'نشطة' && mode !== 'مؤرشفة') return;
+          if (mode === D.archiveFilter) return;
+          D.archiveFilter = mode;
+          D.selectedDaily = 'الكل';
+          localStorage.setItem('adminArchiveFilter', D.archiveFilter);
+          // Drop the previous daily's rows (and cancel any in-flight load) so archived rows never leak into نشطة.
+          D._adminReq = (D._adminReq || 0) + 1;
+          D.shipments = [];
+          _renderAdminTabPanel();
+        });
       });
 
       document.querySelectorAll('[data-status-filter]').forEach(function(el) {
