@@ -796,6 +796,9 @@
     var repPaid = 0, repComm = 0, repDoneCount = 0;
     dailyBase.forEach(function(s) { var st = (s['الحالة'] || '').trim(); if (_isEligible(st)) { repPaid += Number(s['المدفوع'] || 0); repComm += Number(s['عمولة المندوب'] || 0); repDoneCount++; } });
     var repRemittance = repPaid - repComm;
+    // مجموع عمود المدفوع لكل حالة (يظهر داخل بطاقات تم وتعديل سعر وشحن)
+    var paidByStatus = {};
+    dailyBase.forEach(function(s) { var st = (s['الحالة'] || '').trim(); if (st) paidByStatus[st] = (paidByStatus[st] || 0) + Number(s['المدفوع'] || 0); });
 
     var totalDone = dailyBase.filter(function(s) { return _isEligible(s['الحالة']); }).length;
     var progressPct = dailyBase.length ? Math.round((totalDone / dailyBase.length) * 100) : 0;
@@ -919,6 +922,7 @@
         h += '<div data-grid-status="' + sc.key + '" class="' + scCls + ' bg-bg-surface border border-border-subtle rounded-xl px-1.5 sm:px-2 py-1.5 shadow-sm cursor-pointer flex flex-col justify-between gap-0.5 transition-all" style="' + actStyle + '">';
         h += '<div class="flex items-center justify-between gap-1"><span class="text-[10px] font-bold text-text-muted truncate">' + sc.key + '</span><span class="w-5 h-5 rounded-md ' + sc.ibg + ' flex items-center justify-center shrink-0"><span class="stat-icon ' + sc.tc + '">' + icon(sc.iconName, 'w-3 h-3') + '</span></span></div>';
         h += '<div class="text-xs sm:text-sm font-black tracking-tight tabular-nums leading-tight ' + sc.tc + '">' + (statusCounts[sc.key] || 0) + '</div>';
+        if (['تم', 'تعديل سعر', 'شحن'].indexOf(sc.key) >= 0) h += '<div class="text-[10px] font-extrabold tabular-nums leading-tight ' + sc.tc + '">' + enNum(paidByStatus[sc.key] || 0) + '</div>';
         h += '</div>';
       });
       h += '</div>';
