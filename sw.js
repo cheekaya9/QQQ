@@ -1,5 +1,5 @@
 /* Service Worker for App Test — Network-First Live Updates, Offline Fallback & Push */
-const CACHE_NAME = 'courier-pwa-v20261285';
+const CACHE_NAME = 'courier-pwa-v20261286';
 
 const APP_SHELL = [
   './',

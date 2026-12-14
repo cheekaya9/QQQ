@@ -667,7 +667,6 @@
         h += '<input type="number" min="1" max="60" data-calllog-thr-input value="' + thr + '" class="w-14 text-center tabular-nums bg-bg-main text-xs font-black text-text-main border border-border-strong rounded-lg px-1 py-1 focus:outline-none focus:ring-1 focus:ring-primary" />';
         h += '<button type="button" data-calllog-thr-step="1" class="w-7 h-7 rounded-lg border border-border-strong bg-bg-main font-black cursor-pointer">+</button>';
         h += '<span>ثانية</span></div>';
-        h += '<div class="text-[10px] text-text-muted">أقل من ' + thr + ' ثانية تُعتبر «ارتداد مشبوه». التغيير يطبق على هذا الجهاز فقط ولا يعدّل البيانات المحفوظة.</div>';
         h += '</div>';
       }
       h += '<div class="px-3 py-2 rounded-xl border border-border-subtle bg-bg-surface text-[11px] text-text-muted flex items-center gap-1.5">' + icon('clock', 'w-3.5 h-3.5 text-primary shrink-0') + '<span>تُحفظ المكالمات 30 يوماً فقط</span></div>';
