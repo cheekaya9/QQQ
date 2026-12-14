@@ -142,7 +142,7 @@
     if (!silent) D.isUsersLoading = true;
     try {
       var tables = getTableNames();
-      var result = await supabaseClient.from(tables.users).select('id,auth_id,username,phone,email,role,approved,tracking_enabled,parent_id,created_at').order('created_at', { ascending: false });
+      var result = await supabaseClient.from(tables.users).select('id,auth_id,username,phone,email,role,approved,tracking_enabled,parent_id,created_at,last_seen').order('created_at', { ascending: false });
       if (result.error) { if (!silent) Toast.error('حدث خطأ أثناء جلب حسابات المناديب'); }
       else {
         D.usersList = result.data || [];
@@ -646,6 +646,19 @@
     return h;
   }
 
+  // آخر ظهور: متصل = خلال 5 دقائق
+  function _qqqPresence(u) {
+    var t = u && u.last_seen ? new Date(u.last_seen).getTime() : 0;
+    if (!t) return { cls: 'text-text-muted', text: 'لم يدخل بعد' };
+    var d = Date.now() - t;
+    if (d < 5 * 60 * 1000) return { cls: 'text-emerald-600 dark:text-emerald-400', text: '● متصل الآن' };
+    var m = Math.floor(d / 60000);
+    if (m < 60) return { cls: 'text-text-muted', text: 'آخر ظهور: منذ ' + m + ' دقيقة' };
+    var h2 = Math.floor(m / 60);
+    if (h2 < 24) return { cls: 'text-text-muted', text: 'آخر ظهور: منذ ' + h2 + ' ساعة' };
+    return { cls: 'text-text-muted', text: 'آخر ظهور: منذ ' + Math.floor(h2 / 24) + ' يوم' };
+  }
+
   function _renderAdminUsers() {
     var h = '<div class="space-y-5">';
     h += '<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-border-subtle pb-3 gap-3">';
@@ -717,7 +730,9 @@
         var roleColor = u.role === 'admin' ? 'text-amber-600 dark:text-amber-400' : u.role === 'follower' ? 'text-emerald-600 dark:text-emerald-400' : u.role === 'sender' ? 'text-purple-600 dark:text-purple-400' : 'text-blue-600 dark:text-blue-400';
         var roleLabel = u.role === 'admin' ? 'مدير' : u.role === 'follower' ? 'متابعة' : u.role === 'sender' ? 'راسل' : 'مندوب';
         h += '<span class="text-xs font-bold shrink-0 ' + roleColor + '">' + roleLabel + '</span></div>';
-        h += '<div class="text-xs text-text-muted flex items-center gap-2 tabular-nums"><span>' + escHtml(u.phone || '') + '</span><span aria-hidden="true">·</span><span>' + new Date(u.created_at).toLocaleDateString('en-GB') + '</span></div></div>';
+        var pres = _qqqPresence(u);
+        h += '<div class="text-xs text-text-muted flex items-center gap-2 tabular-nums"><span>' + escHtml(u.phone || '') + '</span><span aria-hidden="true">·</span><span>' + new Date(u.created_at).toLocaleDateString('en-GB') + '</span></div>';
+        h += '<div class="text-[11px] font-semibold ' + pres.cls + '">' + pres.text + '</div></div>';
         h += '<div class="flex flex-wrap items-center justify-end gap-1.5 border-t pt-3 border-border-subtle">';
         if (u.role === 'rep') {
           var gpsMandatory = u.tracking_enabled === true;
