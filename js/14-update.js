@@ -11,7 +11,7 @@
   function showBanner() {
     if (shown) return;
     shown = true;
-    var bar = box('position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;padding:12px 14px;border-radius:14px;background:#0f766e;color:#fff;font:700 14px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25);direction:rtl');
+    var bar = box('position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px);z-index:2147483647;padding:12px 14px;border-radius:14px;background:#0f766e;color:#fff;font:700 14px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25);direction:rtl');
     bar.id = 'app-update-banner';
     bar.setAttribute('role', 'status');
     var row = box('display:flex;align-items:center;justify-content:space-between;gap:10px');
@@ -77,7 +77,11 @@
     checking = true;
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) { if (j && j.v && String(j.v) !== current) showBanner(); })
+      .then(function (j) {
+        if (!j || !j.v || String(j.v) === current) return;
+        // الرسالة لا تُغلق: إن اختفت من الصفحة لأي سبب تُعاد إضافتها
+        if (!document.getElementById('app-update-banner')) { shown = false; showBanner(); }
+      })
       .catch(function () {})
       .then(function () { checking = false; });
   }
