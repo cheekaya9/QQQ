@@ -711,8 +711,12 @@
     h += '</div>';
 
     h += '<div class="flex flex-wrap gap-1 p-1 bg-bg-main rounded-xl border border-border-subtle w-fit">';
+    // عدّاد كل تبويب يحسب من كل الحسابات (بدون البحث)
+    var roleCountMap = { 'مدراء': 'admin', 'مناديب': 'rep', 'متابعة': 'follower', 'راسلين': 'sender' };
+    var roleCounts = { 'الكل': D.usersList.length };
+    Object.keys(roleCountMap).forEach(function(k) { roleCounts[k] = D.usersList.filter(function(u) { return u.role === roleCountMap[k]; }).length; });
     ['الكل', 'مدراء', 'مناديب', 'متابعة', 'راسلين'].forEach(function(role) {
-      h += '<button type="button" data-role-tab="' + role + '" class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap ' + (D.userRoleTab === role ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + role + '</button>';
+      h += '<button type="button" data-role-tab="' + role + '" class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap ' + (D.userRoleTab === role ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + role + ' <span class="tabular-nums opacity-80">(' + enNum(roleCounts[role]) + ')</span></button>';
     });
     h += '</div>';
 
