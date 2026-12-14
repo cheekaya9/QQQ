@@ -471,6 +471,7 @@
 
   function _renderAdminStats() {
     var filtered = D.selectedDaily === 'الكل' ? D.shipments : D.shipments.filter(function(s) { return (s['اليومية'] || '').trim() === D.selectedDaily; });
+    if (D.adminReps && D.adminReps.length) filtered = filtered.filter(function(s) { return D.adminReps.indexOf((s['المندوب'] || '').trim()) !== -1; });
     var sc = { 'تم': 0, 'قيد التوصيل': 0, 'مؤجل': 0, 'الغاء': 0, 'شحن': 0, 'تعديل سعر': 0 };
     var paidDone = 0, paidPA = 0, paidShip = 0, totalPaid = 0, totalComm = 0, other = 0;
     filtered.forEach(function(s) {
@@ -512,6 +513,12 @@
     h += '<div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-border-subtle pb-3 gap-3">';
     h += '<div><h2 class="text-lg font-bold text-text-main flex items-center gap-2">' + icon('trending', 'w-5 h-5 text-primary') + ' إحصائيات النظام العامة</h2></div>';
     h += '<div class="flex items-center gap-2 w-full sm:w-auto">';
+    var adminRepOpts = (function() {
+      var base = D.selectedDaily === 'الكل' ? D.shipments : D.shipments.filter(function(s) { return (s['اليومية'] || '').trim() === D.selectedDaily; });
+      var cnt = {};
+      base.forEach(function(s) { var r = (s['المندوب'] || '').trim(); if (r) cnt[r] = (cnt[r] || 0) + 1; });
+      return Object.keys(cnt).sort().map(function(r) { return { value: r, label: r, count: cnt[r] }; });
+    })();
     var adminDailyOpts = dailyList
       .filter(function(day) { return (D.archiveFilter === 'نشطة' && !archiveSet.has(day)) || (D.archiveFilter === 'مؤرشفة' && archiveSet.has(day)); })
       .map(function(day) { return { value: day, label: day, count: D.adminDailyCounts[day] || 0, isArchived: archiveSet.has(day) }; });
@@ -527,6 +534,7 @@
       options: adminDailyOpts,
       searchPlaceholder: 'ابحث عن اليومية...'
     }) + '</div>';
+    h += '<div class="flex-1 sm:w-52">' + _msHtml({ id: 'admin-rep-multi', icon: 'user', allLabel: 'كل المناديب', plural: 'مندوب', selected: D.adminReps || [], options: adminRepOpts }) + '</div>';
     var archActiveAdmin = D.archiveFilter === 'نشطة';
     var archLabelAdmin = archActiveAdmin ? 'نشطة' : 'مؤرشفة';
     var archCountAdmin = archActiveAdmin ? activeDays.length : archivedDays.length;

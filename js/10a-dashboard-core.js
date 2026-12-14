@@ -112,7 +112,8 @@
   function _saveAdminFilters() {
     localStorage.setItem('adminFilters', JSON.stringify({
       courierStatusFilter: D.courierStatusFilter,
-      adminRepSearch: D.adminRepSearch
+      adminRepSearch: D.adminRepSearch,
+      adminReps: D.adminReps || []
     }));
   }
 
@@ -123,6 +124,7 @@
         var p = JSON.parse(saved);
         D.courierStatusFilter = p.courierStatusFilter || null;
         D.adminRepSearch = p.adminRepSearch || '';
+        D.adminReps = Array.isArray(p.adminReps) ? p.adminReps : [];
       } catch(e) {}
     }
   }
@@ -736,6 +738,7 @@
     if (isAdmin) {
       _bindAdminTabButtons();
       _bindAdminPanelEvents();
+      _msBind({ id: 'admin-rep-multi', get: function() { return D.adminReps || []; }, set: function(arr) { D.adminReps = arr; _saveAdminFilters(); }, apply: function() { D._skipStatAnim = true; _renderDashboardMain(); } });
     } else {
       _bindRepEvents();
     }
