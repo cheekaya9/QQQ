@@ -892,7 +892,7 @@
       h += '<div class="grid grid-cols-4 gap-1 sm:gap-1.5 mb-1.5">';
       var statsItems = [
         { label: 'المدفوع', iconName: 'banknote', value: enNum(repPaid), tc: 'text-emerald-600 dark:text-emerald-400', ibg: 'bg-emerald-500/15' },
-        { label: 'العمولة', iconName: 'coins', value: enNum(repComm), tc: 'text-amber-600 dark:text-amber-400', ibg: 'bg-amber-500/15' },
+        { label: 'العمولة', iconName: 'coins', value: enNum(repComm), sub: enNum((statusCounts['تم'] || 0) + (statusCounts['تعديل سعر'] || 0) + (statusCounts['شحن'] || 0)), tc: 'text-amber-600 dark:text-amber-400', ibg: 'bg-amber-500/15' },
         { label: 'التوريد', iconName: 'landmark', value: enNum(repRemittance), tc: 'text-sky-600 dark:text-sky-400', ibg: 'bg-sky-500/15' },
         { label: 'الشحنات', iconName: 'package', value: enNum(dailyBase.length), tc: 'text-primary', ibg: 'bg-primary/15' },
       ];
@@ -900,6 +900,7 @@
         h += '<div class="stat-card' + animCls + ' bg-bg-surface border border-border-subtle rounded-xl px-1.5 sm:px-2 py-1.5 shadow-sm hover:border-border-strong flex flex-col justify-between gap-0.5" style="animation-delay:' + (stIdx * 20) + 'ms">';
         h += '<div class="flex items-center justify-between gap-1"><span class="text-[10px] font-bold text-text-muted truncate">' + item.label + '</span><span class="w-5 h-5 rounded-md ' + item.ibg + ' flex items-center justify-center shrink-0"><span class="stat-icon ' + item.tc + '">' + icon(item.iconName, 'w-3 h-3') + '</span></span></div>';
         h += '<div class="text-xs sm:text-sm font-black tracking-tight tabular-nums leading-tight ' + item.tc + '">' + item.value + '</div>';
+        if (item.sub) h += '<div class="text-[10px] font-extrabold tabular-nums leading-tight text-emerald-600 dark:text-emerald-400" title="تم + تعديل سعر + شحن">' + item.sub + '</div>';
         h += '</div>';
       });
       h += '</div>';
