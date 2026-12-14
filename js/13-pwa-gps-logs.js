@@ -673,11 +673,12 @@
       h += '<div class="px-3 py-2 rounded-xl border border-border-subtle bg-bg-surface text-[11px] text-text-muted flex items-center gap-1.5">' + icon('clock', 'w-3.5 h-3.5 text-primary shrink-0') + '<span>تُحفظ المكالمات 30 يوماً فقط</span></div>';
 
       // Compact KPI strip
+      var kpiCard = function (label, key, val, tc, ibg, ic) { var act = CallTracker.filters.flag === key; return '<button type="button" data-calllog-kpi="' + key + '" class="bg-bg-surface border ' + (act ? 'border-primary ring-2 ring-primary/40' : 'border-border-subtle') + ' rounded-xl p-2.5 flex items-center justify-between text-start cursor-pointer transition-all"><div><span class="text-[11px] text-text-muted font-bold block">' + label + '</span><span class="text-base font-black ' + tc + ' tabular-nums">' + val + '</span></div><span class="w-7 h-7 rounded-lg ' + ibg + ' ' + tc + ' flex items-center justify-center">' + icon(ic, 'w-3.5 h-3.5') + '</span></button>'; };
       h += '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">';
       h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-2.5 flex items-center justify-between"><div><span class="text-[11px] text-text-muted font-bold block">إجمالي الاتصالات</span><span class="text-base font-black text-primary tabular-nums">' + enNum(totalCalls) + '</span></div><span class="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">' + icon('phone', 'w-3.5 h-3.5') + '</span></div>';
-      h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-2.5 flex items-center justify-between"><div><span class="text-[11px] text-text-muted font-bold block">مكالمات فعلية</span><span class="text-base font-black text-emerald-500 tabular-nums">' + enNum(verifiedCalls) + '</span></div><span class="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-500 flex items-center justify-center">' + icon('check-circle', 'w-3.5 h-3.5') + '</span></div>';
-      h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-2.5 flex items-center justify-between"><div><span class="text-[11px] text-text-muted font-bold block">ارتداد سريع (مشبوه)</span><span class="text-base font-black text-red-500 tabular-nums">' + enNum(suspiciousCalls) + '</span></div><span class="w-7 h-7 rounded-lg bg-red-500/15 text-red-500 flex items-center justify-center">' + icon('alert-triangle', 'w-3.5 h-3.5') + '</span></div>';
-      h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-2.5 flex items-center justify-between"><div><span class="text-[11px] text-text-muted font-bold block">واتساب</span><span class="text-base font-black text-green-500 tabular-nums">' + enNum(waCount) + '</span></div><span class="w-7 h-7 rounded-lg bg-green-500/15 text-green-500 flex items-center justify-center">' + icon('message-circle', 'w-3.5 h-3.5') + '</span></div>';
+      h += kpiCard('مكالمات فعلية', 'verified', enNum(verifiedCalls), 'text-emerald-500', 'bg-emerald-500/15', 'check-circle');
+      h += kpiCard('ارتداد سريع (مشبوه)', 'suspicious', enNum(suspiciousCalls), 'text-red-500', 'bg-red-500/15', 'alert-triangle');
+      h += kpiCard('واتساب', 'whatsapp_opened', enNum(waCount), 'text-green-500', 'bg-green-500/15', 'message-circle');
       h += '</div>';
 
       // Filters
@@ -692,13 +693,6 @@
         });
         h += '</select>';
       }
-      h += '<select data-calllog-flag class="bg-bg-main text-xs font-bold text-text-main border border-border-strong rounded-xl px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-primary">';
-      h += '<option value="all"' + (this.filters.flag === 'all' ? ' selected' : '') + '>كل الحالات</option>';
-      h += '<option value="verified"' + (this.filters.flag === 'verified' ? ' selected' : '') + '>اتصال فعلي / موثق</option>';
-      h += '<option value="suspicious"' + (this.filters.flag === 'suspicious' ? ' selected' : '') + '>ارتداد سريع (مشبوه)</option>';
-      h += '<option value="whatsapp_opened"' + (this.filters.flag === 'whatsapp_opened' ? ' selected' : '') + '>واتساب</option>';
-      h += '</select>';
-      h += '<button type="button" data-calllog-refresh class="py-2 px-3 rounded-xl bg-primary/10 hover:bg-primary/20 border border-primary/30 text-primary text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">' + icon('refresh-cw', 'w-3.5 h-3.5') + ' تحديث السجل</button>';
       h += '</div></div>';
 
       // Per-rep delete controls (admin / manager only)

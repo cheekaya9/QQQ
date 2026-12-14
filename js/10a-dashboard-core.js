@@ -970,6 +970,10 @@
     });
     var cthr = document.querySelector('[data-calllog-thr-input]');
     if (cthr) cthr.addEventListener('change', function() { CallTracker.setAnswerThreshold(this.value); rerenderFn(); });
+    // بطاقات الفلاتر: الضغط على البطاقة يفلتر، والضغط عليها مرة أخرى يلغي الفلتر
+    document.querySelectorAll('[data-calllog-kpi]').forEach(function(b) {
+      b.addEventListener('click', function() { var k = this.getAttribute('data-calllog-kpi'); CallTracker.filters.flag = CallTracker.filters.flag === k ? 'all' : k; rerenderFn(); });
+    });
     var cref = document.querySelector('[data-calllog-refresh]');
     if (cref) {
       cref.addEventListener('click', function() {
