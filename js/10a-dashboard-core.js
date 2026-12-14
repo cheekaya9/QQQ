@@ -807,6 +807,13 @@
       }
 
       _bindCustomSelects({
+        'gps-rep': function(val) {
+          MapsTracker.selectedRep = val || 'الكل';
+          MapsTracker.selectedDay = '';
+          MapsTracker._calMonth = '';
+          MapsTracker._calOpen = false;
+          _renderAdminTabPanel();
+        },
         'admin-daily': function(val) {
           D.selectedDaily = val;
           localStorage.setItem('adminDailyFilter', D.selectedDaily);

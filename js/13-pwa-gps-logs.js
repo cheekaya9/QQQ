@@ -669,7 +669,6 @@
         h += '<span>ثانية</span></div>';
         h += '</div>';
       }
-      h += '<div class="px-3 py-2 rounded-xl border border-border-subtle bg-bg-surface text-[11px] text-text-muted flex items-center gap-1.5">' + icon('clock', 'w-3.5 h-3.5 text-primary shrink-0') + '</div>';
 
       // Compact KPI strip
       var kpiCard = function (label, key, val, tc, ibg, ic) { var act = CallTracker.filters.flag === key; return '<button type="button" data-calllog-kpi="' + key + '" class="bg-bg-surface border ' + (act ? 'border-primary ring-2 ring-primary/40' : 'border-border-subtle') + ' rounded-xl p-2.5 flex items-center justify-between text-start cursor-pointer transition-all"><div><span class="text-[11px] text-text-muted font-bold block">' + label + '</span><span class="text-base font-black ' + tc + ' tabular-nums">' + val + '</span></div><span class="w-7 h-7 rounded-lg ' + ibg + ' ' + tc + ' flex items-center justify-center">' + icon(ic, 'w-3.5 h-3.5') + '</span></button>'; };
@@ -1449,18 +1448,22 @@
 
       var h = '<div class="space-y-4">';
       h += '<div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-border-subtle pb-3 gap-2">';
-      h += '<div><h2 class="text-lg font-bold text-text-main flex items-center gap-2">' + icon('compass', 'w-5 h-5 text-primary') + ' تتبع تحركات المناديب (GPS)</h2><p class="text-[11px] text-text-muted mt-0.5">يتطلب التتبع موافقة المندوب الصريحة من داخل حسابه مع إمكانية الإيقاف في أي وقت.</p></div>';
+      h += '<div><h2 class="text-lg font-bold text-text-main flex items-center gap-2">' + icon('compass', 'w-5 h-5 text-primary') + ' تتبع تحركات المناديب (GPS)</h2></div>';
       h += '<div class="flex items-center gap-2">';
-      h += '<select data-gps-rep-filter class="bg-bg-surface text-xs font-bold text-text-main border border-border-strong rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary">';
-      h += '<option value="الكل"' + (this.selectedRep === 'الكل' ? ' selected' : '') + '>جميع المناديب (' + repNames.length + ')</option>';
-      repNames.forEach(function (rn) {
-        h += '<option value="' + escHtml(rn) + '"' + (MapsTracker.selectedRep === rn ? ' selected' : '') + '>' + escHtml(rn) + ' (' + byRep[rn].length + ' نقطة)</option>';
+      h += _renderCustomSelect({
+        id: 'gps-rep',
+        label: 'المندوب',
+        placeholder: 'جميع المناديب',
+        iconName: 'user',
+        value: this.selectedRep || 'الكل',
+        variant: 'filter',
+        compact: true,
+        emptyOption: { value: 'الكل', label: 'جميع المناديب (' + repNames.length + ')' },
+        options: repNames.map(function (rn) { return { value: rn, label: rn, count: byRep[rn].length }; }),
+        searchPlaceholder: 'ابحث عن المندوب...'
       });
-      h += '</select>';
-      h += '<button type="button" data-gps-refresh class="px-3 py-2 rounded-xl bg-primary/10 hover:bg-primary/20 border border-primary/30 text-primary text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0">' + icon('refresh-cw', 'w-3.5 h-3.5') + ' تحديث</button>';
       h += '</div></div>';
 
-      h += '<div class="px-3 py-2 rounded-xl border border-border-subtle bg-bg-surface text-[11px] text-text-muted flex items-center gap-1.5">' + icon('clock', 'w-3.5 h-3.5 text-primary shrink-0') + '<span>تُحفظ المسارات 15 يوماً فقط</span></div>';
 
       if (this.selectedRep !== 'الكل' && selectedGrouped) {
         var dayPtsCount = this.selectedDay ? ((selectedGrouped.daysMap[this.selectedDay] || []).length) : 0;
