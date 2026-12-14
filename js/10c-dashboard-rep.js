@@ -63,6 +63,97 @@
     return out;
   }
 
+  // ---- Shared top bar: one archive mode (نشطة/مؤرشفة) + one daily for the shipments, call-log and export tabs ----
+  function _globalDailyOptions() {
+    var arch = new Set(), all = new Set();
+    (D.shipments || []).forEach(function(s) {
+      var d = (s['اليومية'] || '').trim();
+      if (!d) return;
+      all.add(d);
+      if (_isArchived(s)) arch.add(d);
+    });
+    var sum = D.followerSummary || {};
+    Object.keys(sum).forEach(function(dn) {
+      all.add(dn);
+      if (sum[dn].active === 0 && sum[dn].archived > 0) arch.add(dn);
+    });
+    var wantArch = D.repArchiveFilter === 'مؤرشفة';
+    return Array.from(all).filter(function(d) { return arch.has(d) === wantArch; })
+      .sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); })
+      .map(function(d) { return { value: d, label: d }; });
+  }
+
+  function _globalBarHtml() {
+    // The shared filter is the only source of truth: keep the per-tab copies equal to it.
+    D.exportArchive = D.repArchiveFilter;
+    D.callArchive = D.repArchiveFilter;
+    D.callDaily = D.filters.daily || '';
+    D.exportDaily = D.filters.daily || '';
+    var isArch = D.repArchiveFilter === 'مؤرشفة';
+    var segBase = 'flex-1 min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ';
+    var h = '<div class="bg-bg-surface border border-border-subtle rounded-xl shadow-sm p-1.5 mb-2 flex gap-1.5 items-stretch" style="position:sticky;top:0;z-index:20">';
+    h += '<div class="flex gap-1 p-0.5 bg-bg-main rounded-lg shrink-0">';
+    h += '<button type="button" data-global-archive="نشطة" class="' + segBase + (!isArch ? 'bg-primary text-white shadow-sm' : 'text-text-muted') + '">نشطة</button>';
+    h += '<button type="button" data-global-archive="مؤرشفة" class="' + segBase + (isArch ? 'bg-red-500 text-white shadow-sm' : 'text-text-muted') + '">مؤرشفة</button>';
+    h += '</div>';
+    h += '<div class="flex-1 min-w-0">' + _renderCustomSelect({
+      id: 'global-daily',
+      label: 'اليومية',
+      placeholder: 'اختر اليومية',
+      iconName: 'calendar',
+      value: D.filters.daily || '',
+      variant: 'filter',
+      compact: true,
+      emptyOption: { value: '', label: 'كل اليوميات' },
+      options: _globalDailyOptions(),
+      searchPlaceholder: 'ابحث عن اليومية...'
+    }) + '</div>';
+    h += '</div>';
+    return h;
+  }
+
+  function _setGlobalArchive(mode) {
+    if (mode !== 'نشطة' && mode !== 'مؤرشفة') return;
+    if (mode === D.repArchiveFilter) return;
+    D.repArchiveFilter = mode;
+    localStorage.setItem('repArchiveFilter', mode);
+    D.filters.daily = '';
+    D.callDaily = '';
+    D.exportDaily = '';
+    D.exportArchive = mode;
+    D.callArchive = mode;
+    _saveFilters();
+    D._skipStatAnim = true;
+    _renderDashboardMain();
+    if (mode === 'مؤرشفة' && Auth.user && Auth.user.role === 'follower' && !D._followerArchivedLoaded) {
+      _ensureFollowerArchivedShipments().then(function() { D._skipStatAnim = true; _renderDashboardMain(); });
+    }
+  }
+
+  function _setGlobalDaily(day) {
+    day = day || '';
+    D.filters.daily = day;
+    D.callDaily = day;
+    D.exportDaily = day;
+    _saveFilters();
+    var isFol = Auth.user && Auth.user.role === 'follower';
+    if (isFol && day && D._followerLoadedDaily !== day) { _followerSelectDaily(day); return; }
+    if (D.repSubTab === 'calls' && day && !D.callLogsLoaded && window.CallTracker) {
+      D.callLogsLoading = true;
+      _renderDashboardMain();
+      var sName = (Auth.user && Auth.user.role === 'sender') ? (Auth.user.username || '') : '';
+      CallTracker.fetchLogs({ senderName: sName }).then(function(logs) {
+        D.callLogs = logs;
+        D.callLogsLoaded = true;
+        D.callLogsLoading = false;
+        _renderDashboardMain();
+      });
+      return;
+    }
+    D._skipStatAnim = true;
+    _renderDashboardMain();
+  }
+
   function _dailyToSortVal(d) {
     var parts = d.split('/');
     if (parts.length !== 3) return 0;
@@ -685,6 +776,7 @@
       }
 
       var todayAuditCnt = window.ShipmentAuditTracker ? ShipmentAuditTracker.getTodayCount(D.shipments) : 0;
+      h += _globalBarHtml();
       h += '<div class="flex border border-border-subtle p-1 bg-bg-surface rounded-xl shadow-sm gap-1 mb-2">';
       h += '<button type="button" data-rep-subtab="shipments" class="flex-1 min-h-[34px] flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ' + (D.repSubTab !== 'updates' ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + icon('package', 'w-3.5 h-3.5') + '<span>الشحنات</span></button>';
       h += '<button type="button" data-rep-subtab="updates" class="flex-1 min-h-[34px] flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ' + (D.repSubTab === 'updates' ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + icon('history', 'w-3.5 h-3.5') + '<span>سجل التحديثات</span>' + (todayAuditCnt > 0 ? '<span class="px-1.5 py-0.5 rounded-full text-[10px] font-black tabular-nums ' + (D.repSubTab === 'updates' ? 'bg-white/25 text-white' : 'bg-primary/15 text-primary') + '">' + enNum(todayAuditCnt) + '</span>' : '') + '</button>';
@@ -703,6 +795,7 @@
     }
 
     if (isMonitorRole) {
+      h += _globalBarHtml();
       h += '<div class="flex border border-border-subtle p-1 bg-bg-surface rounded-xl shadow-sm gap-1 mb-2">';
       h += '<button type="button" data-rep-subtab="shipments" class="flex-1 min-h-[34px] flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + ((D.repSubTab !== 'calls' && !(isFollower && D.repSubTab === 'export')) ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + icon('package', 'w-3.5 h-3.5 shrink-0') + '<span>الشحنات</span></button>';
       h += '<button type="button" data-rep-subtab="calls" class="flex-1 min-h-[34px] flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + (D.repSubTab === 'calls' ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + icon('phone-call', 'w-3.5 h-3.5 shrink-0') + '<span>سجل المكالمات</span></button>';
@@ -730,14 +823,6 @@
         var callArchBtnCls = callWantArch ? 'bg-red-500/10 border-red-500/40 text-red-500' : 'bg-primary/10 border-primary text-primary';
         h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 sm:p-4 shadow-sm mb-2.5">';
         h += '<div class="grid grid-cols-3 gap-1.5">';
-        h += '<button type="button" data-call-archive class="w-full min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-between gap-1 whitespace-nowrap ' + callArchBtnCls + '"><span class="flex items-center gap-1 truncate">' + icon('archive', 'w-3.5 h-3.5 shrink-0') + '<span class="truncate">' + callArchLabel + '</span></span><span class="tabular-nums text-[10px]">' + enNum(callDailyList.length) + '</span></button>';
-        h += _renderCustomSelect({
-          id: 'call-daily', label: 'اليومية', placeholder: 'اختر اليومية', iconName: 'calendar',
-          value: D.callDaily || '', variant: 'filter', compact: true,
-          emptyOption: { value: '', label: 'اختر اليومية' },
-          options: callDailyList.map(function(d) { return { value: d, label: d }; }),
-          searchPlaceholder: 'ابحث عن اليومية...'
-        });
         h += _msHtml({ id: 'call-status-multi', icon: 'filter', allLabel: 'كل الحالات', plural: 'حالة', selected: _getCallStatuses(), options: ['قيد التوصيل', 'تم', 'تعديل سعر', 'شحن', 'مؤجل', 'الغاء', 'بحاجة لمتابعة'].map(function(v) { return { value: v, label: v }; }) });
         h += '</div></div>';
         if (!D.callDaily) {
@@ -963,7 +1048,6 @@
     var archLabel = archActive ? 'نشطة' : 'مؤرشفة';
     var archCount = archActive ? archiveActive : archiveArchived;
     var archColor = archActive ? 'bg-primary/10 border-primary text-primary' : 'bg-red-500/10 border-red-500/40 text-red-500';
-    h += '<button type="button" data-filter-archive class="w-full min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-between gap-1 whitespace-nowrap ' + archColor + '"><span class="flex items-center gap-1 truncate">' + icon('archive', 'w-3.5 h-3.5 shrink-0') + '<span class="truncate">' + archLabel + '</span></span><span class="tabular-nums text-[10px]">' + enNum(archCount) + '</span></button>';
 
     var dailyOptsList = filterOpts.daily.map(function(opt) {
       return {
@@ -972,18 +1056,6 @@
         count: (filterCounts.daily || {})[opt],
         isArchived: archivedDailiesSet.has(opt)
       };
-    });
-    h += _renderCustomSelect({
-      id: 'rep-daily',
-      label: 'اليومية',
-      placeholder: 'اليومية',
-      iconName: 'calendar',
-      value: D.filters.daily || '',
-      variant: 'filter',
-      compact: true,
-      emptyOption: { value: '', label: 'كل اليوميات' },
-      options: dailyOptsList,
-      searchPlaceholder: 'ابحث عن اليومية...'
     });
 
     var zoneOptsList = filterOpts.zone.map(function(opt) {
@@ -2206,20 +2278,7 @@
     h += '</div><div class="grid grid-cols-3 gap-1.5">';
     var archCycleLabel = archMode === 'نشطة' ? 'النشطة' : (archMode === 'مؤرشفة' ? 'المؤرشفة' : 'الكل');
     var archBtnCls = archMode === 'نشطة' ? 'bg-primary/10 border-primary text-primary' : (archMode === 'مؤرشفة' ? 'bg-red-500/10 border-red-500/40 text-red-500' : 'bg-bg-main border-border-strong text-text-main');
-    h += '<button type="button" data-export-archive class="w-full min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-xl border text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center justify-between gap-1 whitespace-nowrap ' + archBtnCls + '"><span class="flex items-center gap-1 truncate">' + icon('archive', 'w-3.5 h-3.5 shrink-0') + '<span class="truncate">' + archCycleLabel + '</span></span><span class="tabular-nums text-[10px]">' + enNum(dailies.length) + '</span></button>';
 
-    h += _renderCustomSelect({
-      id: 'export-daily',
-      label: 'اليومية',
-      placeholder: 'اختر اليومية',
-      iconName: 'calendar',
-      value: D.exportDaily || '',
-      variant: 'filter',
-      compact: true,
-      emptyOption: { value: '', label: 'اختر اليومية' },
-      options: dailies.map(function(d) { return { value: d, label: d, count: dailyCounts[d] }; }),
-      searchPlaceholder: 'ابحث عن اليومية...'
-    });
 
     h += _msHtml({ id: 'export-status-multi', icon: 'filter', allLabel: 'كل الحالات', plural: 'حالة', selected: _getExportStatuses(), options: ['قيد التوصيل', 'تم', 'تعديل سعر', 'شحن', 'مؤجل', 'الغاء', 'بحاجة لمتابعة'].map(function(v) { return { value: v, label: v }; }) });
     h += '</div>';

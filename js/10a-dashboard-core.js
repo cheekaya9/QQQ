@@ -1073,6 +1073,9 @@
     var toggleActions = document.querySelector('[data-toggle-actions]');
     if (toggleActions) toggleActions.addEventListener('click', function() { D.actionsHidden = !D.actionsHidden; localStorage.setItem('rep-actions-hidden', D.actionsHidden ? 'true' : 'false'); D._skipStatAnim = true; _renderDashboardMain(); });
 
+    document.querySelectorAll('[data-global-archive]').forEach(function(b) {
+      b.addEventListener('click', function() { _setGlobalArchive(this.getAttribute('data-global-archive')); });
+    });
     var archiveFilter = document.querySelector('[data-filter-archive]');
     if (archiveFilter) archiveFilter.addEventListener('click', function() { D.repArchiveFilter = D.repArchiveFilter === 'نشطة' ? 'مؤرشفة' : 'نشطة'; localStorage.setItem('repArchiveFilter', D.repArchiveFilter); D.filters.daily = ''; _saveFilters(); _renderDashboardMain();
       if (D.repArchiveFilter === 'مؤرشفة' && Auth.user && Auth.user.role === 'follower' && !D._followerArchivedLoaded) {
@@ -1104,6 +1107,7 @@
     });
 
     _bindCustomSelects({
+      'global-daily': function(val) { _setGlobalDaily(val); },
       'rep-daily': function(val) {
         D.filters.daily = val;
         _saveFilters();
