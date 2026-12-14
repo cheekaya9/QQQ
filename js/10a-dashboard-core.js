@@ -181,6 +181,7 @@
   // Count first, then the pages are fetched in parallel. NULL "ارشيف" counts as active.
   async function _fetchAdminDailyRows(table, daily, scope) {
     function applyScope(q) {
+      if (scope === 'all') return q;
       return scope === 'active' ? q.or('ارشيف.is.null,ارشيف.eq.false') : q.eq('ارشيف', true);
     }
     var cr = await applyScope(supabaseClient.from(table).select('id', { count: 'exact', head: true }).eq('اليومية', daily));
@@ -221,7 +222,7 @@
 
       // Admin: never load all shipments without a chosen daily.
       var adminReq = 0;
-      if (user.role === 'admin') adminReq = D._adminReq = (D._adminReq || 0) + 1;
+      if (user.role === 'admin' || user.role === 'follower') adminReq = D._adminReq = (D._adminReq || 0) + 1;
       if (user.role === 'admin' && !daily) { D.shipments = []; D.isLoading = false; D.isRefreshing = false; return; }
       if (user.role === 'admin' && daily !== 'الكل') {
         var adminTables = getTableNames();
@@ -229,6 +230,16 @@
         if (adminReq !== D._adminReq) return; // a newer selection superseded this one
         D.shipments = adminRows;
         if (window.ShipmentAuditTracker) ShipmentAuditTracker.syncFromShipments(adminRows);
+        return;
+      }
+      // Follower: one daily = active + archived rows (the call-log and export screens read both),
+      // fetched in parallel pages; a superseded selection is discarded.
+      if (user.role === 'follower' && daily && daily !== 'الكل') {
+        var folRows = await _fetchAdminDailyRows(getTableNames().invoices, daily, 'all');
+        if (adminReq !== D._adminReq) return;
+        D.shipments = folRows;
+        D._followerArchivedLoaded = true;
+        if (window.ShipmentAuditTracker) ShipmentAuditTracker.syncFromShipments(folRows);
         return;
       }
       var tables = getTableNames();
