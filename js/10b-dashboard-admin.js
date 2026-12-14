@@ -471,7 +471,7 @@
 
   function _renderAdminStats() {
     var filtered = D.selectedDaily === 'الكل' ? D.shipments : D.shipments.filter(function(s) { return (s['اليومية'] || '').trim() === D.selectedDaily; });
-    if (D.adminReps && D.adminReps.length) filtered = filtered.filter(function(s) { return D.adminReps.indexOf((s['المندوب'] || '').trim()) !== -1; });
+    D.adminReps = [];
     var sc = { 'تم': 0, 'قيد التوصيل': 0, 'مؤجل': 0, 'الغاء': 0, 'شحن': 0, 'تعديل سعر': 0 };
     var paidDone = 0, paidPA = 0, paidShip = 0, totalPaid = 0, totalComm = 0, other = 0;
     filtered.forEach(function(s) {
@@ -534,7 +534,6 @@
       options: adminDailyOpts,
       searchPlaceholder: 'ابحث عن اليومية...'
     }) + '</div>';
-    h += '<div class="flex-1 sm:w-52">' + _msHtml({ id: 'admin-rep-multi', icon: 'user', allLabel: 'كل المناديب', plural: 'مندوب', selected: D.adminReps || [], options: adminRepOpts }) + '</div>';
     var archActiveAdmin = D.archiveFilter === 'نشطة';
     var archLabelAdmin = archActiveAdmin ? 'نشطة' : 'مؤرشفة';
     var archCountAdmin = archActiveAdmin ? activeDays.length : archivedDays.length;
