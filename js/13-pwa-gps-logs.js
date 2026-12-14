@@ -610,9 +610,28 @@
       });
     },
 
+    // عتبة «رد»: عدد الثواني التي تعتبر المكالمة بعدها «رد» (افتراضياً 3، يحددها المدير على جهازه)
+    getAnswerThreshold: function () {
+      try { var v = parseInt(localStorage.getItem('calltrack_answer_sec'), 10); if (v >= 1 && v <= 60) return v; } catch (e) {}
+      return 3;
+    },
+    setAnswerThreshold: function (v) {
+      var n = Math.max(1, Math.min(60, parseInt(v, 10) || 3));
+      try { localStorage.setItem('calltrack_answer_sec', String(n)); } catch (e) {}
+      return n;
+    },
+    // التصنيف المعروض: المكالمة بمدة محسوبة تُصنَّف بالعتبة الحالية، والباقي كما هو محفوظ
+    flagOf: function (l, thr) {
+      if (l.channel === 'call' && l.duration_sec != null && l.duration_sec !== '') {
+        return Number(l.duration_sec) >= thr ? 'verified' : 'suspicious';
+      }
+      return l.status_flag;
+    },
+
     renderLogsPanelHtml: function (logs, opts) {
       opts = opts || {};
       var allLogs = Array.isArray(logs) ? logs : [];
+      var thr = CallTracker.getAnswerThreshold();
       var repsCounts = {};
       allLogs.forEach(function (l) {
         if (l.rep_name) repsCounts[l.rep_name] = (repsCounts[l.rep_name] || 0) + 1;
@@ -622,7 +641,7 @@
       var filtered = allLogs.filter(function (l) {
         if (CallTracker.filters.rep && l.rep_name !== CallTracker.filters.rep) return false;
         if (CallTracker.filters.channel !== 'all' && l.channel !== CallTracker.filters.channel) return false;
-        if (CallTracker.filters.flag !== 'all' && l.status_flag !== CallTracker.filters.flag) return false;
+        if (CallTracker.filters.flag !== 'all' && CallTracker.flagOf(l, thr) !== CallTracker.filters.flag) return false;
         if (CallTracker.filters.search.trim()) {
           var q = CallTracker.filters.search.toLowerCase();
           var hay = [l.customer_name, l.phone, l.shipment_code, l.rep_name, l.sender_name, l.outcome].join(' ').toLowerCase();
@@ -632,8 +651,8 @@
       });
 
       var totalCalls = allLogs.filter(function (l) { return l.channel === 'call'; }).length;
-      var verifiedCalls = allLogs.filter(function (l) { return l.status_flag === 'verified'; }).length;
-      var suspiciousCalls = allLogs.filter(function (l) { return l.status_flag === 'suspicious'; }).length;
+      var verifiedCalls = allLogs.filter(function (l) { return CallTracker.flagOf(l, thr) === 'verified'; }).length;
+      var suspiciousCalls = allLogs.filter(function (l) { return CallTracker.flagOf(l, thr) === 'suspicious'; }).length;
       var waCount = allLogs.filter(function (l) { return l.channel === 'whatsapp'; }).length;
 
       var h = '<div class="space-y-3">';
@@ -641,7 +660,16 @@
         h += '<div class="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300 text-xs flex items-start gap-2">' + icon('alert-triangle', 'w-4 h-4 shrink-0 mt-0.5') + '<div><b>ملاحظة الإعداد:</b> يتم الحفظ محلياً الآن. لتخزين سجل المكالمات ومواقع المناديب مركزياً في Supabase، شغّل ملف <code class="font-mono">supabase/tracking_and_logs.sql</code> في SQL Editor.</div></div>';
       }
 
-      h += '<div class="p-3 rounded-xl border border-border-subtle bg-bg-surface text-[11px] text-text-muted flex items-start gap-2">' + icon('shield-alert', 'w-4 h-4 text-primary shrink-0 mt-0.5') + '<span>يقيس النظام مدة مغادرة المندوب للتطبيق بعد الضغط على «اتصال» مع توثيق نتيجة المكالمة؛ الرجوع خلال أقل من 3 ثوانٍ يُميَّز كـ <b class="text-red-500">ارتداد سريع مشبوه</b> (المتصفحات لا تملك صلاحية قراءة سجل مكالمات نظام الهاتف).</span></div>';
+      if (_isAdminOrManager()) {
+        h += '<div class="p-2.5 rounded-xl border border-border-subtle bg-bg-surface flex flex-col gap-1">';
+        h += '<div class="flex flex-wrap items-center gap-2 text-xs font-bold text-text-main"><span>اعتبر المكالمة «رد» إذا بلغت</span>';
+        h += '<button type="button" data-calllog-thr-step="-1" class="w-7 h-7 rounded-lg border border-border-strong bg-bg-main font-black cursor-pointer">−</button>';
+        h += '<input type="number" min="1" max="60" data-calllog-thr-input value="' + thr + '" class="w-14 text-center tabular-nums bg-bg-main text-xs font-black text-text-main border border-border-strong rounded-lg px-1 py-1 focus:outline-none focus:ring-1 focus:ring-primary" />';
+        h += '<button type="button" data-calllog-thr-step="1" class="w-7 h-7 rounded-lg border border-border-strong bg-bg-main font-black cursor-pointer">+</button>';
+        h += '<span>ثانية</span></div>';
+        h += '<div class="text-[10px] text-text-muted">أقل من ' + thr + ' ثانية تُعتبر «ارتداد مشبوه». التغيير يطبق على هذا الجهاز فقط ولا يعدّل البيانات المحفوظة.</div>';
+        h += '</div>';
+      }
       h += '<div class="px-3 py-2 rounded-xl border border-border-subtle bg-bg-surface text-[11px] text-text-muted flex items-center gap-1.5">' + icon('clock', 'w-3.5 h-3.5 text-primary shrink-0') + '<span>تُحفظ المكالمات 30 يوماً فقط</span></div>';
 
       // Compact KPI strip
@@ -654,8 +682,8 @@
 
       // Filters
       h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 space-y-2">';
-      h += '<div class="grid grid-cols-1 sm:grid-cols-4 gap-2">';
-      h += '<input type="text" data-calllog-search value="' + escHtml(this.filters.search) + '" placeholder="بحث بالرقم، العميل، الكود..." class="bg-bg-main text-xs text-text-main border border-border-strong rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary" />';
+      h += '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">';
+      h += '<input type="text" data-calllog-search value="' + escHtml(this.filters.search) + '" placeholder="بحث بالرقم، العميل، الكود..." class="col-span-2 sm:col-span-1 bg-bg-main text-xs text-text-main border border-border-strong rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary" />';
       if (!opts.hideRepFilter) {
         h += '<select data-calllog-rep class="bg-bg-main text-xs font-bold text-text-main border border-border-strong rounded-xl px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-primary">';
         h += '<option value="">كل المناديب</option>';
@@ -693,11 +721,11 @@
       } else {
         h += '<div class="space-y-2">';
         filtered.slice(0, 120).forEach(function (l) {
-          var isSusp = l.status_flag === 'suspicious';
-          var isVer = l.status_flag === 'verified';
+          var isSusp = CallTracker.flagOf(l, thr) === 'suspicious';
+          var isVer = CallTracker.flagOf(l, thr) === 'verified';
           var isWA = l.channel === 'whatsapp';
           var badgeCls = isWA ? 'bg-green-500/15 text-green-500' : (isSusp ? 'bg-red-500/15 text-red-500' : (isVer ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'));
-          var badgeTxt = isWA ? 'واتساب' : (isSusp ? 'مشبوه (<3ث)' : (isVer ? 'اتصال فعلي' : 'جاري/معلق'));
+          var badgeTxt = isWA ? 'واتساب' : (isSusp ? 'مشبوه (<' + thr + 'ث)' : (isVer ? 'اتصال فعلي' : 'جاري/معلق'));
 
           h += '<div class="bg-bg-surface border ' + (isSusp ? 'border-red-500/35' : 'border-border-subtle') + ' rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">';
           h += '<div class="space-y-1 min-w-0">';
