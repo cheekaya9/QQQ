@@ -1093,7 +1093,7 @@
   }
 
   function _renderArchiveRepDayPerformance() {
-    var h = '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-5 shadow-sm">';
+    var h = '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 shadow-sm">';
     h += '<h3 class="text-xs font-bold text-text-main mb-3 flex items-center gap-2">' + icon('users', 'w-4 h-4 text-primary') + ' أداء المندوب عبر اليوميات</h3>';
     var repDayOpts = [];
     if (D.archiveStats && D.archiveStats.reps) {
@@ -1105,18 +1105,17 @@
     h += '<div class="mb-3">' + _renderCustomSelect({
       id: 'archive-rep-day',
       label: 'أداء المندوب',
-      placeholder: '— اختر مندوبًا لعرض أدائه عبر الوقت —',
+      placeholder: '— اختر —',
       iconName: 'users',
       value: D._archiveRepDaySelected || '',
       variant: 'field',
-      emptyOption: { value: '', label: '— اختر مندوبًا لعرض أدائه عبر الوقت —' },
+      emptyOption: { value: '', label: '— اختر —' },
       options: repDayOpts,
       searchPlaceholder: 'ابحث باسم المندوب...'
     }) + '</div>';
     if (D._archiveEntityLoading && !D._archiveEntityRawRows) {
       h += '<div class="text-center py-4"><div class="animate-spin rounded-full h-6 w-6 border-b-2 border-primary mx-auto mb-1"></div><p class="text-[10px] text-text-muted">جاري تحميل البيانات...</p></div>';
     } else if (!D._archiveRepDaySelected) {
-      h += '<p class="text-xs text-text-muted text-center py-4">اختر مندوبًا لعرض أدائه عبر الوقت</p>';
     } else {
       var entityData = _getEntityDailyData('المندوب', D._archiveRepDaySelected);
       if (entityData.length === 0) {
@@ -1131,7 +1130,7 @@
   }
 
   function _renderArchiveSenderDayPerformance() {
-    var h = '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-5 shadow-sm">';
+    var h = '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 shadow-sm">';
     h += '<h3 class="text-xs font-bold text-text-main mb-3 flex items-center gap-2">' + icon('box', 'w-4 h-4 text-primary') + ' أداء الراسل عبر اليوميات</h3>';
     var senderDayOpts = [];
     if (D._archiveEntityRawRows) {
@@ -1148,18 +1147,17 @@
     h += '<div class="mb-3">' + _renderCustomSelect({
       id: 'archive-sender-day',
       label: 'أداء الراسل',
-      placeholder: D._archiveEntityRawRows ? '— اختر راسلًا لعرض أدائه عبر الوقت —' : 'جاري تحميل القائمة...',
+      placeholder: D._archiveEntityRawRows ? '— اختر —' : 'جاري التحميل...',
       iconName: 'building',
       value: D._archiveSenderDaySelected || '',
       variant: 'field',
-      emptyOption: { value: '', label: '— اختر راسلًا لعرض أدائه عبر الوقت —' },
+      emptyOption: { value: '', label: '— اختر —' },
       options: senderDayOpts,
       searchPlaceholder: 'ابحث باسم الراسل...'
     }) + '</div>';
     if (D._archiveEntityLoading && !D._archiveEntityRawRows) {
       h += '<div class="text-center py-4"><div class="animate-spin rounded-full h-6 w-6 border-b-2 border-primary mx-auto mb-1"></div><p class="text-[10px] text-text-muted">جاري تحميل البيانات...</p></div>';
     } else if (!D._archiveSenderDaySelected) {
-      h += '<p class="text-xs text-text-muted text-center py-4">اختر راسلًا لعرض أدائه عبر الوقت</p>';
     } else {
       var entityData = _getEntityDailyData('الراسل', D._archiveSenderDaySelected);
       if (entityData.length === 0) {
