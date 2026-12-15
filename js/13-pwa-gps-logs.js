@@ -87,13 +87,11 @@
       window.addEventListener('beforeinstallprompt', function (e) {
         e.preventDefault();
         self.deferredPrompt = e;
-        if (typeof _updatePwaHeaderBadges === 'function') _updatePwaHeaderBadges();
       });
 
       window.addEventListener('appinstalled', function () {
         self.deferredPrompt = null;
         Toast.success('تم تثبيت التطبيق بنجاح على جهازك');
-        if (typeof _updatePwaHeaderBadges === 'function') _updatePwaHeaderBadges();
       });
 
       if ('serviceWorker' in navigator) {
