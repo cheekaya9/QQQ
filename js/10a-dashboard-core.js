@@ -156,8 +156,10 @@
     await _fetchShipments(hideLoading !== false, daily);
   }
   async function _followerRefresh(hideLoading) {
-    await _fetchFollowerSummary();
-    return _loadFollowerDaily(_followerActiveDaily(), hideLoading);
+    // Summary and daily rows are independent: run them in parallel to save a round trip.
+    var summaryP = Promise.resolve(_fetchFollowerSummary()).catch(function() {});
+    var dailyP = _loadFollowerDaily(_followerActiveDaily(), hideLoading);
+    await Promise.all([summaryP, dailyP]);
   }
   function _followerSelectDaily(daily) {
     _renderDashboardMain();
