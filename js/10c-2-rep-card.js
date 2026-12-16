@@ -63,7 +63,9 @@
     var has = function(v) { return seen.indexOf(v) !== -1; };
     return [true, !!rec.rep, has(ST_QUEUE), has(ST_OUT), has(ST_DONE)];
   }
+  // Inline styles on purpose: the prebuilt vendor/tailwind.css does not contain every utility (grid-cols-5, border-dotted, ring-*, ...).
   function _routeLineHtml(rec) {
+    var ORANGE = '#f97316', GRAY = '#cbd5e1', GRAY_TXT = '#94a3b8', ORANGE_TXT = '#ea580c';
     var st = String(rec.status || '').trim();
     var labels = ['في المخزن', 'المندوب', 'قيد', 'قيد التوصيل', 'تم الاستلام'];
     var reached = _routeReached(rec);
@@ -71,28 +73,31 @@
     reached.forEach(function(v, i) { if (v) cur = i; });
     if (st === '') cur = reached[1] ? 1 : 0;
     var isDone = st === ST_DONE;
-    var check = '<svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-    var truck = '<svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>';
-    var cells = '', lbls = '';
+    var check = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+    var truck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>';
+    var nodes = '', lbls = '';
     for (var i = 0; i < labels.length; i++) {
       var isCur = i === cur && !isDone;
-      var nodeCls, inner;
-      if (isCur) { nodeCls = 'bg-bg-surface border-orange-500 text-orange-500 ring-4 ring-orange-500/20'; inner = truck; }
-      else if (reached[i]) { nodeCls = 'bg-orange-500 border-orange-500 text-white'; inner = check; }
-      else { nodeCls = 'bg-bg-surface border-border-strong text-text-muted'; inner = check; }
+      var nst, inner;
+      if (isCur) { nst = 'background:transparent;border:2px solid ' + ORANGE + ';color:' + ORANGE + ';box-shadow:0 0 0 4px rgba(249,115,22,.2);'; inner = truck; }
+      else if (reached[i]) { nst = 'background:' + ORANGE + ';border:2px solid ' + ORANGE + ';color:#fff;'; inner = check; }
+      else { nst = 'background:transparent;border:2px solid ' + GRAY + ';color:' + GRAY_TXT + ';'; inner = check; }
       var seg = (i < labels.length - 1)
-        ? '<span class="absolute top-1/2 right-1/2 w-full -translate-y-1/2 border-t-2 border-dotted ' + (reached[i + 1] ? 'border-orange-500' : 'border-border-strong') + '"></span>'
+        ? '<span style="position:absolute;top:50%;right:50%;width:100%;border-top:2px dotted ' + (reached[i + 1] ? ORANGE : GRAY) + ';"></span>'
         : '';
-      cells += '<div class="relative flex justify-center">' + seg + '<span class="relative z-[1] w-7 h-7 rounded-full border-2 flex items-center justify-center ' + nodeCls + '">' + inner + '</span></div>';
-      var lc = isCur ? 'text-orange-600 dark:text-orange-400 font-bold' : (reached[i] ? 'text-text-main font-semibold' : 'text-text-muted');
-      lbls += '<div class="text-[10px] leading-tight text-center mt-1 ' + lc + '">' + labels[i] + '</div>';
+      nodes += '<div style="position:relative;display:flex;align-items:center;justify-content:center;height:30px;">' + seg +
+        '<span style="position:relative;z-index:1;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;' + nst + '">' + inner + '</span></div>';
+      var lst = isCur ? 'color:' + ORANGE_TXT + ';font-weight:700;' : (reached[i] ? 'color:inherit;font-weight:600;' : 'color:' + GRAY_TXT + ';');
+      lbls += '<div style="text-align:center;font-size:10px;line-height:1.25;margin-top:4px;' + lst + '">' + labels[i] + '</div>';
     }
-    var out = '<div class="grid grid-cols-5 gap-0">' + cells + '</div><div class="grid grid-cols-5 gap-0">' + lbls + '</div>';
+    var out = '<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));">' + nodes + '</div>' +
+      '<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));">' + lbls + '</div>';
     var extra = '';
-    if (rec.calls && rec.calls.n > 0) extra += '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-600 dark:text-orange-400 text-[10px] font-bold">' + icon('phone', 'w-3 h-3') + enNum(rec.calls.n) + ' محاولات اتصال</span>';
-    if (st === 'الغاء' || st === 'إلغاء') extra += '<span class="text-[10px] font-bold text-red-500">ملغاة</span>';
-    if (st === 'مؤجل') extra += '<span class="text-[10px] font-bold text-amber-600 dark:text-amber-400">مؤجلة</span>';
-    out += '<div class="flex items-center justify-between gap-2 mt-1.5"><div class="flex items-center gap-1.5 min-w-0">' + extra + '</div><button type="button" data-action="route-details" class="text-[10px] font-bold text-orange-600 dark:text-orange-400 hover:underline cursor-pointer shrink-0">التفاصيل</button></div>';
+    if (rec.calls && rec.calls.n > 0) extra += '<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:rgba(249,115,22,.12);color:' + ORANGE_TXT + ';font-size:10px;font-weight:700;">' + icon('phone', 'w-3 h-3') + enNum(rec.calls.n) + ' محاولات اتصال</span>';
+    if (st === 'الغاء' || st === 'إلغاء') extra += '<span style="font-size:10px;font-weight:700;color:#ef4444;">ملغاة</span>';
+    if (st === 'مؤجل') extra += '<span style="font-size:10px;font-weight:700;color:#d97706;">مؤجلة</span>';
+    out += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;"><div style="display:flex;align-items:center;gap:6px;min-width:0;">' + extra + '</div>' +
+      '<button type="button" data-action="route-details" style="font-size:10px;font-weight:700;color:' + ORANGE_TXT + ';background:none;border:0;padding:0;cursor:pointer;flex-shrink:0;">التفاصيل</button></div>';
     return out;
   }
   function _toggleRouteDetails(card) {
@@ -192,7 +197,7 @@
     }
 
     if (canRoute) {
-      html += '<div class="pt-1.5 border-t border-border-subtle/70"><div data-route-line data-sid="' + escHtml(sid) + '" class="min-h-[30px]"></div><div data-route-details class="hidden"></div></div>';
+      html += '<div class="pt-1.5 border-t border-border-subtle/70"><div data-route-line data-sid="' + escHtml(sid) + '"></div><div data-route-details class="hidden"></div></div>';
     }
     if (isMonitorRole) {
       html += '<div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1.5 border-t border-border-subtle text-[11px]">';
