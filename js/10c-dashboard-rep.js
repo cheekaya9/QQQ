@@ -156,11 +156,12 @@
   }
 
   function _dailyToSortVal(d) {
-    var parts = d.split('/');
-    if (parts.length !== 3) return 0;
-    var day = parseInt(parts[0], 10) || 0;
-    var month = parseInt(parts[1], 10) || 0;
-    var year = parseInt(parts[2], 10) || 0;
+    // Accepts "9-12-2026", "9/12/2026" and names with a prefix such as "الاربع 9-12-2026".
+    var m = String(d || '').match(/(\d{1,2})\D+(\d{1,2})\D+(\d{4})/);
+    if (!m) return 0;
+    var day = parseInt(m[1], 10) || 0;
+    var month = parseInt(m[2], 10) || 0;
+    var year = parseInt(m[3], 10) || 0;
     return year * 10000 + month * 100 + day;
   }
 
