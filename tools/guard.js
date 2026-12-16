@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // فحوص حماية قبل النشر (لا تغيّر أي كود):
 //  1) مفاتيح الأعمدة العربية المستخدمة في js/ يجب أن تبقى موجودة كما في tools/keys.baseline.json
+//     وكل مفتاح عربي يجب أن يكون عموداً في قاعدة البيانات (tools/db-columns.json) أو تسمية معروفة (tools/non-column-keys.json)
 //  2) ترميز سليم: لا رمز استبدال U+FFFD ولا نص عربي مكسور (Ø/Ù/Ã/â€) في الملفات
 //  3) الملفات المحمية لا تتغير إلا بعد موافقة صريحة (tools/protected.sha256.json)
 // التحديث بعد الموافقة فقط:  node tools/guard.js --update-baseline  |  --update-protected
@@ -44,6 +45,14 @@ if (UPDATE_KEYS || !fs.existsSync(KEYS_FILE)) {
   const added = sortedKeys.filter((k) => !baseline.includes(k));
   missing.forEach((k) => failures.push('مفتاح عربي اختفى من الكود: «' + k + '»'));
   if (added.length) notes.push('مفاتيح عربية جديدة (غير مرجعية بعد): ' + added.join(' | '));
+}
+
+// 1ب) كل مفتاح عربي يجب أن يكون عموداً في قاعدة البيانات (tools/db-columns.json)
+// أو قيمة معروفة غير عمود (tools/non-column-keys.json: حالات وتسميات)، وإلا فهو خطأ كتابة أو عمود غير موجود
+const DB_COLS = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, "tools", "db-columns.json"), "utf8")));
+const NON_COLS = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, "tools", "non-column-keys.json"), "utf8")));
+for (const k of sortedKeys) {
+  if (!DB_COLS.has(k) && !NON_COLS.has(k)) failures.push("مفتاح عربي غير موجود في قاعدة البيانات ولا في قائمة التسميات: «" + k + "»");
 }
 
 // 2) ترميز
