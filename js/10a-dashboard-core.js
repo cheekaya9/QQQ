@@ -800,6 +800,8 @@
           D.formGpsRequired = (val === 'rep');
           var gpsChk = document.querySelector('[data-form-gps-required]');
           if (gpsChk) gpsChk.checked = D.formGpsRequired;
+          var gpsWrap = document.querySelector('[data-form-gps-wrap]');
+          if (gpsWrap) gpsWrap.style.display = val === 'rep' ? '' : 'none';
           var hidden = document.querySelector('[data-form-role]');
           if (hidden) hidden.value = val;
           var trig = document.querySelector('[data-cs-trigger="form-role"] span.truncate');
