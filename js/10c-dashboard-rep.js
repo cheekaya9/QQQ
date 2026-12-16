@@ -1049,7 +1049,7 @@
     h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-main border border-border-strong rounded-lg hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer" title="' + (D.actionsHidden ? 'إظهار الأزرار' : 'إخفاء الأزرار') + '">' + (D.actionsHidden ? icon('eye', 'w-4 h-4') : icon('eye-off', 'w-4 h-4')) + '</button>';
     h += '</div>';
 
-    h += '<div class="grid ' + (isFollower ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2') + ' gap-1 sm:gap-1.5">';
+    h += '<div class="grid ' + (isFollower ? 'grid-cols-3' : 'grid-cols-2') + ' gap-1 sm:gap-1.5">';
     var archActive = D.repArchiveFilter === 'نشطة';
     var archLabel = archActive ? 'نشطة' : 'مؤرشفة';
     var archCount = archActive ? archiveActive : archiveArchived;
