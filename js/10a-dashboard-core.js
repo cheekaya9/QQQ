@@ -127,6 +127,7 @@
     if (!user || user.role !== 'follower' || user.id === 'demo-rep') return;
     try {
       var r = await supabaseClient.rpc('follower_daily_summary');
+      D._diagSummary = r.error ? ('error: ' + (r.error.message || r.error.code || '')) : (Array.isArray(r.data) ? ('rows ' + r.data.length) : 'not array');
       if (r.error || !Array.isArray(r.data)) return;
       var map = {}, countMap = {}, archived = new Set();
       r.data.forEach(function(row) {
@@ -141,7 +142,7 @@
       D.adminDailyCounts = countMap;
       D.archivedDailies = archived;
       D.dailyOptions = Object.keys(map);
-    } catch(e) {}
+    } catch(e) { D._diagSummary = 'exception: ' + (e && e.message ? e.message : String(e)); }
   }
   function _followerActiveDaily() {
     return D._followerLoadedDaily || (D.filters && D.filters.daily) || D.exportDaily || D.callDaily || '';
@@ -159,7 +160,12 @@
     // Summary and daily rows are independent: run them in parallel to save a round trip.
     var summaryP = Promise.resolve(_fetchFollowerSummary()).catch(function() {});
     var dailyP = _loadFollowerDaily(_followerActiveDaily(), hideLoading);
-    await Promise.all([summaryP, dailyP]);
+    var dailyErr = null;
+    await Promise.all([summaryP, dailyP.catch(function(e) { dailyErr = e; })]);
+    // TEMPORARY DIAGNOSTIC (remove after cause is found)
+    try {
+      Toast.info('تشخيص: ملخص=' + (D._diagSummary || '-') + ' | أيام=' + Object.keys(D.followerSummary || {}).length + ' | شحنات=' + (D.shipments || []).length + ' | يومية=' + (_followerActiveDaily() || '-') + (dailyErr ? ' | خطأ الشحنات: ' + (dailyErr.message || dailyErr) : ''));
+    } catch (e) {}
   }
   function _followerSelectDaily(daily) {
     _renderDashboardMain();
