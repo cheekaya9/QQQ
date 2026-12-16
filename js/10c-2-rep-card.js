@@ -4,107 +4,44 @@
    SECTION 10c-2: REP / FOLLOWER — SHIPMENT CARDS & LISTS
    ================================================================ */
 
-  // ---- Sender: shipment route (timeline) ----
-  function _routeStatusLabel(v) {
-    var t = String(v || '').trim();
-    var map = { 'تم': 'تم الاستلام', 'قيد التوصيل': 'قيد التوصيل', 'قيد': 'قيد', 'مؤجل': 'مؤجلة', 'الغاء': 'ملغاة', 'إلغاء': 'ملغاة', 'شحن': 'شحن' };
-    return map[t] || t || 'بدون حالة';
-  }
-  function _routeTime(at) {
-    if (!at) return '';
-    var d = new Date(at);
-    if (isNaN(d.getTime())) return '';
-    return enNum(d.toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }));
-  }
-  function _routeHtml(rec) {
-    var st = String(rec.status || '').trim();
-    var items = [];
-    if (rec.rep) items.push({ kind: 'rep', title: 'المندوب: ' + rec.rep });
-    var evs = (rec.events || []).slice().sort(function(a, b) { return String(a.at).localeCompare(String(b.at)); });
-    evs.forEach(function(e) {
-      if (e.kind === 'added') items.push({ kind: 'added', title: 'تم إدخال الشحنة', time: _routeTime(e.at) });
-      else items.push({ kind: 'status', title: 'الحالة: ' + _routeStatusLabel(e.status), time: _routeTime(e.at) });
-    });
-    if (rec.calls && rec.calls.n > 0) {
-      items.push({ kind: 'calls', title: 'محاولات الاتصال', time: _routeTime(rec.calls.last), badge: enNum(rec.calls.n) + (rec.calls.n === 1 ? ' محاولة' : ' محاولات') });
-    }
-    var finalStatuses = ['تم', 'الغاء', 'إلغاء'];
-    if (st === '') items.push({ kind: 'current', title: 'في المخزن' });
-    else if (!finalStatuses.includes(st)) {
-      items.push({ kind: 'todo', title: 'تم الاستلام' });
-    }
-    if (items.length === 0) return '<div class="text-[11px] text-text-muted mt-2">لا يوجد سجل لهذه الشحنة بعد.</div>';
-    var out = '<ol class="relative m-0 p-0 list-none mt-2">';
-    items.forEach(function(it, i) {
-      var last = i === items.length - 1;
-      var nextDone = !last && items[i + 1].kind !== 'todo';
-      var dot = 'bg-emerald-500 border-emerald-500';
-      if (it.kind === 'current') dot = 'bg-amber-500 border-amber-500 ring-4 ring-amber-500/20';
-      else if (it.kind === 'todo') dot = 'bg-bg-surface border-border-strong';
-      else if (it.kind === 'rep') dot = 'bg-primary border-primary';
-      out += '<li class="relative pr-6 ' + (last ? '' : 'pb-3') + '">';
-      if (!last) out += '<span class="absolute right-[5px] top-3.5 bottom-0 w-0.5 ' + (nextDone ? 'bg-emerald-500/60' : 'bg-border-subtle') + '"></span>';
-      out += '<span class="absolute right-0 top-1 w-3 h-3 rounded-full border-2 ' + dot + '"></span>';
-      out += '<div class="text-[12px] font-bold ' + (it.kind === 'todo' ? 'text-text-muted' : 'text-text-main') + '">' + escHtml(it.title);
-      if (it.badge) out += ' <span class="inline-block align-middle mr-1 px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 text-[10px] font-bold">' + escHtml(it.badge) + '</span>';
-      out += '</div>';
-      if (it.time) out += '<div class="text-[10px] text-text-muted tabular-nums" dir="ltr">' + escHtml(it.time) + '</div>';
-      out += '</li>';
-    });
-    out += '</ol>';
-    out += '<p class="text-[10px] text-text-muted mt-2">يُعرض سجل آخر 30 يوماً فقط.</p>';
-    return out;
-  }
-  var ST_QUEUE = 'قيد', ST_OUT = 'قيد التوصيل', ST_DONE = 'تم';
-  function _routeReached(rec) {
-    var st = String(rec.status || '').trim();
-    var seen = [st];
-    (rec.events || []).forEach(function(e) { if (e.kind === 'status') seen.push(String(e.status || '').trim()); });
-    var has = function(v) { return seen.indexOf(v) !== -1; };
-    return [true, !!rec.rep, has(ST_QUEUE), has(ST_OUT), has(ST_DONE)];
-  }
-  // Inline styles on purpose: the prebuilt vendor/tailwind.css does not contain every utility (grid-cols-5, border-dotted, ring-*, ...).
+  // ---- Sender: shipment route (compact stepper inside the card) ----
+  // Inline styles on purpose: vendor/tailwind.css is prebuilt and lacks some utilities.
+  var ROUTE_FINAL = { 'تم': ['تم الاستلام', '#f97316'], 'تعديل سعر': ['جزئي', '#f59e0b'], 'شحن': ['شحن', '#3b82f6'], 'الغاء': ['ملغاة', '#ef4444'], 'إلغاء': ['ملغاة', '#ef4444'], 'مؤجل': ['مؤجلة', '#d97706'] };
   function _routeLineHtml(rec) {
     var ORANGE = '#f97316', GRAY = '#cbd5e1', GRAY_TXT = '#94a3b8', ORANGE_TXT = '#ea580c';
     var st = String(rec.status || '').trim();
-    var labels = ['في المخزن', 'المندوب', 'قيد', 'قيد التوصيل', 'تم الاستلام'];
-    var reached = _routeReached(rec);
-    var cur = 0;
-    reached.forEach(function(v, i) { if (v) cur = i; });
-    if (st === '') cur = reached[1] ? 1 : 0;
-    var isDone = st === ST_DONE;
+    var hasRep = !!String(rec.rep || '').trim();
+    var first = hasRep ? 'المندوب' : 'مخزن';
+    var fin = ROUTE_FINAL[st];
+    var stages = [{ label: first }, { label: 'قيد التوصيل' }, { label: fin ? fin[0] : 'تم الاستلام' }];
+    var cur;
+    if (fin) { stages[0].state = 'done'; stages[1].state = 'done'; stages[2].state = 'current'; stages[2].color = fin[1]; cur = 2; }
+    else if (st === 'قيد التوصيل') { stages[0].state = 'done'; stages[1].state = 'current'; cur = 1; }
+    else if (st === '' && !hasRep) { stages[0].state = 'current'; cur = 0; }
+    else { stages[0].state = hasRep ? 'done' : 'current'; if (hasRep) { stages[1].state = 'current'; cur = 1; } else cur = 0; }
+    for (var k = 0; k < stages.length; k++) { if (!stages[k].state) stages[k].state = 'todo'; }
     var check = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
     var truck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>';
     var nodes = '', lbls = '';
-    for (var i = 0; i < labels.length; i++) {
-      var isCur = i === cur && !isDone;
-      var nst, inner;
-      if (isCur) { nst = 'background:transparent;border:2px solid ' + ORANGE + ';color:' + ORANGE + ';box-shadow:0 0 0 4px rgba(249,115,22,.2);'; inner = truck; }
-      else if (reached[i]) { nst = 'background:' + ORANGE + ';border:2px solid ' + ORANGE + ';color:#fff;'; inner = check; }
+    for (var i = 0; i < stages.length; i++) {
+      var sg = stages[i], color = sg.color || ORANGE, nst, inner;
+      if (sg.state === 'current') { nst = 'background:transparent;border:2px solid ' + color + ';color:' + color + ';box-shadow:0 0 0 4px rgba(249,115,22,.2);'; inner = (i === 1 && !fin) || (i === 0) ? truck : check; if (fin) inner = check; }
+      else if (sg.state === 'done') { nst = 'background:' + ORANGE + ';border:2px solid ' + ORANGE + ';color:#fff;'; inner = check; }
       else { nst = 'background:transparent;border:2px solid ' + GRAY + ';color:' + GRAY_TXT + ';'; inner = check; }
-      var seg = (i < labels.length - 1)
-        ? '<span style="position:absolute;top:50%;right:50%;width:100%;border-top:2px dotted ' + (reached[i + 1] ? ORANGE : GRAY) + ';"></span>'
+      var seg = (i < stages.length - 1)
+        ? '<span style="position:absolute;top:50%;right:50%;width:100%;border-top:2px dotted ' + (stages[i + 1].state === 'todo' ? GRAY : (stages[i + 1].color || ORANGE)) + ';"></span>'
         : '';
       nodes += '<div style="position:relative;display:flex;align-items:center;justify-content:center;height:30px;">' + seg +
         '<span style="position:relative;z-index:1;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;' + nst + '">' + inner + '</span></div>';
-      var lst = isCur ? 'color:' + ORANGE_TXT + ';font-weight:700;' : (reached[i] ? 'color:inherit;font-weight:600;' : 'color:' + GRAY_TXT + ';');
-      lbls += '<div style="text-align:center;font-size:10px;line-height:1.25;margin-top:4px;' + lst + '">' + labels[i] + '</div>';
+      var lst = sg.state === 'current' ? 'color:' + (fin ? color : ORANGE_TXT) + ';font-weight:700;' : (sg.state === 'done' ? 'color:inherit;font-weight:600;' : 'color:' + GRAY_TXT + ';');
+      lbls += '<div style="text-align:center;font-size:10px;line-height:1.25;margin-top:4px;' + lst + '">' + sg.label + '</div>';
     }
-    var out = '<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));">' + nodes + '</div>' +
-      '<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));">' + lbls + '</div>';
-    var extra = '';
-    if (rec.calls && rec.calls.n > 0) extra += '<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:rgba(249,115,22,.12);color:' + ORANGE_TXT + ';font-size:10px;font-weight:700;">' + icon('phone', 'w-3 h-3') + enNum(rec.calls.n) + ' محاولات اتصال</span>';
-    if (st === 'الغاء' || st === 'إلغاء') extra += '<span style="font-size:10px;font-weight:700;color:#ef4444;">ملغاة</span>';
-    if (st === 'مؤجل') extra += '<span style="font-size:10px;font-weight:700;color:#d97706;">مؤجلة</span>';
-    out += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;"><div style="display:flex;align-items:center;gap:6px;min-width:0;">' + extra + '</div>' +
-      '<button type="button" data-action="route-details" style="font-size:10px;font-weight:700;color:' + ORANGE_TXT + ';background:none;border:0;padding:0;cursor:pointer;flex-shrink:0;">التفاصيل</button></div>';
+    var out = '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));">' + nodes + '</div>' +
+      '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));">' + lbls + '</div>';
+    if (rec.calls && rec.calls.n > 0) {
+      out += '<div style="margin-top:6px;"><span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:rgba(249,115,22,.12);color:' + ORANGE_TXT + ';font-size:10px;font-weight:700;">' + icon('phone', 'w-3 h-3') + enNum(rec.calls.n) + ' محاولات اتصال</span></div>';
+    }
     return out;
-  }
-  function _toggleRouteDetails(card) {
-    var d = card.querySelector('[data-route-details]');
-    if (!d) return;
-    d.classList.toggle('hidden');
-    d.classList.toggle('mt-2', !d.classList.contains('hidden'));
   }
   async function _loadRouteLines() {
     var nodes = Array.prototype.slice.call(document.querySelectorAll('[data-route-line]'));
@@ -118,16 +55,12 @@
       var map = {};
       (Array.isArray(r.data) ? r.data : []).forEach(function(x) { map[String(x.sid)] = x; });
       nodes.forEach(function(n) {
-        var id = n.getAttribute('data-sid');
-        var rec = map[id];
-        var card = n.closest('[data-shipment-id]');
-        if (!rec) { n.innerHTML = '<span class="text-[10px] text-text-muted">لا يوجد سجل لهذه الشحنة</span>'; return; }
+        var rec = map[n.getAttribute('data-sid')];
+        if (!rec) { n.innerHTML = '<span style="font-size:10px;color:#94a3b8;">لا يوجد سجل لهذه الشحنة</span>'; return; }
         n.innerHTML = _routeLineHtml(rec);
-        var d = card && card.querySelector('[data-route-details]');
-        if (d) d.innerHTML = _routeHtml(rec);
       });
     } catch (e) {
-      nodes.forEach(function(n) { n.innerHTML = '<span class="text-[10px] text-red-500">تعذر تحميل خط السير</span>'; });
+      nodes.forEach(function(n) { n.innerHTML = '<span style="font-size:10px;color:#ef4444;">تعذر تحميل خط السير</span>'; });
     }
   }
   function _renderShipmentCard(s, opts) {
@@ -197,7 +130,7 @@
     }
 
     if (canRoute) {
-      html += '<div class="pt-1.5 border-t border-border-subtle/70"><div data-route-line data-sid="' + escHtml(sid) + '"></div><div data-route-details class="hidden"></div></div>';
+      html += '<div class="pt-1.5 border-t border-border-subtle/70"><div data-route-line data-sid="' + escHtml(sid) + '"></div></div>';
     }
     if (isMonitorRole) {
       html += '<div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1.5 border-t border-border-subtle text-[11px]">';
@@ -691,7 +624,6 @@ h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-ma
           else if (action === 'call') _handleCall(shipment);
           else if (action === 'whatsapp') _handleWA(shipment);
           else if (action === 'map-options') _showMapOptionsDialog(shipment);
-          else if (action === 'route-details') _toggleRouteDetails(card);
         });
       });
     });
