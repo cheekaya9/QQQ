@@ -70,21 +70,29 @@
     var cur = 0;
     reached.forEach(function(v, i) { if (v) cur = i; });
     if (st === '') cur = reached[1] ? 1 : 0;
+    var isDone = st === ST_DONE;
+    var check = '<svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+    var truck = '<svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>';
     var cells = '', lbls = '';
     for (var i = 0; i < labels.length; i++) {
-      var isCur = i === cur && st !== ST_DONE;
-      var dot = isCur ? 'bg-amber-500 ring-2 ring-amber-500/25' : (reached[i] ? 'bg-emerald-500' : 'bg-border-strong');
-      var seg = (i < labels.length - 1) ? '<span class="absolute top-1/2 right-1/2 w-full h-0.5 -translate-y-1/2 ' + (reached[i + 1] ? 'bg-emerald-500' : 'bg-border-subtle') + '"></span>' : '';
-      cells += '<div class="relative h-3 flex items-center justify-center">' + seg + '<span class="relative w-2.5 h-2.5 rounded-full ' + dot + '"></span></div>';
-      var lc = isCur ? 'text-amber-600 dark:text-amber-400 font-bold' : (reached[i] ? 'text-text-main' : 'text-text-muted');
-      lbls += '<div class="text-[9px] leading-tight text-center ' + lc + '">' + labels[i] + '</div>';
+      var isCur = i === cur && !isDone;
+      var nodeCls, inner;
+      if (isCur) { nodeCls = 'bg-bg-surface border-orange-500 text-orange-500 ring-4 ring-orange-500/20'; inner = truck; }
+      else if (reached[i]) { nodeCls = 'bg-orange-500 border-orange-500 text-white'; inner = check; }
+      else { nodeCls = 'bg-bg-surface border-border-strong text-text-muted'; inner = check; }
+      var seg = (i < labels.length - 1)
+        ? '<span class="absolute top-1/2 right-1/2 w-full -translate-y-1/2 border-t-2 border-dotted ' + (reached[i + 1] ? 'border-orange-500' : 'border-border-strong') + '"></span>'
+        : '';
+      cells += '<div class="relative flex justify-center">' + seg + '<span class="relative z-[1] w-7 h-7 rounded-full border-2 flex items-center justify-center ' + nodeCls + '">' + inner + '</span></div>';
+      var lc = isCur ? 'text-orange-600 dark:text-orange-400 font-bold' : (reached[i] ? 'text-text-main font-semibold' : 'text-text-muted');
+      lbls += '<div class="text-[10px] leading-tight text-center mt-1 ' + lc + '">' + labels[i] + '</div>';
     }
-    var out = '<div class="grid grid-cols-5 gap-0">' + cells + '</div><div class="grid grid-cols-5 gap-0 mt-1">' + lbls + '</div>';
+    var out = '<div class="grid grid-cols-5 gap-0">' + cells + '</div><div class="grid grid-cols-5 gap-0">' + lbls + '</div>';
     var extra = '';
-    if (rec.calls && rec.calls.n > 0) extra += '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 text-[10px] font-bold">' + icon('phone', 'w-3 h-3') + enNum(rec.calls.n) + '</span>';
+    if (rec.calls && rec.calls.n > 0) extra += '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-500/10 text-orange-600 dark:text-orange-400 text-[10px] font-bold">' + icon('phone', 'w-3 h-3') + enNum(rec.calls.n) + ' محاولات اتصال</span>';
     if (st === 'الغاء' || st === 'إلغاء') extra += '<span class="text-[10px] font-bold text-red-500">ملغاة</span>';
     if (st === 'مؤجل') extra += '<span class="text-[10px] font-bold text-amber-600 dark:text-amber-400">مؤجلة</span>';
-    out += '<div class="flex items-center justify-between gap-2 mt-1.5"><div class="flex items-center gap-1.5 min-w-0">' + extra + '</div><button type="button" data-action="route-details" class="text-[10px] font-bold text-primary hover:underline cursor-pointer shrink-0">التفاصيل</button></div>';
+    out += '<div class="flex items-center justify-between gap-2 mt-1.5"><div class="flex items-center gap-1.5 min-w-0">' + extra + '</div><button type="button" data-action="route-details" class="text-[10px] font-bold text-orange-600 dark:text-orange-400 hover:underline cursor-pointer shrink-0">التفاصيل</button></div>';
     return out;
   }
   function _toggleRouteDetails(card) {
