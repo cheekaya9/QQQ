@@ -15,7 +15,7 @@
     var fin = ROUTE_FINAL[st];
     var stages = [{ label: first }, { label: 'قيد التوصيل' }, { label: fin ? fin[0] : 'تم الاستلام' }];
     var cur;
-    if (fin) { stages[0].state = 'done'; stages[1].state = 'done'; stages[2].state = 'current'; stages[2].color = fin[1]; cur = 2; }
+    if (fin) { stages[0].state = 'done'; stages[1].state = 'done'; stages[2].state = 'done'; stages[2].color = fin[1]; cur = 2; }
     else if (st === 'قيد التوصيل') { stages[0].state = 'done'; stages[1].state = 'current'; cur = 1; }
     else if (st === '' && !hasRep) { stages[0].state = 'current'; cur = 0; }
     else { stages[0].state = hasRep ? 'done' : 'current'; if (hasRep) { stages[1].state = 'current'; cur = 1; } else cur = 0; }
@@ -26,7 +26,7 @@
     for (var i = 0; i < stages.length; i++) {
       var sg = stages[i], color = sg.color || ORANGE, nst, inner;
       if (sg.state === 'current') { nst = 'background:transparent;border:2px solid ' + color + ';color:' + color + ';box-shadow:0 0 0 4px rgba(249,115,22,.2);'; inner = (i === 1 && !fin) || (i === 0) ? truck : check; if (fin) inner = check; }
-      else if (sg.state === 'done') { nst = 'background:' + ORANGE + ';border:2px solid ' + ORANGE + ';color:#fff;'; inner = check; }
+      else if (sg.state === 'done') { nst = 'background:' + color + ';border:2px solid ' + color + ';color:#fff;'; inner = check; }
       else { nst = 'background:transparent;border:2px solid ' + GRAY + ';color:' + GRAY_TXT + ';'; inner = check; }
       var seg = (i < stages.length - 1)
         ? '<span style="position:absolute;top:50%;right:50%;width:100%;border-top:2px dotted ' + (stages[i + 1].state === 'todo' ? GRAY : (stages[i + 1].color || ORANGE)) + ';"></span>'
