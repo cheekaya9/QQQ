@@ -862,42 +862,7 @@
       });
 
       var showFormBtn = document.querySelector('[data-show-user-form]');
-      if (showFormBtn) showFormBtn.addEventListener('click', function() { _resetUserForm(); D.showUserForm = true; _renderAdminTabPanel(); });
-
-      document.querySelectorAll('[data-cancel-user-form]').forEach(function(b) { b.addEventListener('click', function() { _resetUserForm(); _renderAdminTabPanel(); }); });
-
-      var toggleUserFormPw = document.querySelector('[data-toggle-user-form-pw]');
-      if (toggleUserFormPw) {
-        toggleUserFormPw.addEventListener('click', function() {
-          var pwInp = document.querySelector('[data-form-password]');
-          if (!pwInp) return;
-          var isHidden = pwInp.type === 'password';
-          pwInp.type = isHidden ? 'text' : 'password';
-          this.innerHTML = isHidden ? icon('eye-off', 'w-4 h-4') : icon('eye', 'w-4 h-4');
-        });
-      }
-
-      var userForm = document.querySelector('[data-user-form]');
-      if (userForm) {
-        userForm.addEventListener('submit', function(e) {
-          e.preventDefault();
-          var uEl = document.querySelector('[data-form-username]');
-          var pEl = document.querySelector('[data-form-phone]');
-          var eEl = document.querySelector('[data-form-email]');
-          var pwEl = document.querySelector('[data-form-password]');
-          var rEl = document.querySelector('[data-form-role]');
-          var aEl = document.querySelector('[data-form-approved]');
-          var gEl = document.querySelector('[data-form-gps-required]');
-          D.formUsername = uEl ? uEl.value : '';
-          D.formPhone = pEl ? pEl.value : '';
-          D.formEmail = eEl ? eEl.value : '';
-          D.formPassword = pwEl ? pwEl.value : '';
-          D.formRole = rEl ? rEl.value : D.formRole;
-          D.formApproved = aEl ? aEl.checked : true;
-          D.formGpsRequired = gEl ? gEl.checked : (D.formRole === 'rep');
-          _handleSaveUser(e);
-        });
-      }
+      if (showFormBtn) showFormBtn.addEventListener('click', function() { _resetUserForm(); _openUserModal(); });
 
       var usersSearch = document.querySelector('[data-users-search]');
       if (usersSearch) { var _uST; usersSearch.addEventListener('input', function() { var self = this; D.usersSearchQuery = self.value; clearTimeout(_uST); _uST = setTimeout(function() { _renderAdminTabPanel(); var el = document.querySelector('[data-users-search]'); if (el) { el.focus(); el.setSelectionRange(self.value.length, self.value.length); } }, 250); }); }

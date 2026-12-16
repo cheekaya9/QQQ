@@ -172,6 +172,7 @@
         Toast.success('تم إنشاء حساب المندوب الجديد بنجاح');
       }
       _resetUserForm();
+      _closeDialog();
       await _fetchUsers();
       _renderDashboardMain();
     } catch(e) { Toast.error('فشلت العملية: ' + (e.message || 'خطأ غير معروف')); }
@@ -220,6 +221,108 @@
     }
   }
 
+  function _userModalHtml() {
+    var h = '';
+      h += '<form data-user-form class="space-y-4">';
+      h += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">';
+      h += '<div><label class="block text-xs font-bold text-text-muted mb-1">اسم المندوب (الكامل)</label><div class="relative"><span class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted pointer-events-none">' + icon('users', 'w-4 h-4') + '</span><input type="text" data-form-username value="' + escHtml(D.formUsername) + '"' + (D.editingUser ? ' readonly title="لا يمكن تغيير اسم الحساب"' : '') + ' class="w-full bg-bg-main text-sm text-text-main border border-border-strong rounded-xl pr-10 pl-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all' + (D.editingUser ? ' opacity-60 cursor-not-allowed' : '') + '" placeholder="أحمد علي محمد" required /></div></div>';
+      h += '<div><label class="block text-xs font-bold text-text-muted mb-1">رقم الموبايل</label><div class="relative"><span class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted pointer-events-none">' + icon('phone', 'w-4 h-4') + '</span><input type="tel" dir="ltr" data-form-phone value="' + escHtml(D.formPhone) + '" class="w-full bg-bg-main text-sm text-text-main border border-border-strong rounded-xl pr-10 pl-3 py-2.5 text-right focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all" placeholder="01xxxxxxxxx" required /></div></div>';
+      h += '<div><label class="block text-xs font-bold text-text-muted mb-1">البريد الإلكتروني <span class="font-normal opacity-75">(اختياري)</span></label><div class="relative"><span class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted pointer-events-none">' + icon('mail', 'w-4 h-4') + '</span><input type="email" dir="ltr" data-form-email value="' + escHtml(D.formEmail) + '" class="w-full bg-bg-main text-sm text-text-main border border-border-strong rounded-xl pr-10 pl-3 py-2.5 text-right focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all" placeholder="اختياري — rep@example.com" /></div></div>';
+      h += '<div><label class="block text-xs font-bold text-text-muted mb-1">' + (D.editingUser ? 'كلمة المرور الجديدة (اتركه فارغاً بعدم التعديل)' : 'كلمة المرور') + '</label><div class="relative"><span class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted pointer-events-none">' + icon('lock', 'w-4 h-4') + '</span><input type="password" dir="ltr" data-form-password value="' + escHtml(D.formPassword) + '" class="w-full bg-bg-main text-sm text-text-main border border-border-strong rounded-xl pr-10 pl-10 py-2.5 text-right focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all" placeholder="' + (D.editingUser ? 'بلا تغيير' : '••••••••') + '"' + (!D.editingUser ? ' required' : '') + ' /><button type="button" data-toggle-user-form-pw class="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-main transition-colors cursor-pointer">' + icon('eye', 'w-4 h-4') + '</button></div></div>';
+      h += '<div><label class="block text-xs font-bold text-text-muted mb-1">صلاحية الحساب</label>' + _renderCustomSelect({
+        id: 'form-role',
+        label: 'صلاحية الحساب',
+        iconName: 'shield',
+        value: D.formRole,
+        variant: 'field',
+        searchable: false,
+        hiddenInputAttr: 'data-form-role',
+        options: [
+          { value: 'rep', label: 'مندوب توصيل (rep)' },
+          { value: 'follower', label: 'متابعة (follower)' },
+          { value: 'sender', label: 'راسل / عميل (sender)' },
+          { value: 'admin', label: 'مدير النظام (admin)' }
+        ]
+      }) + '</div>';
+      h += '<div class="flex flex-col justify-center gap-2 pt-2 sm:pt-5"><label class="flex items-center gap-2 cursor-pointer select-none"><input type="checkbox" data-form-approved' + (D.formApproved ? ' checked' : '') + ' class="w-4 h-4 rounded border-border-strong text-primary bg-bg-main focus:ring-primary" /><span class="text-xs font-bold text-text-main">تفعيل الحساب مباشرة</span></label><label data-form-gps-wrap class="flex items-center gap-2 cursor-pointer select-none" style="' + (D.formRole === 'rep' ? '' : 'display:none') + '"><input type="checkbox" data-form-gps-required' + (D.formGpsRequired ? ' checked' : '') + ' class="w-4 h-4 rounded border-border-strong text-emerald-500 bg-bg-main focus:ring-emerald-500" /><span class="text-xs font-bold text-text-main">إجبار المندوب على تفعيل GPS لفتح الشحنات</span></label></div>';
+      h += '</div>';
+      if (D.editingUser) {
+        var _isAp = D.editingUser.approved !== false;
+        h += '<div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border-subtle">';
+        h += '<button type="button" data-modal-toggle-approve="' + escHtml(D.editingUser.id) + '" class="bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-bold py-2 px-3 rounded-xl text-xs transition-all cursor-pointer">' + (_isAp ? 'إيقاف الحساب' : 'تفعيل الحساب') + '</button>';
+        h += '<button type="button" data-modal-delete-user="' + escHtml(D.editingUser.id) + '" data-username="' + escHtml(D.editingUser.username || '') + '" class="bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/30 font-bold py-2 px-3 rounded-xl text-xs transition-all cursor-pointer">حذف الحساب</button>';
+        h += '</div>';
+      }
+      h += '<div class="flex justify-end gap-2 pt-2"><button type="button" data-cancel-user-form class="bg-bg-main border border-border-strong hover:bg-black/5 dark:hover:bg-white/5 text-text-main font-bold py-2 px-4 rounded-xl text-xs transition-all cursor-pointer">الغاء</button><button type="submit" class="bg-primary hover:bg-primary-hover text-white font-bold py-2 px-5 rounded-xl text-xs transition-all shadow-sm cursor-pointer">' + (D.editingUser ? 'تحديث البيانات' : 'إنشاء الحساب') + '</button></div>';
+      h += '</form>';
+    return h;
+  }
+
+  function _openUserModal() {
+    _showDialog(D.editingUser ? 'تعديل حساب: ' + (D.editingUser.username || '') : 'إنشاء حساب جديد', _userModalHtml());
+    _bindUserModalEvents();
+  }
+
+  function _closeUserModal() {
+    _resetUserForm();
+    _closeDialog();
+  }
+
+  function _bindUserModalEvents() {
+    var box = document.getElementById('dialog-container');
+    if (!box) return;
+    box.querySelectorAll('[data-cs-trigger]').forEach(function(btn) {
+      btn.addEventListener('click', function(e) { e.stopPropagation(); _openCustomSelect(this.getAttribute('data-cs-trigger'), this); });
+    });
+      document.querySelectorAll('[data-cancel-user-form]').forEach(function(b) { b.addEventListener('click', function() { _closeUserModal(); }); });
+
+      var toggleUserFormPw = document.querySelector('[data-toggle-user-form-pw]');
+      if (toggleUserFormPw) {
+        toggleUserFormPw.addEventListener('click', function() {
+          var pwInp = document.querySelector('[data-form-password]');
+          if (!pwInp) return;
+          var isHidden = pwInp.type === 'password';
+          pwInp.type = isHidden ? 'text' : 'password';
+          this.innerHTML = isHidden ? icon('eye-off', 'w-4 h-4') : icon('eye', 'w-4 h-4');
+        });
+      }
+
+      var userForm = document.querySelector('[data-user-form]');
+      if (userForm) {
+        userForm.addEventListener('submit', function(e) {
+          e.preventDefault();
+          var uEl = document.querySelector('[data-form-username]');
+          var pEl = document.querySelector('[data-form-phone]');
+          var eEl = document.querySelector('[data-form-email]');
+          var pwEl = document.querySelector('[data-form-password]');
+          var rEl = document.querySelector('[data-form-role]');
+          var aEl = document.querySelector('[data-form-approved]');
+          var gEl = document.querySelector('[data-form-gps-required]');
+          D.formUsername = uEl ? uEl.value : '';
+          D.formPhone = pEl ? pEl.value : '';
+          D.formEmail = eEl ? eEl.value : '';
+          D.formPassword = pwEl ? pwEl.value : '';
+          D.formRole = rEl ? rEl.value : D.formRole;
+          D.formApproved = aEl ? aEl.checked : true;
+          D.formGpsRequired = gEl ? gEl.checked : (D.formRole === 'rep');
+          _handleSaveUser(e);
+        });
+      }
+
+    var mTog = box.querySelector('[data-modal-toggle-approve]');
+    if (mTog) mTog.addEventListener('click', function() {
+      var u = D.editingUser; if (!u) return;
+      var cur = D.usersList.find(function(x) { return x.id === u.id; }) || u;
+      _closeUserModal(); _handleToggleApproved(cur);
+    });
+    var mDel = box.querySelector('[data-modal-delete-user]');
+    if (mDel) mDel.addEventListener('click', function() {
+      var u = D.editingUser; if (!u) return;
+      var id = u.id, nm = u.username || '';
+      _closeUserModal(); _handleDeleteUser(id, nm);
+    });
+  }
+
   function _startEditUser(u) {
     D.editingUser = u;
     D.formUsername = u.username || '';
@@ -230,7 +333,7 @@
     D.formApproved = u.approved !== false;
     D.formGpsRequired = u.tracking_enabled === true;
     D.showUserForm = true;
-    _renderDashboardMain();
+    _openUserModal();
   }
 
   function _renderAdminCallLogs() {
@@ -665,35 +768,6 @@
     h += '<button type="button" data-show-user-form class="flex items-center justify-center gap-2 bg-primary hover:bg-primary-hover text-white font-bold py-2.5 px-4 rounded-xl text-sm transition-all shadow-sm active:scale-[0.98] cursor-pointer">' + icon('user-plus', 'w-4 h-4') + ' إضافة حساب جديد</button>';
     h += '</div>';
 
-    if (D.showUserForm) {
-      h += '<div class="bg-bg-surface border border-primary/40 rounded-2xl p-5 shadow-md space-y-4 animate-fadeIn">';
-      h += '<div class="flex items-center justify-between border-b border-border-subtle pb-3"><h3 class="text-sm font-bold text-text-main flex items-center gap-2">' + (D.editingUser ? icon('edit-2', 'w-4 h-4 text-primary') + ' تعديل حساب: ' + escHtml(D.editingUser.username) : icon('user-plus', 'w-4 h-4 text-primary') + ' إنشاء حساب جديد') + '</h3><button type="button" data-cancel-user-form class="text-text-muted hover:text-text-main text-xs font-bold px-2 py-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer">الغاء</button></div>';
-      h += '<form data-user-form class="space-y-4">';
-      h += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">';
-      h += '<div><label class="block text-xs font-bold text-text-muted mb-1">اسم المندوب (الكامل)</label><div class="relative"><span class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted pointer-events-none">' + icon('users', 'w-4 h-4') + '</span><input type="text" data-form-username value="' + escHtml(D.formUsername) + '"' + (D.editingUser ? ' readonly title="لا يمكن تغيير اسم الحساب"' : '') + ' class="w-full bg-bg-main text-sm text-text-main border border-border-strong rounded-xl pr-10 pl-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all' + (D.editingUser ? ' opacity-60 cursor-not-allowed' : '') + '" placeholder="أحمد علي محمد" required /></div></div>';
-      h += '<div><label class="block text-xs font-bold text-text-muted mb-1">رقم الموبايل</label><div class="relative"><span class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted pointer-events-none">' + icon('phone', 'w-4 h-4') + '</span><input type="tel" dir="ltr" data-form-phone value="' + escHtml(D.formPhone) + '" class="w-full bg-bg-main text-sm text-text-main border border-border-strong rounded-xl pr-10 pl-3 py-2.5 text-right focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all" placeholder="01xxxxxxxxx" required /></div></div>';
-      h += '<div><label class="block text-xs font-bold text-text-muted mb-1">البريد الإلكتروني <span class="font-normal opacity-75">(اختياري)</span></label><div class="relative"><span class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted pointer-events-none">' + icon('mail', 'w-4 h-4') + '</span><input type="email" dir="ltr" data-form-email value="' + escHtml(D.formEmail) + '" class="w-full bg-bg-main text-sm text-text-main border border-border-strong rounded-xl pr-10 pl-3 py-2.5 text-right focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all" placeholder="اختياري — rep@example.com" /></div></div>';
-      h += '<div><label class="block text-xs font-bold text-text-muted mb-1">' + (D.editingUser ? 'كلمة المرور الجديدة (اتركه فارغاً بعدم التعديل)' : 'كلمة المرور') + '</label><div class="relative"><span class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted pointer-events-none">' + icon('lock', 'w-4 h-4') + '</span><input type="password" dir="ltr" data-form-password value="' + escHtml(D.formPassword) + '" class="w-full bg-bg-main text-sm text-text-main border border-border-strong rounded-xl pr-10 pl-10 py-2.5 text-right focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all" placeholder="' + (D.editingUser ? 'بلا تغيير' : '••••••••') + '"' + (!D.editingUser ? ' required' : '') + ' /><button type="button" data-toggle-user-form-pw class="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-main transition-colors cursor-pointer">' + icon('eye', 'w-4 h-4') + '</button></div></div>';
-      h += '<div><label class="block text-xs font-bold text-text-muted mb-1">صلاحية الحساب</label>' + _renderCustomSelect({
-        id: 'form-role',
-        label: 'صلاحية الحساب',
-        iconName: 'shield',
-        value: D.formRole,
-        variant: 'field',
-        searchable: false,
-        hiddenInputAttr: 'data-form-role',
-        options: [
-          { value: 'rep', label: 'مندوب توصيل (rep)' },
-          { value: 'follower', label: 'متابعة (follower)' },
-          { value: 'sender', label: 'راسل / عميل (sender)' },
-          { value: 'admin', label: 'مدير النظام (admin)' }
-        ]
-      }) + '</div>';
-      h += '<div class="flex flex-col justify-center gap-2 pt-2 sm:pt-5"><label class="flex items-center gap-2 cursor-pointer select-none"><input type="checkbox" data-form-approved' + (D.formApproved ? ' checked' : '') + ' class="w-4 h-4 rounded border-border-strong text-primary bg-bg-main focus:ring-primary" /><span class="text-xs font-bold text-text-main">تفعيل الحساب مباشرة</span></label><label data-form-gps-wrap class="flex items-center gap-2 cursor-pointer select-none" style="' + (D.formRole === 'rep' ? '' : 'display:none') + '"><input type="checkbox" data-form-gps-required' + (D.formGpsRequired ? ' checked' : '') + ' class="w-4 h-4 rounded border-border-strong text-emerald-500 bg-bg-main focus:ring-emerald-500" /><span class="text-xs font-bold text-text-main">إجبار المندوب على تفعيل GPS لفتح الشحنات</span></label></div>';
-      h += '</div>';
-      h += '<div class="flex justify-end gap-2 pt-2"><button type="button" data-cancel-user-form class="bg-bg-main border border-border-strong hover:bg-black/5 dark:hover:bg-white/5 text-text-main font-bold py-2 px-4 rounded-xl text-xs transition-all cursor-pointer">الغاء</button><button type="submit" class="bg-primary hover:bg-primary-hover text-white font-bold py-2 px-5 rounded-xl text-xs transition-all shadow-sm cursor-pointer">' + (D.editingUser ? 'تحديث البيانات' : 'إنشاء الحساب') + '</button></div>';
-      h += '</form></div>';
-    }
 
     var roleTabMap = { 'مدراء': 'admin', 'مناديب': 'rep', 'متابعة': 'follower', 'راسلين': 'sender' };
     var filteredUsers = D.usersList
