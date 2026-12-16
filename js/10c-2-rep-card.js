@@ -407,7 +407,7 @@
     h += '<div class="relative flex-1"><div class="absolute inset-y-0 right-0 flex items-center pr-2.5 pointer-events-none">' + icon('search', 'w-3.5 h-3.5 text-text-muted') + '</div>';
     h += '<input type="text" data-filter-search value="' + escHtml(D.filters.search) + '" class="w-full bg-bg-main text-text-main border border-border-strong rounded-lg pr-8 pl-2.5 py-1.5 text-xs focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors text-right" placeholder="بحث بالاسم، الهاتف، الكود..." />';
     h += '</div>';
-    h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-main border border-border-strong rounded-lg hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer" title="' + (D.actionsHidden ? 'إظهار الأزرار' : 'إخفاء الأزرار') + '">' + (D.actionsHidden ? icon('eye', 'w-4 h-4') : icon('eye-off', 'w-4 h-4')) + '</button>';
+    h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-main border border-border-strong rounded-lg hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer' + (D.actionsHidden ? ' animate-pulse border-primary text-primary' : '') + '" title="' + (D.actionsHidden ? 'إظهار الأزرار' : 'إخفاء الأزرار') + '">' + (D.actionsHidden ? icon('eye', 'w-4 h-4') : icon('eye-off', 'w-4 h-4')) + '</button>';
     h += '</div>';
 
     h += '<div class="grid ' + (isFollower ? 'grid-cols-3' : 'grid-cols-2') + ' gap-1 sm:gap-1.5">';
