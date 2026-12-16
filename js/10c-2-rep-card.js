@@ -55,28 +55,68 @@
     out += '<p class="text-[10px] text-text-muted mt-2">يُعرض سجل آخر 30 يوماً فقط.</p>';
     return out;
   }
-  async function _toggleShipmentRoute(sid, card) {
-    var slot = card.querySelector('[data-route-slot]');
-    var btn = card.querySelector('[data-action="route"]');
-    if (!slot) return;
-    if (!slot.classList.contains('hidden')) {
-      slot.classList.add('hidden');
-      if (btn) btn.setAttribute('aria-expanded', 'false');
-      return;
+  var ST_QUEUE = 'قيد', ST_OUT = 'قيد التوصيل', ST_DONE = 'تم';
+  function _routeReached(rec) {
+    var st = String(rec.status || '').trim();
+    var seen = [st];
+    (rec.events || []).forEach(function(e) { if (e.kind === 'status') seen.push(String(e.status || '').trim()); });
+    var has = function(v) { return seen.indexOf(v) !== -1; };
+    return [true, !!rec.rep, has(ST_QUEUE), has(ST_OUT), has(ST_DONE)];
+  }
+  function _routeLineHtml(rec) {
+    var st = String(rec.status || '').trim();
+    var labels = ['في المخزن', 'المندوب', 'قيد', 'قيد التوصيل', 'تم الاستلام'];
+    var reached = _routeReached(rec);
+    var cur = 0;
+    reached.forEach(function(v, i) { if (v) cur = i; });
+    if (st === '') cur = reached[1] ? 1 : 0;
+    var cells = '', lbls = '';
+    for (var i = 0; i < labels.length; i++) {
+      var isCur = i === cur && st !== ST_DONE;
+      var dot = isCur ? 'bg-amber-500 ring-2 ring-amber-500/25' : (reached[i] ? 'bg-emerald-500' : 'bg-border-strong');
+      var seg = (i < labels.length - 1) ? '<span class="absolute top-1/2 right-1/2 w-full h-0.5 -translate-y-1/2 ' + (reached[i + 1] ? 'bg-emerald-500' : 'bg-border-subtle') + '"></span>' : '';
+      cells += '<div class="relative h-3 flex items-center justify-center">' + seg + '<span class="relative w-2.5 h-2.5 rounded-full ' + dot + '"></span></div>';
+      var lc = isCur ? 'text-amber-600 dark:text-amber-400 font-bold' : (reached[i] ? 'text-text-main' : 'text-text-muted');
+      lbls += '<div class="text-[9px] leading-tight text-center ' + lc + '">' + labels[i] + '</div>';
     }
-    slot.classList.remove('hidden');
-    if (btn) btn.setAttribute('aria-expanded', 'true');
-    slot.innerHTML = '<div class="text-[11px] text-text-muted mt-2">جاري تحميل خط السير...</div>';
+    var out = '<div class="grid grid-cols-5 gap-0">' + cells + '</div><div class="grid grid-cols-5 gap-0 mt-1">' + lbls + '</div>';
+    var extra = '';
+    if (rec.calls && rec.calls.n > 0) extra += '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 text-[10px] font-bold">' + icon('phone', 'w-3 h-3') + enNum(rec.calls.n) + '</span>';
+    if (st === 'الغاء' || st === 'إلغاء') extra += '<span class="text-[10px] font-bold text-red-500">ملغاة</span>';
+    if (st === 'مؤجل') extra += '<span class="text-[10px] font-bold text-amber-600 dark:text-amber-400">مؤجلة</span>';
+    out += '<div class="flex items-center justify-between gap-2 mt-1.5"><div class="flex items-center gap-1.5 min-w-0">' + extra + '</div><button type="button" data-action="route-details" class="text-[10px] font-bold text-primary hover:underline cursor-pointer shrink-0">التفاصيل</button></div>';
+    return out;
+  }
+  function _toggleRouteDetails(card) {
+    var d = card.querySelector('[data-route-details]');
+    if (!d) return;
+    d.classList.toggle('hidden');
+    d.classList.toggle('mt-2', !d.classList.contains('hidden'));
+  }
+  async function _loadRouteLines() {
+    var nodes = Array.prototype.slice.call(document.querySelectorAll('[data-route-line]'));
+    if (!nodes.length) return;
+    var ids = [];
+    nodes.forEach(function(n) { var id = n.getAttribute('data-sid'); if (id && ids.indexOf(id) === -1) ids.push(id); });
+    ids = ids.slice(0, 200);
     try {
-      var r = await supabaseClient.rpc('sender_shipment_route', { p_ids: [String(sid)] });
+      var r = await supabaseClient.rpc('sender_shipment_route', { p_ids: ids });
       if (r.error) throw r.error;
-      var rec = (Array.isArray(r.data) ? r.data : []).find(function(x) { return String(x.sid) === String(sid); });
-      slot.innerHTML = rec ? _routeHtml(rec) : '<div class="text-[11px] text-text-muted mt-2">لا يوجد سجل لهذه الشحنة.</div>';
+      var map = {};
+      (Array.isArray(r.data) ? r.data : []).forEach(function(x) { map[String(x.sid)] = x; });
+      nodes.forEach(function(n) {
+        var id = n.getAttribute('data-sid');
+        var rec = map[id];
+        var card = n.closest('[data-shipment-id]');
+        if (!rec) { n.innerHTML = '<span class="text-[10px] text-text-muted">لا يوجد سجل لهذه الشحنة</span>'; return; }
+        n.innerHTML = _routeLineHtml(rec);
+        var d = card && card.querySelector('[data-route-details]');
+        if (d) d.innerHTML = _routeHtml(rec);
+      });
     } catch (e) {
-      slot.innerHTML = '<div class="text-[11px] text-red-500 mt-2">تعذر تحميل خط السير، حاول مرة أخرى.</div>';
+      nodes.forEach(function(n) { n.innerHTML = '<span class="text-[10px] text-red-500">تعذر تحميل خط السير</span>'; });
     }
   }
-
   function _renderShipmentCard(s, opts) {
     opts = opts || {};
     var _favs = opts.favs || {};
@@ -182,7 +222,7 @@
       html += '<button type="button" data-action="whatsapp" class="' + waCls + noPhoneCls + '">' + icon('message-circle', 'w-3.5 h-3.5') + ' واتساب' + (hasMulti ? '<span class="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-bold w-3.5 h-3.5 rounded-full flex items-center justify-center">' + phones.length + '</span>' : '') + '</button>';
     }
     if (canRoute) {
-      html += '<div class="px-3 pb-3"><button type="button" data-action="route" aria-expanded="false" class="w-full flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-lg bg-primary/10 hover:bg-primary/15 text-primary text-[11px] font-bold transition-colors cursor-pointer"><span class="flex items-center gap-1.5">' + icon('map-pin', 'w-3.5 h-3.5') + ' خط السير</span><span aria-hidden="true">▾</span></button><div data-route-slot class="hidden"></div></div>';
+      html += '<div class="px-3 pt-2 pb-2.5 border-t border-border-subtle/70"><div data-route-line data-sid="' + escHtml(sid) + '" class="min-h-[28px]"></div><div data-route-details class="hidden"></div></div>';
     }
     html += '</div></div></div>';
     return html;
@@ -608,6 +648,7 @@ h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-ma
   }
 
   function _bindCardEvents() {
+    if (Auth.user && Auth.user.role === 'sender') _loadRouteLines();
     document.querySelectorAll('[data-shipment-id]').forEach(function(card) {
       var sid = card.getAttribute('data-shipment-id');
       var shipment = D.shipments.find(function(s) { return String(s.id || s.m) === sid; });
@@ -637,7 +678,7 @@ h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-ma
           else if (action === 'call') _handleCall(shipment);
           else if (action === 'whatsapp') _handleWA(shipment);
           else if (action === 'map-options') _showMapOptionsDialog(shipment);
-          else if (action === 'route') _toggleShipmentRoute(sid, card);
+          else if (action === 'route-details') _toggleRouteDetails(card);
         });
       });
     });
