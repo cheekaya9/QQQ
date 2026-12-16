@@ -63,6 +63,61 @@
       nodes.forEach(function(n) { n.innerHTML = '<span style="font-size:10px;color:#ef4444;">تعذر تحميل خط السير</span>'; });
     }
   }
+  // ---- Call attempts inside the card (rep / follower / staff) + popup ----
+  function _callAt(at) {
+    if (!at) return '';
+    var d = new Date(at);
+    if (isNaN(d.getTime())) return '';
+    return enNum(d.toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }));
+  }
+  function _callLineHtml(rows) {
+    var attempts = rows.filter(function(r) { return r.channel === 'call' || r.channel === 'whatsapp'; });
+    if (!attempts.length) return '<span style="font-size:10px;color:#94a3b8;">لا توجد محاولات اتصال بعد</span>';
+    var last = attempts.reduce(function(a, b) { return String(a.created_at) > String(b.created_at) ? a : b; });
+    return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+      '<div style="display:flex;align-items:center;gap:8px;min-width:0;">' +
+        '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;background:rgba(234,88,12,.12);color:#ea580c;font-size:11px;font-weight:700;">' + icon('phone', 'w-3 h-3') + enNum(attempts.length) + ' محاولات</span>' +
+        '<span style="font-size:10px;color:#94a3b8;">آخرها ' + escHtml(_callAt(last.created_at)) + '</span>' +
+      '</div>' +
+      '<button type="button" data-action="call-log" style="font-size:11px;font-weight:700;color:#ea580c;background:none;border:1px solid rgba(234,88,12,.4);border-radius:8px;padding:3px 10px;cursor:pointer;flex-shrink:0;">عرض</button>' +
+    '</div>';
+  }
+  async function _loadCallLines() {
+    var nodes = Array.prototype.slice.call(document.querySelectorAll('[data-call-line]'));
+    if (!nodes.length || typeof supabaseClient === 'undefined') return;
+    var ids = [];
+    nodes.forEach(function(n) { var id = n.getAttribute('data-sid'); if (id && ids.indexOf(id) === -1) ids.push(id); });
+    ids = ids.slice(0, 200);
+    try {
+      var r = await supabaseClient.from('rep_call_logs').select('shipment_id,channel,created_at').in('shipment_id', ids).limit(5000);
+      if (r.error) throw r.error;
+      var map = {};
+      (r.data || []).forEach(function(x) { var k = String(x.shipment_id); (map[k] = map[k] || []).push(x); });
+      nodes.forEach(function(n) { n.innerHTML = _callLineHtml(map[n.getAttribute('data-sid')] || []); });
+    } catch (e) {
+      nodes.forEach(function(n) { n.innerHTML = '<span style="font-size:10px;color:#ef4444;">تعذر تحميل المكالمات</span>'; });
+    }
+  }
+  async function _showCallLogDialog(sid, shipment) {
+    _showDialog('سجل المكالمات', '<div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">' + escHtml(String((shipment && shipment['كود الشحنة']) || sid)) + ' · ' + escHtml(String((shipment && shipment['اسم العميل']) || '')) + '</div><div id="call-log-body" style="font-size:12px;">جاري التحميل...</div>');
+    var body = document.getElementById('call-log-body');
+    try {
+      var r = await supabaseClient.from('rep_call_logs').select('channel,outcome,created_at,actor_username,actor_role').eq('shipment_id', String(sid)).order('created_at', { ascending: true }).limit(500);
+      if (r.error) throw r.error;
+      var rows = (r.data || []).filter(function(x) { return x.channel === 'call' || x.channel === 'whatsapp'; });
+      if (!body) return;
+      if (!rows.length) { body.innerHTML = '<div style="color:#94a3b8;">لا توجد محاولات لهذه الشحنة.</div>'; return; }
+      body.innerHTML = rows.map(function(x) {
+        var isWa = x.channel === 'whatsapp';
+        var who = x.actor_username ? ' · ' + escHtml(x.actor_username) : '';
+        return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid rgba(128,128,128,.2);">' +
+          '<span><span style="font-weight:700;">' + (isWa ? 'واتساب' : 'اتصال') + '</span> · ' + escHtml(x.outcome || '-') + who + '</span>' +
+          '<span style="font-size:10px;color:#94a3b8;direction:ltr;white-space:nowrap;">' + escHtml(_callAt(x.created_at)) + '</span></div>';
+      }).join('');
+    } catch (e) {
+      if (body) body.innerHTML = '<div style="color:#ef4444;">تعذر تحميل سجل المكالمات.</div>';
+    }
+  }
   function _renderShipmentCard(s, opts) {
     opts = opts || {};
     var _favs = opts.favs || {};
@@ -132,6 +187,7 @@
     if (canRoute) {
       html += '<div class="pt-1.5 border-t border-border-subtle/70"><div data-route-line data-sid="' + escHtml(sid) + '"></div></div>';
     }
+    if (!canRoute) html += '<div class="pt-1" data-call-line data-sid="' + escHtml(sid) + '"></div>';
     if (isMonitorRole) {
       html += '<div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1.5 border-t border-border-subtle text-[11px]">';
       html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('box', 'w-2.5 h-2.5') + ' المنتج</span><span class="font-bold text-text-main line-clamp-1">' + enNum(s['المنتج'] || '-') + '</span></div>';
@@ -595,6 +651,7 @@ h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-ma
 
   function _bindCardEvents() {
     if (Auth.user && Auth.user.role === 'sender') _loadRouteLines();
+    if (Auth.user && Auth.user.role !== 'sender') _loadCallLines();
     document.querySelectorAll('[data-shipment-id]').forEach(function(card) {
       var sid = card.getAttribute('data-shipment-id');
       var shipment = D.shipments.find(function(s) { return String(s.id || s.m) === sid; });
@@ -624,6 +681,7 @@ h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-ma
           else if (action === 'call') _handleCall(shipment);
           else if (action === 'whatsapp') _handleWA(shipment);
           else if (action === 'map-options') _showMapOptionsDialog(shipment);
+          else if (action === 'call-log') _showCallLogDialog(sid, shipment);
         });
       });
     });
