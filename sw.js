@@ -1,5 +1,5 @@
 /* Service Worker for App Test — Network-First Live Updates, Offline Fallback & Push */
-const CACHE_NAME = 'courier-pwa-v20261305';
+const CACHE_NAME = 'courier-pwa-v20261306';
 
 const APP_SHELL = [
   './',
@@ -18,6 +18,10 @@ const APP_SHELL = [
   './js/10a-dashboard-core.js',
   './js/10b-dashboard-admin.js',
   './js/10c-dashboard-rep.js',
+  './js/10c-2-rep-card.js',
+  './js/10c-3-rep-dialogs.js',
+  './js/10c-4-sender-export.js',
+  './js/10c-5-follower-export.js',
   './js/11-page-dev-settings.js',
   './js/12-init.js',
   './js/13-pwa-gps-logs.js',

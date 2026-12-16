@@ -1,0 +1,565 @@
+'use strict';
+
+/* ================================================================
+   SECTION 10c-2: REP / FOLLOWER — SHIPMENT CARDS & LISTS
+   ================================================================ */
+
+  function _renderShipmentCard(s, opts) {
+    opts = opts || {};
+    var _favs = opts.favs || {};
+    var _followupsSent = opts.followupsSent || {};
+    var _repFilters = opts.repFilters || {};
+    var sid = String(s.id || s.m);
+    var st = _normalizeStatus(s);
+    var bdrColor = STATUS_COLORS[st] || '';
+    var txtColor = STATUS_TEXT_COLORS[st] || 'text-text-muted';
+    var isArch = _isArchived(s);
+    var isMonitorRole = !!(Auth.user && (Auth.user.role === 'follower' || Auth.user.role === 'sender'));
+    var hideActs = HIDE_ACTION_STATUSES.includes(st) || isArch || isMonitorRole;
+    var canFav = !isArch && ['قيد التوصيل', 'مؤجل'].includes(st);
+    var isFollowupFilter = _repFilters.status === 'بحاجة لمتابعة';
+    var needsFollowup = !isArch && FOLLOWUP_STATUSES.includes(st);
+    var followupSent = !!_followupsSent[sid];
+    var phones = _extractPhones(s);
+    var hasMulti = phones.length > 1;
+    var showAmt = ['تم', 'تم التسليم', 'تعديل سعر', 'شحن', 'استلم جزئي'].includes(st) && s['المدفوع'] != null && s['المدفوع'] !== '';
+    var dispAmt = showAmt ? s['المدفوع'] : (s['المبلغ'] || '0');
+    var borderStyle = bdrColor ? 'border-t-2 ' + bdrColor : '';
+    var statusStyle = '';
+    if (st === 'تم') statusStyle = 'color:#22c55e';
+    else if (st === 'قيد التوصيل') statusStyle = 'color:#f59e0b';
+    else if (st === 'مؤجل') statusStyle = 'color:#f97316';
+    else if (st === 'الغاء') statusStyle = 'color:#ef4444';
+    else if (st === 'تعديل سعر' || st === 'شحن') statusStyle = 'color:#3b82f6';
+
+    var html = '<div class="bg-bg-surface rounded-xl p-2.5 sm:p-3 border border-border-subtle shadow-sm flex flex-col gap-1.5 relative overflow-hidden transition-all hover:border-border-strong duration-200 ' + borderStyle + '" data-shipment-id="' + sid + '">';
+
+    html += '<div class="flex justify-between items-center gap-2"><div class="flex items-center gap-1 min-w-0">';
+    html += '<span class="flex items-center gap-0.5 shrink-0">';
+    html += '<button data-action="copy" class="text-text-muted hover:text-text-main transition-colors p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer" title="نسخ التفاصيل">' + icon('copy', 'w-4 h-4') + '</button>';
+    if (canFav) {
+      var fav = !!_favs[sid];
+      html += '<button data-action="fav" class="transition-colors p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer ' + (fav ? 'text-red-500' : 'text-text-muted hover:text-red-400') + '" title="' + (fav ? 'إزالة من المفضلة' : 'إضافة للمفضلة') + '">' + icon('heart', 'w-4 h-4') + '</button>';
+    }
+    html += '</span>';
+    if (needsFollowup && !followupSent) {
+      html += '<button type="button" data-action="followup" class="bg-red-500/10 hover:bg-red-500/20 text-red-500 text-[11px] font-bold px-2 py-1 rounded-lg border border-red-500/25 cursor-pointer transition-colors">متابعة</button>';
+    } else if (needsFollowup && followupSent) {
+      html += '<button type="button" data-action="' + (isFollowupFilter ? 'dismiss-followup' : 'followup') + '" class="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-500 text-[11px] font-bold px-2 py-1 rounded-lg border border-emerald-500/25 cursor-pointer transition-colors flex items-center gap-1" title="تم تأكيد إرسال رسالة المتابعة">' + icon('check', 'w-3 h-3') + ' تمت المتابعة</button>';
+    }
+    html += '</div>';
+    html += '<div class="text-left shrink-0 flex items-center gap-1.5"><span class="text-xs font-extrabold ' + txtColor + '" style="' + statusStyle + '">' + enNum(s['الحالة'] || '-') + '</span></div></div>';
+
+    html += '<div class="space-y-1.5">';
+    html += '<div class="flex items-center justify-between gap-2">';
+    html += '<div class="flex items-center gap-1.5 min-w-0 flex-1"><div class="bg-black/5 dark:bg-white/5 p-1 rounded-md text-text-muted shrink-0">' + icon('user', 'w-3.5 h-3.5') + '</div><span class="font-bold text-xs sm:text-sm text-text-main truncate">' + enNum(s['اسم العميل'] || '-') + '</span></div>';
+    html += '<span class="font-black text-primary text-sm tabular-nums shrink-0">' + enNum(dispAmt) + '</span>';
+    html += '</div>';
+
+    var parsedMap = _parseEgyptianAddress(s['الزون'], s['العنوان']);
+    if (parsedMap.primaryUrl) {
+      html += '<div class="flex items-stretch gap-1">';
+      html += '<a href="' + escHtml(parsedMap.primaryUrl) + '" target="_blank" rel="noopener noreferrer" data-action="map" class="flex-1 min-w-0 group flex items-center justify-between gap-1.5 p-1.5 rounded-lg border border-border-subtle bg-bg-main/60 hover:border-primary/40 hover:bg-primary/5 active:bg-primary/10 transition-all cursor-pointer" title="فتح العنوان في خرائط جوجل">';
+      html += '<div class="flex items-start gap-1.5 min-w-0 flex-1"><div class="bg-primary/10 text-primary p-1 rounded-md shrink-0 mt-0.5">' + icon('map-pin', 'w-3 h-3') + '</div><span class="text-[11px] font-medium text-text-main leading-snug break-words"><span class="text-primary font-bold">' + enNum(s['الزون']) + '</span>' + (s['العنوان'] ? ' - ' + enNum(s['العنوان']) : '') + '</span></div>';
+      html += '<span class="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-1 rounded-md bg-primary/10 text-primary text-[10px] font-bold group-hover:bg-primary group-hover:text-white transition-colors">' + icon('navigation', 'w-3 h-3') + '<span>خريطة</span></span>';
+      html += '</a>';
+      html += '<button type="button" data-action="map-options" class="shrink-0 px-2 rounded-lg border border-border-subtle bg-bg-main/60 hover:border-primary/40 hover:bg-primary/5 text-text-muted hover:text-primary flex items-center justify-center gap-0.5 text-[10px] font-bold transition-all cursor-pointer" title="بدائل الخريطة وتحويل العنوان إلى إحداثيات">' + icon('sliders', 'w-3 h-3') + '</button>';
+      html += '</div>';
+    } else {
+      html += '<div class="flex items-center gap-1.5 text-[11px] text-text-muted">' + icon('map-pin', 'w-3 h-3 shrink-0') + '<span>-</span></div>';
+    }
+
+    if (isMonitorRole) {
+      html += '<div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1.5 border-t border-border-subtle text-[11px]">';
+      html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('box', 'w-2.5 h-2.5') + ' المنتج</span><span class="font-bold text-text-main line-clamp-1">' + enNum(s['المنتج'] || '-') + '</span></div>';
+      html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('file-text', 'w-2.5 h-2.5') + ' الراسل</span><span class="font-medium text-text-main line-clamp-1">' + enNum(s['الراسل'] || 'غير محدد') + '</span></div>';
+      html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('user', 'w-2.5 h-2.5') + ' المندوب</span><span class="font-medium text-text-main line-clamp-1">' + enNum((s['المندوب'] || '').trim() || 'غير محدد') + '</span></div>';
+      html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('message-square', 'w-2.5 h-2.5') + ' ملاحظات</span><span class="font-medium line-clamp-1 ' + (s['ملاحظات'] ? 'text-amber-500 dark:text-amber-400' : 'text-text-muted opacity-50') + '">' + (s['ملاحظات'] || '—') + '</span></div>';
+      html += '</div></div>';
+    } else {
+      html += '<div class="grid grid-cols-3 gap-1.5 pt-1.5 border-t border-border-subtle text-[11px]">';
+      html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('box', 'w-2.5 h-2.5') + ' المنتج</span><span class="font-bold text-text-main line-clamp-1">' + enNum(s['المنتج'] || '-') + '</span></div>';
+      html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('file-text', 'w-2.5 h-2.5') + ' الراسل</span><span class="font-medium text-text-main line-clamp-1">' + enNum(s['الراسل'] || 'غير محدد') + '</span></div>';
+      html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('message-square', 'w-2.5 h-2.5') + ' ملاحظات</span><span class="font-medium line-clamp-1 ' + (s['ملاحظات'] ? 'text-amber-500 dark:text-amber-400' : 'text-text-muted opacity-50') + '">' + (s['ملاحظات'] || '—') + '</span></div>';
+      html += '</div></div>';
+    }
+
+    if (!hideActs) {
+      html += '<div class="action-btns grid grid-cols-2 gap-1 pt-0.5">';
+      html += '<button data-action="done" class="min-h-[34px] bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-lg py-1.5 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors active:scale-95 cursor-pointer">' + icon('check', 'w-3.5 h-3.5') + ' تم</button>';
+      html += '<button data-action="price-edit" class="min-h-[34px] bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/20 text-purple-600 dark:text-purple-400 rounded-lg py-1.5 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors active:scale-95 cursor-pointer">' + icon('tag', 'w-3.5 h-3.5') + ' تعديل سعر</button>';
+      html += '<button data-action="postpone" class="min-h-[34px] bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/20 text-orange-600 dark:text-orange-400 rounded-lg py-1.5 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors active:scale-95 cursor-pointer">' + icon('clock', 'w-3.5 h-3.5') + ' مؤجل</button>';
+      html += '<button data-action="reject" class="min-h-[34px] bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-600 dark:text-red-400 rounded-lg py-1.5 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors active:scale-95 cursor-pointer">' + icon('x-circle', 'w-3.5 h-3.5') + ' الغاء</button>';
+      html += '</div>';
+    }
+
+    html += '<div class="action-btns mt-0.5' + (D.actionsHidden ? ' hidden-actions' : '') + '">';
+    html += '<div class="grid grid-cols-2 gap-1">';
+    var callCls = 'min-h-[34px] bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 text-blue-600 dark:text-blue-400 rounded-lg py-1.5 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors active:scale-95 cursor-pointer relative no-underline';
+    var waCls = 'min-h-[34px] bg-green-600/10 hover:bg-green-600/20 border border-green-500/20 text-green-600 dark:text-green-400 rounded-lg py-1.5 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors active:scale-95 cursor-pointer relative no-underline';
+    if (phones.length === 1) {
+      var callHref = 'tel:' + _formatPhoneCall(phones[0]);
+      var waHref = _buildWAUrl(phones[0], s);
+      html += '<a href="' + escHtml(callHref) + '" data-action="call-direct" class="' + callCls + '">' + icon('phone', 'w-3.5 h-3.5') + ' اتصال</a>';
+      html += '<a href="' + escHtml(waHref) + '" target="_blank" rel="noopener noreferrer" data-action="wa-direct" class="' + waCls + '">' + icon('message-circle', 'w-3.5 h-3.5') + ' واتساب</a>';
+    } else {
+      var noPhoneCls = phones.length === 0 ? ' opacity-55' : '';
+      html += '<button type="button" data-action="call" class="' + callCls + noPhoneCls + '">' + icon('phone', 'w-3.5 h-3.5') + ' اتصال' + (hasMulti ? '<span class="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-bold w-3.5 h-3.5 rounded-full flex items-center justify-center">' + phones.length + '</span>' : '') + '</button>';
+      html += '<button type="button" data-action="whatsapp" class="' + waCls + noPhoneCls + '">' + icon('message-circle', 'w-3.5 h-3.5') + ' واتساب' + (hasMulti ? '<span class="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-bold w-3.5 h-3.5 rounded-full flex items-center justify-center">' + phones.length + '</span>' : '') + '</button>';
+    }
+    html += '</div></div></div>';
+    return html;
+  }
+
+  function _renderRepFollowerView() {
+    var user = Auth.user;
+    var isFollower = user && user.role === 'follower';
+    var isSender = user && user.role === 'sender';
+    var isMonitorRole = isFollower || isSender;
+
+    var h = '';
+    if (!isMonitorRole && user && user.role === 'rep') {
+      if (window.GpsTracker && GpsTracker.shouldBlockDashboard()) {
+        h += '<div class="max-w-md mx-auto my-6 bg-bg-surface border border-amber-500/40 rounded-2xl p-5 shadow-lg text-center space-y-4 animate-fadeIn">';
+        h += '<div class="w-14 h-14 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center mx-auto">' + icon('compass', 'w-8 h-8') + '</div>';
+        var gateVerifying = !GpsTracker.lastError && (GpsTracker.checkingGate || (!GpsTracker.gateAttempted && (Date.now() - (GpsTracker.createdAt || 0)) < 20000));
+        h += gateVerifying
+          ? '<p class="text-sm font-bold text-text-main leading-relaxed">جاري التحقق من الموقع...</p>'
+          : '<p class="text-sm font-bold text-text-main leading-relaxed">يرجى تفعيل الخرائط حتى تتمكن من عرض عناوين الشحنات بدقة</p>';
+        if (GpsTracker.lastError) {
+          h += '<div class="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs font-bold leading-relaxed">' + escHtml(GpsTracker.lastError) + '</div>';
+        } else if (gateVerifying) {
+          h += '<div class="p-2.5 rounded-xl bg-primary/10 border border-primary/25 text-primary text-xs font-bold flex items-center justify-center gap-2"><span class="animate-spin rounded-full h-3.5 w-3.5 border-b-2 border-primary"></span><span>جاري التحقق من إشارة GPS...</span></div>';
+        }
+        h += '<button type="button" data-gps-gate-enable class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer shadow-sm transition-colors">' + icon('navigation', 'w-4 h-4') + '<span>تفعيل GPS وفتح الشحنات</span></button>';
+        h += '<button type="button" data-gps-gate-logout class="text-xs font-bold text-text-muted hover:text-red-500 cursor-pointer transition-colors">تسجيل الخروج</button>';
+        h += '</div>';
+        return h;
+      }
+
+      var todayAuditCnt = window.ShipmentAuditTracker ? ShipmentAuditTracker.getTodayCount(D.shipments) : 0;
+      h += _globalBarHtml();
+      h += '<div class="flex border border-border-subtle p-1 bg-bg-surface rounded-xl shadow-sm gap-1 mb-2">';
+      h += '<button type="button" data-rep-subtab="shipments" class="flex-1 min-h-[34px] flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ' + (D.repSubTab !== 'updates' ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + icon('package', 'w-3.5 h-3.5') + '<span>الشحنات</span></button>';
+      h += '<button type="button" data-rep-subtab="updates" class="flex-1 min-h-[34px] flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ' + (D.repSubTab === 'updates' ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + icon('history', 'w-3.5 h-3.5') + '<span>سجل التحديثات</span>' + (todayAuditCnt > 0 ? '<span class="px-1.5 py-0.5 rounded-full text-[10px] font-black tabular-nums ' + (D.repSubTab === 'updates' ? 'bg-white/25 text-white' : 'bg-primary/15 text-primary') + '">' + enNum(todayAuditCnt) + '</span>' : '') + '</button>';
+      h += '</div>';
+
+      if (D.repSubTab === 'updates') {
+        if (D.shipmentLogsLoading) {
+          h += '<div class="text-center py-8"><div class="animate-spin rounded-full h-7 w-7 border-b-2 border-primary mx-auto mb-2"></div><p class="text-xs text-text-muted">جاري تحميل سجل إضافات وتعديلات الشحنات...</p></div>';
+          return h;
+        }
+        var repDailyCounts = {};
+        (D.shipments || []).forEach(function(s) { var dn = String(s['اليومية'] || '').trim(); if (dn) repDailyCounts[dn] = (repDailyCounts[dn] || 0) + 1; });
+        h += window.ShipmentAuditTracker ? ShipmentAuditTracker.renderLogsHtml(D.shipmentLogs, repDailyCounts) : '';
+        return h;
+      }
+    }
+
+    if (isMonitorRole) {
+      h += _globalBarHtml();
+      h += '<div class="flex border border-border-subtle p-1 bg-bg-surface rounded-xl shadow-sm gap-1 mb-2">';
+      h += '<button type="button" data-rep-subtab="shipments" class="flex-1 min-h-[34px] flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + ((D.repSubTab !== 'calls' && !(isFollower && D.repSubTab === 'export')) ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + icon('package', 'w-3.5 h-3.5 shrink-0') + '<span>الشحنات</span></button>';
+      h += '<button type="button" data-rep-subtab="calls" class="flex-1 min-h-[34px] flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + (D.repSubTab === 'calls' ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + icon('phone-call', 'w-3.5 h-3.5 shrink-0') + '<span>سجل المكالمات</span></button>';
+      if (isFollower) {
+        h += '<button type="button" data-rep-subtab="export" class="flex-1 min-h-[34px] flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + (D.repSubTab === 'export' ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + icon('file-text', 'w-3.5 h-3.5 shrink-0') + '<span>تصدير للراسل</span></button>';
+      }
+      h += '</div>';
+
+      if (D.repSubTab === 'calls') {
+        var callDailies = {};
+        var codeToDaily = {};
+        var codeToStatus = {};
+        var callWantArch = D.callArchive === 'مؤرشفة';
+        (D.shipments || []).forEach(function(s) {
+          var dn = String(s['اليومية'] || '').trim();
+          var cc = String(s['كود الشحنة'] || '').trim();
+          if (dn && cc) codeToDaily[cc] = dn;
+          if (cc) codeToStatus[cc] = String(s['الحالة'] || '').trim();
+          if (dn && !!_isArchived(s) === callWantArch) callDailies[dn] = true;
+        });
+        if (isFollower) Object.keys(D.followerSummary || {}).forEach(function(dn) { var sm = D.followerSummary[dn]; if (callWantArch ? sm.archived > 0 : sm.active > 0) callDailies[dn] = true; });
+        var callDailyList = Object.keys(callDailies).sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); });
+        if (D.callDaily && !callDailies[D.callDaily]) D.callDaily = '';
+        var callArchLabel = callWantArch ? 'المؤرشفة' : 'النشطة';
+        var callArchBtnCls = callWantArch ? 'bg-red-500/10 border-red-500/40 text-red-500' : 'bg-primary/10 border-primary text-primary';
+        h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 sm:p-4 shadow-sm mb-2.5">';
+        h += '<div class="grid grid-cols-1 gap-1.5">';
+        h += _msHtml({ id: 'call-status-multi', icon: 'filter', allLabel: 'كل الحالات', plural: 'حالة', selected: _getCallStatuses(), options: ['قيد التوصيل', 'تم', 'تعديل سعر', 'شحن', 'مؤجل', 'الغاء', 'بحاجة لمتابعة'].map(function(v) { return { value: v, label: v }; }) });
+        h += '</div></div>';
+        if (!D.callDaily) {
+          h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-8 text-center text-xs text-text-muted font-bold shadow-sm">اختر اليومية لعرض سجل المكالمات</div>';
+          return h;
+        }
+        if (D.callLogsLoading) {
+          h += '<div class="text-center py-8"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div><p class="text-xs text-text-muted">جاري تحميل سجل المكالمات...</p></div>';
+          return h;
+        }
+        var callsOfDaily = (D.callLogs || []).filter(function(l) {
+          var code = String(l.shipment_code || '').trim();
+          if ((String(l.daily || '').trim() || codeToDaily[code]) !== D.callDaily) return false;
+          var _cs = _getCallStatuses();
+          if (_cs.length && _cs.indexOf(codeToStatus[code]) === -1) return false;
+          return true;
+        });
+        h += window.CallTracker ? CallTracker.renderLogsPanelHtml(callsOfDaily) : '';
+        return h;
+      }
+
+      if (isFollower && D.repSubTab === 'export') {
+        h += _renderFollowerExportTab();
+        return h;
+      }
+    }
+
+    var archivedDailiesSet = new Set();
+    D.shipments.forEach(function(s) { if (_isArchived(s) && (s['اليومية'] || '').trim()) archivedDailiesSet.add(s['اليومية'].trim()); });
+
+    if (isFollower) Object.keys(D.followerSummary || {}).forEach(function(dn) { var sm = D.followerSummary[dn]; if (sm.active === 0 && sm.archived > 0) archivedDailiesSet.add(dn); });
+    var allowedStatuses = new Set(['قيد التوصيل', 'تم', 'تعديل سعر', 'شحن', 'الغاء', 'مؤجل']);
+    var allDailySet = new Set();
+    D.shipments.forEach(function(s) { var d = (s['اليومية'] || '').trim(); if (d) allDailySet.add(d); });
+    if (isFollower) Object.keys(D.followerSummary || {}).forEach(function(dn) { allDailySet.add(dn); });
+    var dailyWithAllowed = new Set();
+    D.shipments.filter(function(s) { return allowedStatuses.has((s['الحالة'] || '').trim()); }).forEach(function(s) { var d = (s['اليومية'] || '').trim(); if (d) dailyWithAllowed.add(d); });
+    var dailies = Array.from(allDailySet).filter(function(d) { return ((D.repArchiveFilter === 'نشطة' && !archivedDailiesSet.has(d)) || (D.repArchiveFilter === 'مؤرشفة' && archivedDailiesSet.has(d))); }).sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); });
+
+    var dailyBase = [];
+    if (D.filters.daily) dailyBase = D.shipments.filter(function(s) { return (s['اليومية'] || '').trim() === D.filters.daily; });
+
+    var favsRaw = localStorage.getItem('repFavorites');
+    var favs = favsRaw ? JSON.parse(favsRaw) : {};
+    var dismissedKey = isMonitorRole ? _getFollowerKey('dismissed') : 'repFollowupsDismissed';
+    var dismissed = JSON.parse(localStorage.getItem(dismissedKey) || '{}');
+    var sentKey = isMonitorRole ? _getFollowerKey('sent') : 'repFollowupsSent';
+    var followupsSent = JSON.parse(localStorage.getItem(sentKey) || '{}');
+
+    var statusCounts = { 'الكل': dailyBase.length, 'بدون مندوب': 0 };
+    dailyBase.forEach(function(s) { var st = (s['الحالة'] || '').trim(); if (st) statusCounts[st] = (statusCounts[st] || 0) + 1; if (!(s['المندوب'] || '').trim()) statusCounts['بدون مندوب'] = (statusCounts['بدون مندوب'] || 0) + 1; });
+    statusCounts['المفضلة'] = dailyBase.filter(function(s) { return favs[String(s.id || s.m)]; }).length;
+    statusCounts['بحاجة لمتابعة'] = dailyBase.filter(function(s) { return FOLLOWUP_STATUSES.includes((s['الحالة'] || '').trim()) && !dismissed[String(s.id || s.m)]; }).length;
+
+    var followupCount = (statusCounts['تعديل سعر'] || 0) + (statusCounts['شحن'] || 0) + (statusCounts['مؤجل'] || 0) + (statusCounts['الغاء'] || 0) + (statusCounts['قيد التوصيل'] || 0);
+    var repPaid = 0, repComm = 0, repDoneCount = 0;
+    dailyBase.forEach(function(s) { var st = (s['الحالة'] || '').trim(); if (_isEligible(st)) { repPaid += Number(s['المدفوع'] || 0); repComm += Number(s['عمولة المندوب'] || 0); repDoneCount++; } });
+    var repRemittance = repPaid - repComm;
+    // مجموع عمود المدفوع لكل حالة (يظهر داخل بطاقات تم وتعديل سعر وشحن)
+    var paidByStatus = {};
+    dailyBase.forEach(function(s) { var st = (s['الحالة'] || '').trim(); if (st) paidByStatus[st] = (paidByStatus[st] || 0) + Number(s['المدفوع'] || 0); });
+
+    var totalDone = dailyBase.filter(function(s) { return _isEligible(s['الحالة']); }).length;
+    var progressPct = dailyBase.length ? Math.round((totalDone / dailyBase.length) * 100) : 0;
+
+    var followerTotal = dailyBase.length;
+    var followerNeedsFollowup = dailyBase.filter(function(s) { return FOLLOWUP_STATUSES.includes((s['الحالة'] || '').trim()) && !dismissed[String(s.id || s.m)]; }).length;
+
+    var filterOpts = { daily: dailies, zone: [], sender: [], rep: [] };
+    var baseForOpts = D.filters.daily ? dailyBase : D.shipments.filter(function(s) { return !_isArchived(s); });
+    filterOpts.zone = Array.from(new Set(baseForOpts.map(function(s) { return (s['الزون'] || '').trim(); }).filter(Boolean))).sort();
+    filterOpts.sender = Array.from(new Set(baseForOpts.map(function(s) { return (s['الراسل'] || '').trim(); }).filter(Boolean))).sort();
+    filterOpts.rep = Array.from(new Set(baseForOpts.map(function(s) { return (s['المندوب'] || '').trim(); }).filter(Boolean))).sort();
+    // قبل اختيار اليومية لا تُعرض أسماء الراسلين والمندوبين والزون ولا أعدادها
+    if (!D.filters.daily) { filterOpts.zone = []; filterOpts.sender = []; filterOpts.rep = []; }
+
+    var filterCounts = {};
+    var dailyC = {};
+    D.shipments.forEach(function(s) { var d = (s['اليومية'] || '').trim(); if (!d) return; var isA = archivedDailiesSet.has(d); if (D.repArchiveFilter === 'نشطة' && isA) return; if (D.repArchiveFilter === 'مؤرشفة' && !isA) return; dailyC[d] = (dailyC[d] || 0) + 1; });
+    if (isFollower) Object.keys(D.followerSummary || {}).forEach(function(dn) { var sm = D.followerSummary[dn]; var c = D.repArchiveFilter === 'مؤرشفة' ? sm.archived : sm.active; if (c) dailyC[dn] = c; });
+    filterCounts.daily = dailyC;
+    if (D.filters.daily) {
+      var sc2 = {}, zc = {}, sc3 = {}, rc = {};
+      dailyBase.forEach(function(s) { var st = (s['الحالة'] || '').trim(); if (st) sc2[st] = (sc2[st] || 0) + 1; var z = (s['الزون'] || '').trim(); if (z) zc[z] = (zc[z] || 0) + 1; var se = (s['الراسل'] || '').trim(); if (se) sc3[se] = (sc3[se] || 0) + 1; var r = (s['المندوب'] || '').trim(); if (r) rc[r] = (rc[r] || 0) + 1; });
+      sc2['الكل'] = dailyBase.length;
+      sc2['بدون مندوب'] = dailyBase.filter(function(s) { return !(s['المندوب'] || '').trim(); }).length;
+      sc2['المفضلة'] = dailyBase.filter(function(s) { return favs[String(s.id || s.m)]; }).length;
+      sc2['بحاجة لمتابعة'] = dailyBase.filter(function(s) { return FOLLOWUP_STATUSES.includes((s['الحالة'] || '').trim()) && !dismissed[String(s.id || s.m)]; }).length;
+      filterCounts.status = sc2; filterCounts.zone = zc; filterCounts.sender = sc3; filterCounts.rep = rc;
+    } else {
+      filterCounts.status = {}; filterCounts.zone = {}; filterCounts.sender = {}; filterCounts.rep = {};
+    }
+
+    var archiveActive = 0, archiveArchived = 0;
+    allDailySet.forEach(function(d) { if (archivedDailiesSet.has(d)) archiveArchived++; else archiveActive++; });
+
+    var filteredShipments = dailyBase.filter(function(s) {
+      // فلتر الوضع (نشطة/مؤرشفة)
+      var isArchived = _isArchived(s);
+      if (D.repArchiveFilter === 'نشطة' && isArchived) return false;
+      if (D.repArchiveFilter === 'مؤرشفة' && !isArchived) return false;
+
+      if (D.filters.status !== 'المفضلة') { if (favs[String(s.id || s.m)]) return false; }
+      if (D.filters.status) {
+        if (D.filters.status === 'المفضلة') { if (!favs[String(s.id || s.m)]) return false; }
+        else if (D.filters.status === 'بحاجة لمتابعة') { if (!FOLLOWUP_STATUSES.includes((s['الحالة'] || '').trim()) || dismissed[String(s.id || s.m)]) return false; }
+        else { var ns = (s['الحالة'] || '').trim(); if (ns === 'الغاء') ns = 'الغاء'; if (ns !== D.filters.status) return false; }
+      }
+      var _zs = _getSelectedZones();
+      if (_zs.length && _zs.indexOf((s['الزون'] || '').trim()) === -1) return false;
+      var _selSenders = _getSelectedSenders();
+      if (_selSenders.length && _selSenders.indexOf((s['الراسل'] || '').trim()) === -1) return false;
+      var _rs = _getSelectedReps();
+      if (isFollower && _rs.length && _rs.indexOf((s['المندوب'] || '').trim()) === -1) return false;
+      if (D.filterNoRep && (s['المندوب'] || '').trim()) return false;
+      if (D.filters.search.trim()) {
+        var q = D.filters.search.toLowerCase();
+        var ok = (s['اسم العميل'] || '').toLowerCase().includes(q) || (s['الهاتف'] || '').includes(q) || (s['هاتف بديل'] || '').includes(q) || (s['كود الشحنة'] || '').toLowerCase().includes(q) || (s['المندوب'] || '').toLowerCase().includes(q);
+        if (!ok) return false;
+      }
+      return true;
+    });
+    var displayed = filteredShipments.slice(0, D.displayLimit);
+
+    var animCls = D._skipStatAnim ? '' : ' stat-card-enter';
+    if (isMonitorRole) {
+      h += '<div class="grid grid-cols-2 gap-1 sm:gap-1.5 mb-1.5">';
+      var fsActive1 = (!D.filters.status && !D.filterNoRep);
+      h += '<div data-follower-stat="total" class="stat-card' + animCls + ' bg-bg-surface border rounded-xl px-2 py-1.5 shadow-sm cursor-pointer transition-all ' + (fsActive1 ? 'border-blue-500/70 bg-blue-500/5' : 'border-border-subtle hover:border-blue-500/40') + '" style="animation-delay:0ms">';
+      h += '<div class="flex items-center justify-between gap-1"><span class="text-[10px] font-bold text-text-muted truncate">إجمالي</span><span class="text-sm font-black text-blue-600 dark:text-blue-400 tabular-nums">' + enNum(followerTotal) + '</span></div></div>';
+
+      var fsActive2 = D.filters.status === 'بحاجة لمتابعة';
+      h += '<div data-follower-stat="followup" class="stat-card' + (fsActive2 ? ' stat-filter-active' : (animCls + ' border-border-subtle hover:border-amber-500/40')) + ' bg-bg-surface border rounded-xl px-2 py-1.5 shadow-sm cursor-pointer transition-all" style="' + (fsActive2 ? '--pulse-rgb:245,158,11;' : 'animation-delay:30ms;') + '">';
+      h += '<div class="flex items-center justify-between gap-1"><span class="text-[10px] font-bold text-text-muted truncate">متابعة</span><span class="text-sm font-black text-amber-600 dark:text-amber-400 tabular-nums">' + enNum(followerNeedsFollowup) + '</span></div></div>';
+      h += '</div>';
+
+      var gridStatuses = [
+        { key: 'قيد التوصيل', iconName: 'truck', tc: 'text-amber-600 dark:text-amber-400', ibg: 'bg-amber-500/10', active: '245,158,11' },
+        { key: 'بدون مندوب', iconName: 'alert-triangle', tc: 'text-slate-600 dark:text-slate-400', ibg: 'bg-slate-500/10', active: '148,163,184', noRep: true },
+        { key: 'تم', iconName: 'check-circle', tc: 'text-emerald-600 dark:text-emerald-400', ibg: 'bg-emerald-500/10', active: '16,185,129' },
+        { key: 'تعديل سعر', iconName: 'tag', tc: 'text-blue-600 dark:text-blue-400', ibg: 'bg-blue-500/10', active: '59,130,246' },
+        { key: 'شحن', iconName: 'send', tc: 'text-cyan-600 dark:text-cyan-400', ibg: 'bg-cyan-500/10', active: '6,182,212' },
+        { key: 'الغاء', iconName: 'x-circle', tc: 'text-red-600 dark:text-red-400', ibg: 'bg-red-500/10', active: '239,68,68' },
+        { key: 'مؤجل', iconName: 'clock', tc: 'text-orange-600 dark:text-orange-400', ibg: 'bg-orange-500/10', active: '249,115,22' },
+      ];
+      h += '<div class="grid grid-cols-4 sm:grid-cols-7 gap-1 mb-2">';
+      gridStatuses.forEach(function(gs, gsIdx) {
+        var isAct = gs.noRep ? D.filterNoRep : (D.filters.status === gs.key);
+        var activeInline = isAct ? ('--pulse-rgb:' + gs.active + ';') : ('animation-delay:' + Math.min(75 + gsIdx * 15, 160) + 'ms;');
+        var gsCls = 'stat-card' + (isAct ? ' stat-filter-active' : (animCls + ' hover:border-border-strong'));
+        h += '<div data-grid-status="' + (gs.noRep ? 'noRep' : gs.key) + '" class="' + gsCls + ' bg-bg-surface border border-border-subtle rounded-lg px-1.5 py-1 text-center shadow-sm cursor-pointer transition-all" style="' + activeInline + '">';
+        h += '<div class="flex items-center justify-center gap-1"><span class="stat-icon ' + gs.tc + '">' + icon(gs.iconName, 'w-3 h-3') + '</span><span class="text-xs font-black tabular-nums ' + gs.tc + '">' + (statusCounts[gs.key] || 0) + '</span></div>';
+        h += '<div class="text-[9px] font-bold text-text-muted truncate">' + gs.key + '</div></div>';
+      });
+      h += '</div>';
+    } else {
+      h += '<div class="grid grid-cols-4 gap-1 sm:gap-1.5 mb-1.5">';
+      var statsItems = [
+        { label: 'المدفوع', iconName: 'banknote', value: enNum(repPaid), tc: 'text-emerald-600 dark:text-emerald-400', ibg: 'bg-emerald-500/15' },
+        { label: 'العمولة', iconName: 'coins', value: enNum(repComm), sub: enNum((statusCounts['تم'] || 0) + (statusCounts['تعديل سعر'] || 0) + (statusCounts['شحن'] || 0)), tc: 'text-amber-600 dark:text-amber-400', ibg: 'bg-amber-500/15' },
+        { label: 'التوريد', iconName: 'landmark', value: enNum(repRemittance), sub: enNum((statusCounts['قيد التوصيل'] || 0) + (statusCounts['الغاء'] || 0) + (statusCounts['مؤجل'] || 0) + (statusCounts['تعديل سعر'] || 0) + (statusCounts['شحن'] || 0)), subTitle: 'قيد التوصيل + الغاء + مؤجل + تعديل سعر + شحن', tc: 'text-sky-600 dark:text-sky-400', ibg: 'bg-sky-500/15' },
+        { label: 'الشحنات', iconName: 'package', value: enNum(dailyBase.length), tc: 'text-primary', ibg: 'bg-primary/15' },
+      ];
+      statsItems.forEach(function(item, stIdx) {
+        h += '<div class="stat-card' + animCls + ' bg-bg-surface border border-border-subtle rounded-xl px-1.5 sm:px-2 py-1.5 shadow-sm hover:border-border-strong flex flex-col justify-between gap-0.5" style="animation-delay:' + (stIdx * 20) + 'ms">';
+        h += '<div class="flex items-center justify-between gap-1"><span class="text-[10px] font-bold text-text-muted truncate">' + item.label + '</span><span class="w-5 h-5 rounded-md ' + item.ibg + ' flex items-center justify-center shrink-0"><span class="stat-icon ' + item.tc + '">' + icon(item.iconName, 'w-3 h-3') + '</span></span></div>';
+        h += '<div class="text-xs sm:text-sm font-black tracking-tight tabular-nums leading-tight ' + item.tc + '">' + item.value + '</div>';
+        if (item.sub) h += '<div class="text-[10px] font-extrabold tabular-nums leading-tight ' + (item.subCls || 'text-emerald-600 dark:text-emerald-400') + '" title="' + (item.subTitle || 'تم + تعديل سعر + شحن') + '">' + item.sub + '</div>';
+        h += '</div>';
+      });
+      h += '</div>';
+
+      var allStatusCards = [
+        { key: 'قيد التوصيل', iconName: 'truck', tc: 'text-amber-600 dark:text-amber-400', ibg: 'bg-amber-500/15', active: '245,158,11' },
+        { key: 'بحاجة لمتابعة', iconName: 'phone-call', tc: 'text-orange-600 dark:text-orange-400', ibg: 'bg-orange-500/15', active: '249,115,22' },
+        { key: 'المفضلة', iconName: 'heart', tc: 'text-rose-600 dark:text-rose-400', ibg: 'bg-rose-500/15', active: '244,63,94' },
+        { key: 'مؤجل', iconName: 'clock', tc: 'text-yellow-600 dark:text-yellow-400', ibg: 'bg-yellow-500/15', active: '234,179,8' },
+        { key: 'تم', iconName: 'check-circle', tc: 'text-emerald-600 dark:text-emerald-400', ibg: 'bg-emerald-500/15', active: '16,185,129' },
+        { key: 'تعديل سعر', iconName: 'tag', tc: 'text-blue-600 dark:text-blue-400', ibg: 'bg-blue-500/15', active: '59,130,246' },
+        { key: 'شحن', iconName: 'send', tc: 'text-sky-600 dark:text-sky-400', ibg: 'bg-sky-500/15', active: '14,165,233' },
+        { key: 'الغاء', iconName: 'x-circle', tc: 'text-red-600 dark:text-red-400', ibg: 'bg-red-500/15', active: '239,68,68' },
+      ];
+      h += '<div class="grid grid-cols-4 gap-1 sm:gap-1.5 mb-1.5">';
+      allStatusCards.forEach(function(sc, scIdx) {
+        var isAct = D.filters.status === sc.key;
+        var actStyle = isAct ? ('--pulse-rgb:' + sc.active + ';') : ('animation-delay:' + (60 + scIdx * 15) + 'ms;');
+        var scCls = 'stat-card' + (isAct ? ' stat-filter-active' : (animCls + ' hover:border-border-strong'));
+        h += '<div data-grid-status="' + sc.key + '" class="' + scCls + ' bg-bg-surface border border-border-subtle rounded-xl px-1.5 sm:px-2 py-1.5 shadow-sm cursor-pointer flex flex-col justify-between gap-0.5 transition-all" style="' + actStyle + '">';
+        h += '<div class="flex items-center justify-between gap-1"><span class="text-[10px] font-bold text-text-muted truncate">' + sc.key + '</span><span class="w-5 h-5 rounded-md ' + sc.ibg + ' flex items-center justify-center shrink-0"><span class="stat-icon ' + sc.tc + '">' + icon(sc.iconName, 'w-3 h-3') + '</span></span></div>';
+        h += '<div class="text-xs sm:text-sm font-black tracking-tight tabular-nums leading-tight ' + sc.tc + '">' + (statusCounts[sc.key] || 0) + '</div>';
+        if (['تم', 'تعديل سعر', 'شحن'].indexOf(sc.key) >= 0) h += '<div class="text-[10px] font-extrabold tabular-nums leading-tight ' + sc.tc + '">' + enNum(paidByStatus[sc.key] || 0) + '</div>';
+        h += '</div>';
+      });
+      h += '</div>';
+
+      h += '<div class="stat-card' + animCls + ' bg-bg-surface border border-border-subtle rounded-xl px-2.5 py-1.5 mb-1.5 shadow-sm flex items-center gap-2" style="animation-delay:140ms">';
+      h += '<span class="text-[10px] font-bold text-text-main flex items-center gap-1 shrink-0"><span class="stat-icon text-primary">' + icon('target', 'w-3 h-3') + '</span> الإنجاز</span>';
+      h += '<div class="flex-1 bg-black/10 dark:bg-white/10 rounded-full h-1.5 overflow-hidden"><div class="bg-primary h-1.5 rounded-full transition-all duration-500" style="width:' + progressPct + '%"></div></div>';
+      h += '<span class="text-[11px] font-black text-primary tabular-nums shrink-0">' + progressPct + '% <span class="text-[9px] text-text-muted font-semibold">(' + totalDone + '/' + dailyBase.length + ')</span></span>';
+      h += '</div>';
+
+      if (window.GpsTracker) {
+        var gpsOn = GpsTracker.isActive;
+        var gpsMand = GpsTracker.isMandatory();
+        var gpsText = GpsTracker.lastLat != null ? (GpsTracker.lastLat.toFixed(5) + ', ' + GpsTracker.lastLng.toFixed(5)) : (GpsTracker.lastError || (gpsOn ? 'جاري تحديد الموقع...' : 'متوقف — اضغط لتفعيل التتبع'));
+        h += '<div class="hidden" aria-hidden="true">';
+        h += '<div class="bg-bg-surface border ' + (gpsOn ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-border-subtle') + ' rounded-xl px-2.5 py-1.5 mb-2 shadow-sm flex items-center justify-between gap-2">';
+        h += '<div class="flex items-center gap-1.5 min-w-0">';
+        h += '<span class="w-6 h-6 rounded-md ' + (gpsOn ? 'bg-emerald-500/15 text-emerald-500' : 'bg-slate-500/10 text-text-muted') + ' flex items-center justify-center shrink-0">' + icon('compass', 'w-3.5 h-3.5') + '</span>';
+        h += '<div class="min-w-0"><div class="text-[10px] font-bold text-text-main flex items-center gap-1">' + (gpsOn ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span><span>GPS نشط</span>' : '<span>مشاركة GPS</span>') + (gpsMand ? '<span class="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-500 text-[9px] font-bold">إلزامي من الإدارة</span>' : '') + '</div>';
+        h += '<div id="rep-gps-coords" class="text-[9px] text-text-muted truncate tabular-nums" dir="ltr">' + escHtml(gpsText) + '</div></div></div>';
+        h += '<div class="flex items-center gap-1 shrink-0">';
+        h += '</div></div></div>';
+      }
+    }
+
+    h += '<div id="rep-sticky-toolbar" class="sticky top-12 sm:top-14 z-30 bg-bg-main/95 backdrop-blur-md py-1.5 -mx-2 px-2 sm:mx-0 sm:px-0 mb-2 border-b border-border-subtle/70 shadow-sm">';
+    h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-1.5 sm:p-2 space-y-1.5">';
+    h += '<div class="flex gap-1.5 items-center">';
+    h += '<div class="relative flex-1"><div class="absolute inset-y-0 right-0 flex items-center pr-2.5 pointer-events-none">' + icon('search', 'w-3.5 h-3.5 text-text-muted') + '</div>';
+    h += '<input type="text" data-filter-search value="' + escHtml(D.filters.search) + '" class="w-full bg-bg-main text-text-main border border-border-strong rounded-lg pr-8 pl-2.5 py-1.5 text-xs focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors text-right" placeholder="بحث بالاسم، الهاتف، الكود..." />';
+    h += '</div>';
+    h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-main border border-border-strong rounded-lg hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer" title="' + (D.actionsHidden ? 'إظهار الأزرار' : 'إخفاء الأزرار') + '">' + (D.actionsHidden ? icon('eye', 'w-4 h-4') : icon('eye-off', 'w-4 h-4')) + '</button>';
+    h += '</div>';
+
+    h += '<div class="grid ' + (isFollower ? 'grid-cols-3' : 'grid-cols-2') + ' gap-1 sm:gap-1.5">';
+    var archActive = D.repArchiveFilter === 'نشطة';
+    var archLabel = archActive ? 'نشطة' : 'مؤرشفة';
+    var archCount = archActive ? archiveActive : archiveArchived;
+    var archColor = archActive ? 'bg-primary/10 border-primary text-primary' : 'bg-red-500/10 border-red-500/40 text-red-500';
+
+    var dailyOptsList = filterOpts.daily.map(function(opt) {
+      return {
+        value: opt,
+        label: opt,
+        count: (filterCounts.daily || {})[opt],
+        isArchived: archivedDailiesSet.has(opt)
+      };
+    });
+
+    var zoneOptsList = filterOpts.zone.map(function(opt) {
+      return { value: opt, label: opt, count: (filterCounts.zone || {})[opt] };
+    });
+    h += _msHtml({ id: 'rep-zone-multi', icon: 'map-pin', allLabel: 'كل الزون', plural: 'زون', selected: _getSelectedZones(), options: zoneOptsList });
+
+    var senderOptsList = filterOpts.sender.map(function(opt) {
+      return { value: opt, label: opt, count: (filterCounts.sender || {})[opt] };
+    });
+    var selSenders = _getSelectedSenders().filter(function(x) { return senderOptsList.some(function(o) { return o.value === x; }); });
+    var sLabel = !selSenders.length ? 'كل الراسلين' : (selSenders.length === 1 ? selSenders[0] : (enNum(selSenders.length) + ' راسلين'));
+    h += _msHtml({ id: 'rep-sender-multi', icon: 'building', allLabel: 'كل الراسلين', plural: 'راسلين', selected: selSenders, options: senderOptsList });
+    if (isFollower) {
+      var repOptsList = filterOpts.rep.map(function(opt) {
+        return { value: opt, label: opt, count: (filterCounts.rep || {})[opt] };
+      });
+      h += _msHtml({ id: 'rep-rep-multi', icon: 'user', allLabel: 'كل المناديب', plural: 'مندوب', selected: _getSelectedReps(), options: repOptsList });
+    }
+    h += '</div></div></div>';
+
+    var hasAnySubFilter = !!(D.filters.status || _getSelectedZones().length || _getSelectedSenders().length || (isFollower && _getSelectedReps().length) || D.filters.search.trim() || D.filterNoRep);
+    h += '<div class="flex flex-wrap items-center justify-between gap-2 mb-2">';
+    h += '<div class="flex items-center gap-1.5 text-xs text-text-muted font-medium"><span>النتائج: <span class="text-text-main font-extrabold tabular-nums">' + filteredShipments.length + '</span> شحنة</span>';
+    if (D.filters.status || D.filterNoRep) {
+      h += '<span aria-hidden="true">·</span><span class="text-[11px] font-bold text-primary">' + escHtml(D.filterNoRep ? 'بدون مندوب' : D.filters.status) + '</span>';
+    }
+    h += '</div>';
+    if (hasAnySubFilter) {
+      h += '<button type="button" data-clear-rep-filters class="text-[11px] font-bold text-red-500 hover:text-red-400 flex items-center gap-1 px-2 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/15 transition-colors cursor-pointer">' + icon('x', 'w-3 h-3') + ' مسح الفلاتر</button>';
+    }
+    h += '</div>';
+
+    h += '<div class="flex flex-col gap-2" id="cards-container">';
+    if (displayed.length > 0) {
+      displayed.forEach(function(s) { h += _renderShipmentCard(s, { favs: favs, followupsSent: followupsSent, repFilters: D.filters }); });
+    } else {
+      h += '<div class="bg-bg-surface rounded-xl p-6 sm:p-8 border border-border-subtle text-center flex flex-col items-center shadow-sm"><div class="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center mb-2.5">' + icon('box', 'w-6 h-6 text-primary') + '</div><p class="text-text-main font-bold text-sm">' + (!D.filters.daily ? 'اختر اليومية لعرض الشحنات' : 'لا توجد شحنات مطابقة') + '</p><p class="text-text-muted text-xs mt-1">' + (!D.filters.daily ? 'يمكنك اختيار اليومية من القائمة أعلاه للبدء' : 'حاول تغيير معايير البحث أو مسح الفلاتر') + '</p></div>';
+    }
+    h += '</div>';
+    if (filteredShipments.length > D.displayLimit) {
+      h += '<div class="mt-4 flex justify-center"><button type="button" data-show-more class="bg-bg-surface hover:bg-black/5 dark:hover:bg-white/5 border border-border-strong text-text-main px-5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-sm">عرض المزيد...</button></div>';
+    }
+    return h;
+  }
+
+  function _renderNotifPanel() {
+    var panel = document.getElementById('notif-panel');
+    var badge = document.getElementById('notif-badge');
+    if (!panel) return;
+    var permOk = ('Notification' in window) && Notification.permission === 'granted';
+    var topBar = !permOk
+      ? '<div class="px-3 py-2 bg-primary/10 border-b border-border-subtle flex items-center justify-between gap-2"><span class="text-[11px] font-bold text-text-main">إشعارات خارج التطبيق</span><button type="button" id="notif-enable-os" class="px-2.5 py-1 rounded-lg bg-primary text-white text-[11px] font-bold cursor-pointer">تفعيل</button></div>'
+      : '';
+    if (!D.notifSeen) D.notifSeen = {};
+    var _nKey = function(n) { return n ? String(n.id || ((n.title || '') + '|' + (n.desc || ''))) : ''; };
+    if (D.notifications.length === 0) {
+      panel.innerHTML = topBar + '<div class="text-center py-6 text-text-muted text-sm">لا توجد إشعارات</div>';
+    } else {
+      var h = topBar;
+      D.notifications.forEach(function(n) {
+        var clickable = n && n.adminTab;
+        var isUnread = !D.notifSeen[_nKey(n)];
+        var stateCls = isUnread
+          ? ' bg-primary/10 dark:bg-primary/20 border-s-4 border-s-primary'
+          : ' bg-white dark:bg-bg-surface border-s-4 border-s-transparent';
+        var dot = isUnread ? '<span class="inline-block w-2 h-2 rounded-full bg-primary align-middle ms-1.5"></span>' : '';
+        var titleCls = isUnread ? 'text-sm font-bold text-text-main' : 'text-sm font-semibold text-text-main opacity-80';
+        h += '<div' + (clickable ? ' data-notif-admin-tab="' + escHtml(n.adminTab) + '"' : '') + ' class="px-4 py-3 border-b border-border-subtle last:border-b-0 transition-colors' + stateCls + (clickable ? ' cursor-pointer hover:brightness-95 dark:hover:brightness-110' : '') + '"><div class="' + titleCls + ' break-words">' + escHtml(n.title) + dot + '</div><div class="text-xs text-text-muted mt-0.5 break-words">' + escHtml(n.desc) + '</div></div>';
+      });
+      panel.innerHTML = h;
+    }
+    panel.querySelectorAll('[data-notif-admin-tab]').forEach(function(el) {
+      el.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var tab = this.getAttribute('data-notif-admin-tab');
+        if (!tab) return;
+        D.adminTab = tab;
+        localStorage.setItem('adminActiveTab', tab);
+        D.notifOpen = false;
+        _renderNotifPanel();
+        _renderDashboardMain();
+      });
+    });
+    var osBtn = document.getElementById('notif-enable-os');
+    if (osBtn && window.PwaPushManager) {
+      osBtn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        PwaPushManager.requestNotificationsAndPush().then(function() { _renderNotifPanel(); });
+      });
+    }
+    panel.classList.toggle('hidden', !D.notifOpen);
+    if (D.notifOpen) D.notifications.forEach(function(n) { D.notifSeen[_nKey(n)] = true; });
+    var unread = D.notifications.filter(function(n) { return !D.notifSeen[_nKey(n)]; }).length;
+    if (badge) {
+      if (unread > 0) {
+        badge.textContent = unread > 99 ? '99+' : unread;
+        badge.classList.remove('hidden');
+        badge.classList.add('flex');
+      } else {
+        badge.classList.add('hidden');
+        badge.classList.remove('flex');
+      }
+    }
+  }
+
+  function _bindCardEvents() {
+    document.querySelectorAll('[data-shipment-id]').forEach(function(card) {
+      var sid = card.getAttribute('data-shipment-id');
+      var shipment = D.shipments.find(function(s) { return String(s.id || s.m) === sid; });
+      if (!shipment) return;
+      var cardPhones = _extractPhones(shipment);
+
+      card.querySelectorAll('[data-action]').forEach(function(btn) {
+        btn.addEventListener('click', function(e) {
+          var action = this.getAttribute('data-action');
+          if (action === 'call-direct') {
+            if (window.CallTracker) CallTracker.logAttempt(shipment, cardPhones[0] || shipment['الهاتف'] || '', 'call');
+            return;
+          }
+          if (action === 'wa-direct') {
+            if (window.CallTracker) CallTracker.logAttempt(shipment, cardPhones[0] || shipment['الهاتف'] || '', 'whatsapp');
+            return;
+          }
+          e.stopPropagation();
+          if (action === 'copy') _copyDetails(shipment);
+          else if (action === 'fav') { _toggleFav(sid); _rerenderDashboard(); }
+          else if (action === 'done') _updateStatus(shipment, 'تم');
+          else if (action === 'followup') _doFollowup(shipment);
+          else if (action === 'dismiss-followup') _dismissFollowup(shipment);
+          else if (action === 'postpone') _showPostponeDialog(shipment);
+          else if (action === 'reject') _showRejectDialog(shipment);
+          else if (action === 'price-edit') _showPriceEditDialog(shipment);
+          else if (action === 'call') _handleCall(shipment);
+          else if (action === 'whatsapp') _handleWA(shipment);
+          else if (action === 'map-options') _showMapOptionsDialog(shipment);
+        });
+      });
+    });
+  }
