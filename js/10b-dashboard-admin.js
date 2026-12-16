@@ -161,7 +161,7 @@
       D.isUsersLoading = true; _renderDashboardMain();
       var gpsReq = D.formRole === 'rep' ? !!D.formGpsRequired : false;
       if (D.editingUser) {
-        var upd = { action: 'update', id: D.editingUser.id, username: String(D.editingUser.username || D.formUsername).trim(), phone: D.formPhone.trim(), role: D.formRole, approved: D.formApproved };
+        var upd = { action: 'update', id: D.editingUser.id, username: D.formUsername.trim(), phone: D.formPhone.trim(), role: D.formRole, approved: D.formApproved };
         if (D.formPassword.trim()) upd.password = D.formPassword.trim();
         await callAdminUsers(upd);
         if (D.formRole === 'rep') await callAdminUsers({ action: 'gps', id: D.editingUser.id, enabled: gpsReq });
