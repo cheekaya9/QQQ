@@ -823,7 +823,7 @@
         var callArchLabel = callWantArch ? 'المؤرشفة' : 'النشطة';
         var callArchBtnCls = callWantArch ? 'bg-red-500/10 border-red-500/40 text-red-500' : 'bg-primary/10 border-primary text-primary';
         h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 sm:p-4 shadow-sm mb-2.5">';
-        h += '<div class="grid grid-cols-3 gap-1.5">';
+        h += '<div class="grid grid-cols-1 gap-1.5">';
         h += _msHtml({ id: 'call-status-multi', icon: 'filter', allLabel: 'كل الحالات', plural: 'حالة', selected: _getCallStatuses(), options: ['قيد التوصيل', 'تم', 'تعديل سعر', 'شحن', 'مؤجل', 'الغاء', 'بحاجة لمتابعة'].map(function(v) { return { value: v, label: v }; }) });
         h += '</div></div>';
         if (!D.callDaily) {
@@ -852,7 +852,7 @@
     }
 
     var archivedDailiesSet = new Set();
-    D.shipments.forEach(function(s) { var v = s['ارشيف']; var isArch = v === true || v === 'true' || v === '1' || (String(v).trim() !== '' && String(v).trim() !== 'false' && String(v).trim() !== '0'); if (isArch && (s['اليومية'] || '').trim()) archivedDailiesSet.add(s['اليومية'].trim()); });
+    D.shipments.forEach(function(s) { if (_isArchived(s) && (s['اليومية'] || '').trim()) archivedDailiesSet.add(s['اليومية'].trim()); });
 
     if (isFollower) Object.keys(D.followerSummary || {}).forEach(function(dn) { var sm = D.followerSummary[dn]; if (sm.active === 0 && sm.archived > 0) archivedDailiesSet.add(dn); });
     var allowedStatuses = new Set(['قيد التوصيل', 'تم', 'تعديل سعر', 'شحن', 'الغاء', 'مؤجل']);
@@ -921,6 +921,11 @@
     allDailySet.forEach(function(d) { if (archivedDailiesSet.has(d)) archiveArchived++; else archiveActive++; });
 
     var filteredShipments = dailyBase.filter(function(s) {
+      // فلتر الوضع (نشطة/مؤرشفة)
+      var isArchived = _isArchived(s);
+      if (D.repArchiveFilter === 'نشطة' && isArchived) return false;
+      if (D.repArchiveFilter === 'مؤرشفة' && !isArchived) return false;
+
       if (D.filters.status !== 'المفضلة') { if (favs[String(s.id || s.m)]) return false; }
       if (D.filters.status) {
         if (D.filters.status === 'المفضلة') { if (!favs[String(s.id || s.m)]) return false; }
@@ -1044,7 +1049,7 @@
     h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-main border border-border-strong rounded-lg hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer" title="' + (D.actionsHidden ? 'إظهار الأزرار' : 'إخفاء الأزرار') + '">' + (D.actionsHidden ? icon('eye', 'w-4 h-4') : icon('eye-off', 'w-4 h-4')) + '</button>';
     h += '</div>';
 
-    h += '<div class="grid ' + (isFollower ? 'grid-cols-3 sm:grid-cols-5' : 'grid-cols-4') + ' gap-1 sm:gap-1.5">';
+    h += '<div class="grid ' + (isFollower ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2') + ' gap-1 sm:gap-1.5">';
     var archActive = D.repArchiveFilter === 'نشطة';
     var archLabel = archActive ? 'نشطة' : 'مؤرشفة';
     var archCount = archActive ? archiveActive : archiveArchived;
@@ -2276,11 +2281,6 @@
     h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 sm:p-4 shadow-sm space-y-2.5">';
     h += '<div class="grid grid-cols-1 gap-1.5">';
     h += '<div class="relative"><div class="absolute inset-y-0 right-0 flex items-center pr-2.5 pointer-events-none">' + icon('search', 'w-3.5 h-3.5 text-text-muted') + '</div><input type="text" data-export-search value="' + escHtml(D.exportSearch || '') + '" class="w-full bg-bg-main text-text-main border border-border-strong rounded-xl pr-8 pl-2.5 py-1.5 text-xs focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary text-right" placeholder="بحث باسم الراسل..." /></div>';
-
-    h += '</div><div class="grid grid-cols-3 gap-1.5">';
-    var archCycleLabel = archMode === 'نشطة' ? 'النشطة' : (archMode === 'مؤرشفة' ? 'المؤرشفة' : 'الكل');
-    var archBtnCls = archMode === 'نشطة' ? 'bg-primary/10 border-primary text-primary' : (archMode === 'مؤرشفة' ? 'bg-red-500/10 border-red-500/40 text-red-500' : 'bg-bg-main border-border-strong text-text-main');
-
 
     h += '</div>';
 
