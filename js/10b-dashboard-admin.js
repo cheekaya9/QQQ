@@ -269,7 +269,7 @@
   }
 
   function _bindUserModalEvents() {
-    var box = document.getElementById('dialog-container');
+    var box = _dialogBox();
     if (!box) return;
     box.querySelectorAll('[data-cs-trigger]').forEach(function(btn) {
       btn.addEventListener('click', function(e) { e.stopPropagation(); _openCustomSelect(this.getAttribute('data-cs-trigger'), this); });

@@ -279,8 +279,15 @@
     return D._followerArchivedPromise;
   }
 
+  // حاوية النوافذ تُنشأ داخل body (خارج الصفحة الرئيسية) حتى لا تمسحها إعادة رسم لوحة التحكم
+  function _dialogBox() {
+    var box = document.getElementById('dialog-container');
+    if (!box) { box = document.createElement('div'); box.id = 'dialog-container'; document.body.appendChild(box); }
+    return box;
+  }
+
   function _syncBodyScrollLock() {
-    var hasDialog = !!(document.getElementById('dialog-container') && document.getElementById('dialog-container').innerHTML.trim());
+    var hasDialog = !!(_dialogBox() && _dialogBox().innerHTML.trim());
     var hasCs = !!D._csActiveId;
     var lock = hasDialog || hasCs;
     document.documentElement.classList.toggle('cs-scroll-lock', lock);
@@ -550,7 +557,6 @@
     root_html += '</div></div></header>';
 
     root_html += '<main class="flex-1 p-2 sm:p-4 max-w-5xl mx-auto w-full" id="dash-main"></main>';
-    root_html += '<div id="dialog-container"></div>';
     root_html += '</div>';
 
     root.innerHTML = root_html;
@@ -1257,7 +1263,7 @@
   }
 
   function _showDialog(title, content) {
-    var container = document.getElementById('dialog-container');
+    var container = _dialogBox();
     if (!container) return;
     container.innerHTML = _renderDialogOverlay(title, content);
     _syncBodyScrollLock();
@@ -1270,7 +1276,7 @@
   }
 
   function _closeDialog() {
-    var container = document.getElementById('dialog-container');
+    var container = _dialogBox();
     if (container) container.innerHTML = '';
     _syncBodyScrollLock();
   }
