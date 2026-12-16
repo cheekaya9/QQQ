@@ -703,13 +703,15 @@
           searchPlaceholder: 'ابحث عن المندوب...'
         });
       }
-      // فلتر من أجرى الاتصال
-      h += _renderCustomSelect({
-        id: 'calllog-actor', label: 'من أجرى الاتصال', placeholder: 'كل من أجرى الاتصال', iconName: 'users',
-        value: CallTracker.filters.actor || 'all', variant: 'filter', compact: true,
-        emptyOption: { value: 'all', label: 'كل من أجرى الاتصال' },
-        options: [{ value: 'rep', label: 'المندوب' }, { value: 'follower', label: 'المتابعة' }, { value: 'sender', label: 'الراسل' }, { value: 'staff', label: 'الإدارة' }]
-      });
+      // فلتر من أجرى الاتصال: للمدير فقط
+      if (_isAdminOrManager()) {
+        h += _renderCustomSelect({
+          id: 'calllog-actor', label: 'من أجرى الاتصال', placeholder: 'كل من أجرى الاتصال', iconName: 'users',
+          value: CallTracker.filters.actor || 'all', variant: 'filter', compact: true,
+          emptyOption: { value: 'all', label: 'كل من أجرى الاتصال' },
+          options: [{ value: 'rep', label: 'المندوب' }, { value: 'follower', label: 'المتابعة' }, { value: 'sender', label: 'الراسل' }, { value: 'staff', label: 'الإدارة' }]
+        });
+      }
       h += '</div></div>';
 
       // Per-rep delete controls (admin / manager only)
