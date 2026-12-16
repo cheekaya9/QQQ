@@ -6,6 +6,13 @@
 
 (function () {
   var CALL_LOGS_LS_KEY = 'courier_call_logs_v1';
+  // تصنيف من أجرى الاتصال: مندوب / متابعة / راسل / إدارة (السجلات القديمة بدون دور تُعد غير معروفة)
+  function _callActorGroup(l) {
+    var r = (l && l.actor_role) || '';
+    if (r === 'rep' || r === 'follower' || r === 'sender') return r;
+    if (r === 'admin' || r === 'manager' || r === 'supervisor') return 'staff';
+    return 'unknown';
+  }
   var GPS_LOCS_LS_KEY = 'courier_rep_locations_v1';
   var LIVE_GITHUB_URL = 'https://cheekaya9.github.io/QQQ/';
 
@@ -334,7 +341,7 @@
     tableMissing: false,
     _pendingCall: null,
     _visBound: false,
-    filters: { rep: '', channel: 'all', flag: 'all', search: '' },
+    filters: { rep: '', actor: 'all', channel: 'all', flag: 'all', search: '' },
 
     init: function () {
       if (this._visBound) return;
@@ -378,7 +385,9 @@
         daily: String((shipment && shipment['اليومية']) || '').trim(),
         phone: String(phone || cleanPhone || ''),
         channel: channel || 'call',
-        rep_name: String((user && user.username) || (shipment && shipment['المندوب']) || 'غير محدد'),
+        rep_name: String((user && user.role === 'rep' && user.username) || (shipment && shipment['المندوب']) || 'غير محدد'),
+        actor_role: String((user && user.role) || ''),
+        actor_username: String((user && user.username) || ''),
         rep_phone: String((user && user.phone) || ''),
         sender_name: String((shipment && shipment['الراسل']) || 'غير محدد'),
         duration_sec: null,
@@ -422,6 +431,8 @@
             rep_name: entry.rep_name,
             rep_phone: entry.rep_phone,
             sender_name: entry.sender_name,
+            actor_role: entry.actor_role || null,
+            actor_username: entry.actor_username || null,
             duration_sec: entry.duration_sec,
             outcome: entry.outcome,
             status_flag: entry.status_flag,
@@ -629,6 +640,7 @@
     renderLogsPanelHtml: function (logs, opts) {
       opts = opts || {};
       var allLogs = Array.isArray(logs) ? logs : [];
+      var _actorLabels = { rep: 'المندوب', follower: 'المتابعة', sender: 'الراسل', staff: 'الإدارة' };
       var thr = CallTracker.getAnswerThreshold();
       var repsCounts = {};
       allLogs.forEach(function (l) {
@@ -638,6 +650,7 @@
 
       var filtered = allLogs.filter(function (l) {
         if (CallTracker.filters.rep && l.rep_name !== CallTracker.filters.rep) return false;
+        if (CallTracker.filters.actor && CallTracker.filters.actor !== 'all' && _callActorGroup(l) !== CallTracker.filters.actor) return false;
         if (CallTracker.filters.channel !== 'all' && l.channel !== CallTracker.filters.channel) return false;
         if (CallTracker.filters.flag !== 'all' && CallTracker.flagOf(l, thr) !== CallTracker.filters.flag) return false;
         if (CallTracker.filters.search.trim()) {
@@ -691,6 +704,14 @@
       }
       h += '</div></div>';
 
+      // فلتر من أجرى الاتصال
+      h += '<select data-calllog-actor class="bg-bg-main text-xs font-bold text-text-main border border-border-strong rounded-xl px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-primary">';
+      [['all', 'كل من أجرى الاتصال'], ['rep', 'المندوب'], ['follower', 'المتابعة'], ['sender', 'الراسل'], ['staff', 'الإدارة']].forEach(function (o) {
+        h += '<option value="' + o[0] + '"' + (CallTracker.filters.actor === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+      });
+      h += '</select>';
+      h += '</div></div>';
+
       // Per-rep delete controls (admin / manager only)
       if (!opts.hideRepFilter && _isAdminOrManager() && repsList.length > 0) {
         h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 space-y-2">';
@@ -726,6 +747,7 @@
           h += '</div>';
           h += '<div class="flex flex-wrap items-center gap-2 text-[11px] text-text-muted">';
           h += '<span dir="ltr" class="font-mono font-bold text-text-main">' + escHtml(l.phone) + '</span>';
+          h += '<span>·</span><span>بواسطة: <b class="text-text-main">' + escHtml(_actorLabels[_callActorGroup(l)] || '—') + (l.actor_username ? ' (' + escHtml(l.actor_username) + ')' : '') + '</b></span>';
           h += '<span>·</span><span>المندوب: <b class="text-text-main">' + escHtml(l.rep_name) + '</b></span>';
           if (l.sender_name && l.sender_name !== 'غير محدد') h += '<span>·</span><span>الراسل: ' + escHtml(l.sender_name) + '</span>';
           h += '</div></div>';
