@@ -695,21 +695,21 @@
       h += '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">';
       h += '<input type="text" data-calllog-search value="' + escHtml(this.filters.search) + '" placeholder="بحث بالرقم، العميل، الكود..." class="col-span-2 sm:col-span-1 bg-bg-main text-xs text-text-main border border-border-strong rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary" />';
       if (!opts.hideRepFilter) {
-        h += '<select data-calllog-rep class="bg-bg-main text-xs font-bold text-text-main border border-border-strong rounded-xl px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-primary">';
-        h += '<option value="">كل المناديب</option>';
-        repsList.forEach(function (rn) {
-          h += '<option value="' + escHtml(rn) + '"' + (CallTracker.filters.rep === rn ? ' selected' : '') + '>' + escHtml(rn) + '</option>';
+        h += _renderCustomSelect({
+          id: 'calllog-rep', label: 'المندوب', placeholder: 'كل المناديب', iconName: 'user',
+          value: CallTracker.filters.rep || 'الكل', variant: 'filter', compact: true,
+          emptyOption: { value: 'الكل', label: 'كل المناديب (' + repsList.length + ')' },
+          options: repsList.map(function (rn) { return { value: rn, label: rn }; }),
+          searchPlaceholder: 'ابحث عن المندوب...'
         });
-        h += '</select>';
       }
-      h += '</div></div>';
-
       // فلتر من أجرى الاتصال
-      h += '<select data-calllog-actor class="bg-bg-main text-xs font-bold text-text-main border border-border-strong rounded-xl px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-primary">';
-      [['all', 'كل من أجرى الاتصال'], ['rep', 'المندوب'], ['follower', 'المتابعة'], ['sender', 'الراسل'], ['staff', 'الإدارة']].forEach(function (o) {
-        h += '<option value="' + o[0] + '"' + (CallTracker.filters.actor === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+      h += _renderCustomSelect({
+        id: 'calllog-actor', label: 'من أجرى الاتصال', placeholder: 'كل من أجرى الاتصال', iconName: 'users',
+        value: CallTracker.filters.actor || 'all', variant: 'filter', compact: true,
+        emptyOption: { value: 'all', label: 'كل من أجرى الاتصال' },
+        options: [{ value: 'rep', label: 'المندوب' }, { value: 'follower', label: 'المتابعة' }, { value: 'sender', label: 'الراسل' }, { value: 'staff', label: 'الإدارة' }]
       });
-      h += '</select>';
       h += '</div></div>';
 
       // Per-rep delete controls (admin / manager only)

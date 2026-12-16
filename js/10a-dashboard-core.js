@@ -960,12 +960,12 @@
         }, 220);
       });
     }
-    var cr = document.querySelector('[data-calllog-rep]');
-    if (cr) cr.addEventListener('change', function() { CallTracker.filters.rep = this.value; rerenderFn(); });
+    Object.assign(D._csHandlers, {
+      'calllog-rep': function(val) { CallTracker.filters.rep = (val && val !== 'الكل') ? val : ''; rerenderFn(); },
+      'calllog-actor': function(val) { CallTracker.filters.actor = val || 'all'; rerenderFn(); }
+    });
     var cf = document.querySelector('[data-calllog-flag]');
     if (cf) cf.addEventListener('change', function() { CallTracker.filters.flag = this.value; rerenderFn(); });
-    var ca = document.querySelector('[data-calllog-actor]');
-    if (ca) ca.addEventListener('change', function() { CallTracker.filters.actor = this.value; rerenderFn(); });
     // عتبة «رد» (للمدير): زرّا + و − وحقل الرقم
     document.querySelectorAll('[data-calllog-thr-step]').forEach(function(b) {
       b.addEventListener('click', function() { CallTracker.setAnswerThreshold(CallTracker.getAnswerThreshold() + Number(this.getAttribute('data-calllog-thr-step'))); rerenderFn(); });
