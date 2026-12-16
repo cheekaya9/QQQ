@@ -548,10 +548,7 @@
     if (user.id === 'dev-account') {
       root_html += '<div data-menu-dev class="flex items-center gap-3 px-4 py-3 text-amber-500 hover:bg-amber-500/10 cursor-pointer transition-colors text-sm font-bold">' + icon('settings', 'w-5 h-5') + ' لوحة المطور</div><div class="h-px bg-border-subtle mx-3"></div>';
     }
-    root_html += '<div data-menu-notif class="flex items-center gap-3 px-4 py-3 text-text-main hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors text-sm font-bold">' + icon('bell-ring', 'w-5 h-5 text-amber-500') + ' تفعيل الإشعارات</div>';
-    root_html += '<div class="h-px bg-border-subtle mx-3"></div>';
-    root_html += '<div data-menu-pwa class="flex items-center gap-3 px-4 py-3 text-text-main hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors text-sm font-bold">' + icon('smartphone', 'w-5 h-5 text-sky-500') + ' التطبيق وملف APK</div>';
-    root_html += '<div class="h-px bg-border-subtle mx-3"></div>';
+    if (user.id === 'dev-account') { root_html += '<div class="h-px bg-border-subtle mx-3"></div>'; }
     root_html += '<div data-menu-edit-account class="flex items-center gap-3 px-4 py-3 text-text-main hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors text-sm font-bold">' + icon('user', 'w-5 h-5 text-primary') + ' تعديل الحساب</div>';
     root_html += '<div class="h-px bg-border-subtle mx-3"></div>';
     root_html += '<div data-menu-logout class="flex items-center gap-3 px-4 py-3 text-red-500 hover:bg-red-500/10 cursor-pointer transition-colors text-sm font-bold">' + icon('log-out', 'w-5 h-5') + ' تسجيل الخروج</div>';
