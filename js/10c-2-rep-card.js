@@ -191,6 +191,9 @@
       html += '<div class="flex items-center gap-1.5 text-[11px] text-text-muted">' + icon('map-pin', 'w-3 h-3 shrink-0') + '<span>-</span></div>';
     }
 
+    if (canRoute) {
+      html += '<div class="pt-1.5 border-t border-border-subtle/70"><div data-route-line data-sid="' + escHtml(sid) + '" class="min-h-[30px]"></div><div data-route-details class="hidden"></div></div>';
+    }
     if (isMonitorRole) {
       html += '<div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1.5 border-t border-border-subtle text-[11px]">';
       html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('box', 'w-2.5 h-2.5') + ' المنتج</span><span class="font-bold text-text-main line-clamp-1">' + enNum(s['المنتج'] || '-') + '</span></div>';
@@ -228,9 +231,6 @@
       var noPhoneCls = phones.length === 0 ? ' opacity-55' : '';
       html += '<button type="button" data-action="call" class="' + callCls + noPhoneCls + '">' + icon('phone', 'w-3.5 h-3.5') + ' اتصال' + (hasMulti ? '<span class="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-bold w-3.5 h-3.5 rounded-full flex items-center justify-center">' + phones.length + '</span>' : '') + '</button>';
       html += '<button type="button" data-action="whatsapp" class="' + waCls + noPhoneCls + '">' + icon('message-circle', 'w-3.5 h-3.5') + ' واتساب' + (hasMulti ? '<span class="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-bold w-3.5 h-3.5 rounded-full flex items-center justify-center">' + phones.length + '</span>' : '') + '</button>';
-    }
-    if (canRoute) {
-      html += '<div class="px-3 pt-2 pb-2.5 border-t border-border-subtle/70"><div data-route-line data-sid="' + escHtml(sid) + '" class="min-h-[28px]"></div><div data-route-details class="hidden"></div></div>';
     }
     html += '</div></div></div>';
     return html;
