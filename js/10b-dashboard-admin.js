@@ -541,8 +541,7 @@
   }
 
   function _renderAdminTabContent() {
-    if (D.adminTab === 'stats') return _renderAdminStats();
-    if (D.adminTab === 'archive') return _renderArchiveStats();
+    if (D.adminTab === 'stats') return _renderAdminStats() + _renderArchiveSummaryBlock();
     if (D.adminTab === 'calls') return _renderAdminCallLogs();
     if (D.adminTab === 'gps') return _renderAdminGps();
     if (D.adminTab === 'usage') return _renderAdminUsage();
@@ -558,7 +557,6 @@
       { id: 'calls', label: 'سجل المكالمات', ico: 'phone-call' },
       { id: 'gps', label: 'خريطة GPS', ico: 'compass' },
       { id: 'users', label: 'الحسابات', ico: 'users' },
-      { id: 'archive', label: 'المؤرشفة', ico: 'box' },
       { id: 'shipments', label: 'الشحنات', ico: 'box' },
       { id: 'usage', label: 'الاستهلاك', ico: 'trending' }
     ];
@@ -923,6 +921,28 @@
     return svg;
   }
 
+  function _renderArchiveSummaryBlock() {
+    var data = D.archiveStats;
+    if (!data) {
+      if (!D._archiveStatsFetching) {
+        D._archiveStatsFetching = true;
+        _fetchArchiveStats().then(function() { D._archiveStatsFetching = false; if (D.adminTab === 'stats') _renderAdminTabPanel(); }, function() { D._archiveStatsFetching = false; });
+      }
+      return '<div class="mt-6 text-center py-6"><div class="animate-spin rounded-full h-6 w-6 border-b-2 border-primary mx-auto mb-2"></div><p class="text-xs text-text-muted">جاري تحميل الملخص العام...</p></div>';
+    }
+    var statusCounts = { 'تم': 0, 'تعديل سعر': 0, 'شحن': 0, 'الغاء': 0 };
+    (data.summary || []).forEach(function(row) {
+      var st = (row.status || '').trim();
+      if (st in statusCounts) statusCounts[st] = Number(row.cnt || 0);
+    });
+    var totalCount = Object.values(statusCounts).reduce(function(a, b) { return a + b; }, 0);
+    var h = '<div class="mt-6 bg-bg-surface border border-border-subtle rounded-2xl p-5 shadow-sm">';
+    h += '<h3 class="text-xs font-bold text-text-main mb-3 flex items-center gap-2">' + icon('box', 'w-3.5 h-3.5 text-primary') + ' ملخص عام للمؤرشفة</h3>';
+    h += _renderArchiveStatusRings(statusCounts, totalCount);
+    h += '</div>';
+    return h;
+  }
+
   function _renderArchiveStatusRings(statusCounts, totalCount) {
     var total = totalCount || 1;
     var r = 28, cx = 34, cy = 34, circumference = 2 * Math.PI * r;
@@ -1168,177 +1188,5 @@
       });
       h += '</div></div>';
     });
-    return h;
-  }
-
-  function _renderArchiveRepDayPerformance() {
-    var h = '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 shadow-sm">';
-    h += '<h3 class="text-xs font-bold text-text-main mb-3 flex items-center gap-2">' + icon('users', 'w-4 h-4 text-primary') + ' أداء المندوب عبر اليوميات</h3>';
-    var repDayOpts = [];
-    if (D.archiveStats && D.archiveStats.reps) {
-      D.archiveStats.reps.forEach(function(r) {
-        var name = (r['المندوب'] || '').trim();
-        if (name && name !== 'غير محدد') repDayOpts.push({ value: name, label: name, count: r.cnt || 0 });
-      });
-    }
-    h += '<div class="mb-3">' + _renderCustomSelect({
-      id: 'archive-rep-day',
-      label: 'أداء المندوب',
-      placeholder: '— اختر —',
-      iconName: 'users',
-      value: D._archiveRepDaySelected || '',
-      variant: 'field',
-      emptyOption: { value: '', label: '— اختر —' },
-      options: repDayOpts,
-      searchPlaceholder: 'ابحث باسم المندوب...'
-    }) + '</div>';
-    if (D._archiveEntityLoading && !D._archiveEntityRawRows) {
-      h += '<div class="text-center py-4"><div class="animate-spin rounded-full h-6 w-6 border-b-2 border-primary mx-auto mb-1"></div><p class="text-[10px] text-text-muted">جاري تحميل البيانات...</p></div>';
-    } else if (!D._archiveRepDaySelected) {
-    } else {
-      var entityData = _getEntityDailyData('المندوب', D._archiveRepDaySelected);
-      if (entityData.length === 0) {
-        h += '<p class="text-xs text-text-muted text-center py-4">لا توجد شحنات مؤرشفة لهذا المندوب</p>';
-      } else {
-        h += '<div class="mb-2 text-[11px] text-text-muted tabular-nums">إجمالي: ' + entityData.reduce(function(s, d) { return s + d.total; }, 0) + ' شحنة في ' + entityData.length + ' يومية</div>';
-        h += _renderEntityDailyBars(entityData);
-      }
-    }
-    h += '</div>';
-    return h;
-  }
-
-  function _renderArchiveSenderDayPerformance() {
-    var h = '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 shadow-sm">';
-    h += '<h3 class="text-xs font-bold text-text-main mb-3 flex items-center gap-2">' + icon('box', 'w-4 h-4 text-primary') + ' أداء الراسل عبر اليوميات</h3>';
-    var senderDayOpts = [];
-    if (D._archiveEntityRawRows) {
-      var senderSet = {};
-      D._archiveEntityRawRows.forEach(function(row) {
-        var s = (row['الراسل'] || '').trim();
-        if (s) senderSet[s] = (senderSet[s] || 0) + 1;
-      });
-      var senders = Object.keys(senderSet).sort(function(a, b) { return senderSet[b] - senderSet[a]; });
-      senders.forEach(function(s) {
-        senderDayOpts.push({ value: s, label: s, count: senderSet[s] });
-      });
-    }
-    h += '<div class="mb-3">' + _renderCustomSelect({
-      id: 'archive-sender-day',
-      label: 'أداء الراسل',
-      placeholder: D._archiveEntityRawRows ? '— اختر —' : 'جاري التحميل...',
-      iconName: 'building',
-      value: D._archiveSenderDaySelected || '',
-      variant: 'field',
-      emptyOption: { value: '', label: '— اختر —' },
-      options: senderDayOpts,
-      searchPlaceholder: 'ابحث باسم الراسل...'
-    }) + '</div>';
-    if (D._archiveEntityLoading && !D._archiveEntityRawRows) {
-      h += '<div class="text-center py-4"><div class="animate-spin rounded-full h-6 w-6 border-b-2 border-primary mx-auto mb-1"></div><p class="text-[10px] text-text-muted">جاري تحميل البيانات...</p></div>';
-    } else if (!D._archiveSenderDaySelected) {
-    } else {
-      var entityData = _getEntityDailyData('الراسل', D._archiveSenderDaySelected);
-      if (entityData.length === 0) {
-        h += '<p class="text-xs text-text-muted text-center py-4">لا توجد شحنات مؤرشفة لهذا الراسل</p>';
-      } else {
-        h += '<div class="mb-2 text-[11px] text-text-muted tabular-nums">إجمالي: ' + entityData.reduce(function(s, d) { return s + d.total; }, 0) + ' شحنة في ' + entityData.length + ' يومية</div>';
-        h += _renderEntityDailyBars(entityData);
-      }
-    }
-    h += '</div>';
-    return h;
-  }
-
-  function _renderArchiveStats() {
-    var data = D.archiveStats;
-    if (!data) {
-      return '<div class="text-center py-8"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div><p class="text-xs text-text-muted">جاري تحميل إحصائيات المؤرشفة...</p></div>';
-    }
-
-    var statusCounts = { 'تم': 0, 'تعديل سعر': 0, 'شحن': 0, 'الغاء': 0 };
-    var totalPaid = 0, totalComm = 0;
-    (data.summary || []).forEach(function(row) {
-      var st = (row.status || '').trim();
-      if (st === 'الغاء') st = 'الغاء';
-      if (st in statusCounts) statusCounts[st] = Number(row.cnt || 0);
-      totalPaid += Number(row.paid_sum || 0);
-      totalComm += Number(row.commission_sum || 0);
-    });
-    var totalRemittance = totalPaid - totalComm;
-    var totalCount = Object.values(statusCounts).reduce(function(a, b) { return a + b; }, 0);
-
-    var statusItems = [
-      { label: 'تم', key: 'تم', tc: 'text-emerald-500', bc: 'border-emerald-500/10', bg: 'bg-emerald-500/5' },
-      { label: 'تعديل سعر', key: 'تعديل سعر', tc: 'text-slate-600 dark:text-gray-400', bc: 'border-gray-500/10', bg: 'bg-gray-500/5' },
-      { label: 'شحن', key: 'شحن', tc: 'text-blue-500', bc: 'border-blue-500/10', bg: 'bg-blue-500/5' },
-      { label: 'الغاء', key: 'الغاء', tc: 'text-red-500', bc: 'border-red-500/10', bg: 'bg-red-500/5' },
-    ];
-
-    var h = '<div class="space-y-6">';
-    h += '<div class="flex items-center border-b border-border-subtle pb-3 gap-2">';
-    h += icon('box', 'w-5 h-5 text-primary');
-    h += '<h2 class="text-lg font-bold text-text-main">تحليل المؤرشفة</h2>';
-    h += '</div>';
-    h += '<div class="grid grid-cols-2 gap-3 items-start">';
-    h += _renderArchiveRepDayPerformance();
-    h += _renderArchiveSenderDayPerformance();
-    h += '</div>';
-
-    h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-5 shadow-sm">';
-    h += '<h3 class="text-xs font-bold text-text-main mb-3 flex items-center gap-2">' + icon('users', 'w-3.5 h-3.5 text-primary') + ' أداء المناديب في المؤرشف</h3>';
-    if (data.reps && data.reps.length) {
-      var repsMax = data.reps[0].cnt || 1;
-      var repsTotal = data.reps.reduce(function(s, r) { return s + Number(r.cnt || 0); }, 0);
-      h += '<div class="space-y-3' + (data.reps.length > 6 ? ' max-h-[280px] overflow-y-auto pr-1' : '') + '">';
-      data.reps.forEach(function(row, idx) {
-        var cnt = Number(row.cnt || 0);
-        var barW = repsMax > 0 ? Math.max(8, Math.round((cnt / repsMax) * 100)) : 8;
-        var share = repsTotal > 0 ? Math.round((cnt / repsTotal) * 100) : 0;
-        var rankColors = [
-          'bg-amber-400/20 border border-amber-400/40 text-amber-500',
-          'bg-slate-400/20 border border-slate-400/40 text-slate-400',
-          'bg-amber-600/20 border border-amber-600/40 text-amber-600'
-        ];
-        var rankClass = idx < 3 ? rankColors[idx] : 'bg-black/5 dark:bg-white/5 text-text-muted border border-border-subtle';
-        var rankContent = idx < 3 ? '<span class="stat-icon">' + icon('award', 'w-4 h-4') + '</span>' : (idx + 1);
-        h += '<div class="stat-card flex items-center gap-3 p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5">';
-        h += '<div class="flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold tabular-nums ' + rankClass + '">' + rankContent + '</div>';
-        h += '<div class="flex-1 min-w-0">';
-        h += '<div class="flex items-center gap-2 mb-1">';
-        h += '<span class="text-xs font-bold text-text-main truncate">' + escHtml(row['المندوب'] || '') + '</span>';
-        h += '<span class="text-[10px] text-text-muted tabular-nums">' + share + '% من الإجمالي</span>';
-        h += '</div>';
-        h += '<div class="flex items-center gap-2">';
-        h += '<div class="flex-1 h-3 bg-black/5 dark:bg-white/5 rounded-full overflow-hidden">';
-        h += '<div class="h-full rounded-full transition-all duration-500" style="width:' + barW + '%;background:linear-gradient(to right, var(--color-primary, #6366f1), color-mix(in srgb, var(--color-primary, #6366f1) 60%, white))"></div>';
-        h += '</div>';
-        h += '<span class="text-[10px] font-bold text-primary flex-shrink-0 tabular-nums inline-flex items-center gap-1">' + icon('package', 'w-3 h-3') + ' ' + cnt + '</span>';
-        h += '</div>';
-        h += '<div class="flex items-center gap-2 mt-1 text-[11px] font-semibold tabular-nums">';
-        h += '<span class="text-amber-600 dark:text-amber-400 inline-flex items-center gap-1">' + icon('coins', 'w-3 h-3') + ' ' + Number(row.commission || 0).toLocaleString() + ' عمولة</span>';
-        h += '<span class="text-text-muted" aria-hidden="true">·</span>';
-        h += '<span class="text-sky-600 dark:text-sky-400 inline-flex items-center gap-1">' + icon('landmark', 'w-3 h-3') + ' ' + Number(row.remittance || 0).toLocaleString() + ' توريد</span>';
-        h += '</div>';
-        h += '</div></div>';
-      });
-      h += '</div>';
-    } else {
-      h += '<p class="text-xs text-text-muted text-center py-4">لا توجد بيانات مناديب مؤرشفة</p>';
-    }
-    h += '</div>';
-
-    h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-5 shadow-sm">';
-    h += '<h3 class="text-xs font-bold text-text-main mb-3 flex items-center gap-2">' + icon('box', 'w-3.5 h-3.5 text-primary') + ' ملخص عام</h3>';
-    h += _renderArchiveStatusRings(statusCounts, totalCount);
-    h += '</div>';
-
-    h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-5 shadow-sm">';
-    h += '<h3 class="text-xs font-bold text-text-main mb-3 flex items-center gap-2">' + icon('box', 'w-3.5 h-3.5 text-primary') + ' تفصيل حسب اليومية المؤرشفة</h3>';
-    h += _renderArchiveDailyBars(data.daily);
-    h += '</div>';
-
-
-    h += '</div>';
     return h;
   }

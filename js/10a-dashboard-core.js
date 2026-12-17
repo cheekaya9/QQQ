@@ -55,7 +55,7 @@
     filters: { status: '', search: '', daily: '', zone: '', sender: '', rep: '' },
     repArchiveFilter: (function() { var v = localStorage.getItem('repArchiveFilter'); return (v === 'نشطة' || v === 'مؤرشفة') ? v : 'نشطة'; })(),
     repSubTab: 'shipments',
-    adminTab: (function() { var v = localStorage.getItem('adminActiveTab'); return (v === 'stats' || v === 'users' || v === 'archive' || v === 'calls' || v === 'gps' || v === 'shipments') ? v : 'stats'; })(),
+    adminTab: (function() { var v = localStorage.getItem('adminActiveTab'); return (v === 'stats' || v === 'users' || v === 'calls' || v === 'gps' || v === 'shipments' || v === 'usage') ? v : 'stats'; })(),
     selectedDaily: localStorage.getItem('adminDailyFilter') || 'الكل',
     archiveFilter: (function() { var v = localStorage.getItem('adminArchiveFilter'); return (v === 'نشطة' || v === 'مؤرشفة') ? v : 'نشطة'; })(),
     adminRepSearch: '', courierSortBy: 'نسبة-تنازلي',
@@ -721,11 +721,7 @@
           var active = b.getAttribute('data-admin-tab') === D.adminTab;
           b.className = 'flex-1 min-h-[40px] flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + (active ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main hover:bg-black/[0.03] dark:hover:bg-white/[0.04]');
         });
-        if (D.adminTab === 'archive' && !D.archiveStats) {
-          var panel = document.getElementById('admin-tab-panel');
-          if (panel) panel.innerHTML = '<div class="text-center py-8"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div><p class="text-xs text-text-muted">جاري تحميل إحصائيات المؤرشفة...</p></div>';
-          _fetchArchiveStats().then(function() { _renderAdminTabPanel(); });
-        } else if (D.adminTab === 'calls') {
+        if (D.adminTab === 'calls') {
           D.callLogsLoading = true;
           _renderAdminTabPanel();
           if (window.CallTracker) {
@@ -743,12 +739,6 @@
           }
         } else {
           _renderAdminTabPanel();
-        }
-        if (D.adminTab === 'archive' && !D._archiveEntityRawRows && !D._archiveEntityLoading && !D._archiveEntityAttempted) {
-          D._archiveEntityAttempted = true;
-          _fetchArchiveEntityRows().then(function() {
-            if (D.adminTab === 'archive') _renderAdminTabPanel();
-          });
         }
       });
     });
@@ -776,12 +766,6 @@
         });
       });
       if (D.adminTab === 'usage' && typeof _bindAuditCleanEvents === 'function') _bindAuditCleanEvents();
-      if (D.adminTab === 'archive' && !D._archiveEntityRawRows && !D._archiveEntityLoading && !D._archiveEntityAttempted) {
-        D._archiveEntityAttempted = true;
-        _fetchArchiveEntityRows().then(function() {
-          if (D.adminTab === 'archive') _renderAdminTabPanel();
-        });
-      }
 
       _bindCustomSelects({
         'gps-rep': function(val) {
