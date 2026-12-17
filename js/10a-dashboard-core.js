@@ -55,7 +55,7 @@
     filters: { status: '', search: '', daily: '', zone: '', sender: '', rep: '' },
     repArchiveFilter: (function() { var v = localStorage.getItem('repArchiveFilter'); return (v === 'نشطة' || v === 'مؤرشفة') ? v : 'نشطة'; })(),
     repSubTab: 'shipments',
-    adminTab: (function() { var v = localStorage.getItem('adminActiveTab'); return (v === 'stats' || v === 'users' || v === 'archive' || v === 'calls' || v === 'gps') ? v : 'stats'; })(),
+    adminTab: (function() { var v = localStorage.getItem('adminActiveTab'); return (v === 'stats' || v === 'users' || v === 'archive' || v === 'calls' || v === 'gps' || v === 'shipments') ? v : 'stats'; })(),
     selectedDaily: localStorage.getItem('adminDailyFilter') || 'الكل',
     archiveFilter: (function() { var v = localStorage.getItem('adminArchiveFilter'); return (v === 'نشطة' || v === 'مؤرشفة') ? v : 'نشطة'; })(),
     adminRepSearch: '', courierSortBy: 'نسبة-تنازلي',

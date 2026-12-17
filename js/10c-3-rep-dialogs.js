@@ -342,3 +342,81 @@
       _updateStatus(shipment, _peMode, { 'المدفوع': price });
     });
   }
+
+  /* ---- Admin shipments tab: three-dot menu + full shipment edit ---- */
+  var _ADMIN_EDIT_FIELDS = [
+    { key: 'اسم العميل', label: 'اسم العميل', type: 'text' },
+    { key: 'الهاتف', label: 'الهاتف', type: 'tel' },
+    { key: 'هاتف بديل', label: 'هاتف بديل', type: 'tel' },
+    { key: 'العنوان', label: 'العنوان', type: 'text' },
+    { key: 'الزون', label: 'الزون', type: 'text' },
+    { key: 'المنتج', label: 'المنتج', type: 'text' },
+    { key: 'المبلغ', label: 'المبلغ', type: 'number' },
+    { key: 'ملاحظات', label: 'ملاحظات', type: 'text' },
+    { key: 'كود الشحنة', label: 'كود الشحنة', type: 'text' },
+    { key: 'الراسل', label: 'الراسل', type: 'text' },
+    { key: 'المندوب', label: 'المندوب', type: 'text' },
+    { key: 'اليومية', label: 'اليومية', type: 'text' },
+    { key: 'المدفوع', label: 'المدفوع', type: 'number' },
+    { key: 'الحالة', label: 'الحالة', type: 'text' }
+  ];
+
+  function _showAdminShipmentMenu(shipment) {
+    var content = '<div class="flex flex-col gap-2">';
+    content += '<button type="button" data-asm-copy class="w-full py-2.5 px-3 rounded-xl border border-border-strong bg-bg-main text-text-main font-bold text-sm cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors flex items-center justify-center gap-2">' + icon('copy', 'w-4 h-4') + '<span>نسخ تفاصيل الشحنة</span></button>';
+    content += '<button type="button" data-asm-edit class="w-full py-2.5 px-3 rounded-xl border border-primary/40 bg-primary/10 text-primary font-bold text-sm cursor-pointer hover:bg-primary/15 transition-colors flex items-center justify-center gap-2">' + icon('file-text', 'w-4 h-4') + '<span>تعديل الشحنة</span></button>';
+    content += '</div>';
+    _showDialog('الإجراءات', content);
+    var copyBtn = document.querySelector('[data-asm-copy]');
+    var editBtn = document.querySelector('[data-asm-edit]');
+    if (copyBtn) copyBtn.addEventListener('click', function() { _closeDialog(); _copyDetails(shipment); });
+    if (editBtn) editBtn.addEventListener('click', function() { _showAdminEditDialog(shipment); });
+  }
+
+  function _showAdminEditDialog(shipment) {
+    if (!(Auth.user && Auth.user.role === 'admin')) { Toast.error('التعديل للمدير فقط'); return; }
+    if (_isArchived(shipment)) { Toast.error('لا يمكن تعديل شحنة مؤرشفة'); return; }
+    var content = '<div class="space-y-2.5">';
+    _ADMIN_EDIT_FIELDS.forEach(function(f) {
+      var val = shipment[f.key] == null ? '' : String(shipment[f.key]);
+      content += '<div class="text-right"><label class="text-xs font-bold text-text-muted mb-1 block">' + f.label + '</label>';
+      content += '<input type="' + f.type + '" data-asm-field="' + escHtml(f.key) + '" value="' + escHtml(val) + '" class="w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm focus:outline-none focus:ring-2 focus:ring-primary" /></div>';
+    });
+    content += '<div class="flex gap-2 mt-4">';
+    content += '<button type="button" data-asm-cancel class="flex-1 bg-bg-main border border-border-strong text-text-muted font-bold py-2.5 rounded-xl text-sm cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors">إلغاء</button>';
+    content += '<button type="button" data-asm-save class="flex-1 bg-primary hover:opacity-90 text-white font-bold py-2.5 rounded-xl text-sm cursor-pointer transition-colors">حفظ</button>';
+    content += '</div></div>';
+    _showDialog('تعديل الشحنة', content);
+
+    var cancel = document.querySelector('[data-asm-cancel]');
+    var save = document.querySelector('[data-asm-save]');
+    if (cancel) cancel.addEventListener('click', _closeDialog);
+    if (save) save.addEventListener('click', async function() {
+      var payload = {};
+      document.querySelectorAll('[data-asm-field]').forEach(function(el) {
+        payload[el.getAttribute('data-asm-field')] = el.value.trim();
+      });
+      if (!payload['اسم العميل']) { Toast.error('اسم العميل مطلوب'); return; }
+      this.disabled = true;
+      try {
+        if (Auth.user && Auth.user.id === 'demo-rep') {
+          var list = JSON.parse(localStorage.getItem('demo_shipments') || '[]');
+          var idx = list.findIndex(function(s) { return String(s.id || s.m) === String(shipment.id || shipment.m); });
+          if (idx !== -1) { Object.assign(list[idx], payload); localStorage.setItem('demo_shipments', JSON.stringify(list)); }
+        } else {
+          var tables = getTableNames();
+          var result = shipment.id
+            ? await supabaseClient.from(tables.invoices).update(payload).eq('id', shipment.id)
+            : await supabaseClient.from(tables.invoices).update(payload).eq('m', shipment.m);
+          if (result.error) throw result.error;
+        }
+        Object.assign(shipment, payload);
+        _closeDialog();
+        Toast.success('تم حفظ تعديلات الشحنة');
+        _rerenderDashboard();
+      } catch (e) {
+        this.disabled = false;
+        Toast.error('فشل حفظ التعديل');
+      }
+    });
+  }

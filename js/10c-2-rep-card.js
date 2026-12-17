@@ -152,6 +152,7 @@
     html += '<div class="flex justify-between items-center gap-2"><div class="flex items-center gap-1 min-w-0">';
     html += '<span class="flex items-center gap-0.5 shrink-0">';
     html += '<button data-action="copy" class="text-text-muted hover:text-text-main transition-colors p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer" title="نسخ التفاصيل">' + icon('copy', 'w-4 h-4') + '</button>';
+    if (Auth.user && Auth.user.role === 'admin' && D.adminTab === 'shipments') html += '<button data-action="admin-menu" class="text-text-muted hover:text-text-main transition-colors p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer font-extrabold text-base leading-none" title="المزيد">⋮</button>';
     if (canFav) {
       var fav = !!_favs[sid];
       html += '<button data-action="fav" class="transition-colors p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer ' + (fav ? 'text-red-500' : 'text-text-muted hover:text-red-400') + '" title="' + (fav ? 'إزالة من المفضلة' : 'إضافة للمفضلة') + '">' + icon('heart', 'w-4 h-4') + '</button>';
@@ -232,7 +233,8 @@
 
   function _renderRepFollowerView() {
     var user = Auth.user;
-    var isFollower = user && user.role === 'follower';
+    var adminShip = !!(user && user.role === 'admin' && D.adminTab === 'shipments');
+    var isFollower = (user && user.role === 'follower') || adminShip;
     var isSender = user && user.role === 'sender';
     var isMonitorRole = isFollower || isSender;
 
@@ -277,13 +279,15 @@
 
     if (isMonitorRole) {
       h += _globalBarHtml();
-      h += '<div class="flex border border-border-subtle p-1 bg-bg-surface rounded-xl shadow-sm gap-1 mb-2">';
-      h += '<button type="button" data-rep-subtab="shipments" class="flex-1 min-h-[34px] flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + ((D.repSubTab !== 'calls' && !(isFollower && D.repSubTab === 'export')) ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + icon('package', 'w-3.5 h-3.5 shrink-0') + '<span>الشحنات</span></button>';
-      h += '<button type="button" data-rep-subtab="calls" class="flex-1 min-h-[34px] flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + (D.repSubTab === 'calls' ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + icon('phone-call', 'w-3.5 h-3.5 shrink-0') + '<span>سجل المكالمات</span></button>';
-      if (isFollower) {
-        h += '<button type="button" data-rep-subtab="export" class="flex-1 min-h-[34px] flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + (D.repSubTab === 'export' ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + icon('file-text', 'w-3.5 h-3.5 shrink-0') + '<span>تصدير للراسل</span></button>';
+      if (!adminShip) {
+        h += '<div class="flex border border-border-subtle p-1 bg-bg-surface rounded-xl shadow-sm gap-1 mb-2">';
+        h += '<button type="button" data-rep-subtab="shipments" class="flex-1 min-h-[34px] flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + ((D.repSubTab !== 'calls' && !(isFollower && D.repSubTab === 'export')) ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + icon('package', 'w-3.5 h-3.5 shrink-0') + '<span>الشحنات</span></button>';
+        h += '<button type="button" data-rep-subtab="calls" class="flex-1 min-h-[34px] flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + (D.repSubTab === 'calls' ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + icon('phone-call', 'w-3.5 h-3.5 shrink-0') + '<span>سجل المكالمات</span></button>';
+        if (isFollower) {
+          h += '<button type="button" data-rep-subtab="export" class="flex-1 min-h-[34px] flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + (D.repSubTab === 'export' ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + icon('file-text', 'w-3.5 h-3.5 shrink-0') + '<span>تصدير للراسل</span></button>';
+        }
+        h += '</div>';
       }
-      h += '</div>';
 
       if (D.repSubTab === 'calls') {
         var callDailies = {};
@@ -682,6 +686,7 @@ h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-ma
           else if (action === 'whatsapp') _handleWA(shipment);
           else if (action === 'map-options') _showMapOptionsDialog(shipment);
           else if (action === 'call-log') _showCallLogDialog(sid, shipment);
+          else if (action === 'admin-menu') _showAdminShipmentMenu(shipment);
         });
       });
     });

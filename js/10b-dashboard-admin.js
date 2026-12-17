@@ -546,6 +546,7 @@
     if (D.adminTab === 'calls') return _renderAdminCallLogs();
     if (D.adminTab === 'gps') return _renderAdminGps();
     if (D.adminTab === 'usage') return _renderAdminUsage();
+    if (D.adminTab === 'shipments') { D.repSubTab = 'shipments'; return _renderRepFollowerView(); }
     return _renderAdminUsers();
   }
 
@@ -558,6 +559,7 @@
       { id: 'gps', label: 'خريطة GPS', ico: 'compass' },
       { id: 'users', label: 'الحسابات', ico: 'users' },
       { id: 'archive', label: 'المؤرشفة', ico: 'box' },
+      { id: 'shipments', label: 'الشحنات', ico: 'box' },
       { id: 'usage', label: 'الاستهلاك', ico: 'trending' }
     ];
     tabs.forEach(function(t, idx) {
