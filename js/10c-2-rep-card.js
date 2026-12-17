@@ -50,7 +50,8 @@
     nodes.forEach(function(n) { var id = n.getAttribute('data-sid'); if (id && ids.indexOf(id) === -1) ids.push(id); });
     ids = ids.slice(0, 200);
     try {
-      var r = await supabaseClient.rpc('sender_shipment_route', { p_ids: ids });
+      var routeFn = (Auth.user && Auth.user.role === 'admin') ? 'admin_shipment_route' : 'sender_shipment_route';
+      var r = await supabaseClient.rpc(routeFn, { p_ids: ids });
       if (r.error) throw r.error;
       var map = {};
       (Array.isArray(r.data) ? r.data : []).forEach(function(x) { map[String(x.sid)] = x; });
@@ -129,7 +130,7 @@
     var txtColor = STATUS_TEXT_COLORS[st] || 'text-text-muted';
     var isArch = _isArchived(s);
     var isMonitorRole = !!(Auth.user && (Auth.user.role === 'follower' || Auth.user.role === 'sender'));
-    var canRoute = !!(Auth.user && Auth.user.role === 'sender');
+    var canRoute = !!(Auth.user && (Auth.user.role === 'sender' || (Auth.user.role === 'admin' && D.adminTab === 'shipments')));
     var hideActs = HIDE_ACTION_STATUSES.includes(st) || isArch || isMonitorRole;
     var canFav = !isArch && ['قيد التوصيل', 'مؤجل'].includes(st);
     var isFollowupFilter = _repFilters.status === 'بحاجة لمتابعة';
@@ -654,8 +655,9 @@ h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-ma
   }
 
   function _bindCardEvents() {
-    if (Auth.user && Auth.user.role === 'sender') _loadRouteLines();
-    if (Auth.user && Auth.user.role !== 'sender') _loadCallLines();
+    var _routeOn = !!(Auth.user && (Auth.user.role === 'sender' || (Auth.user.role === 'admin' && D.adminTab === 'shipments')));
+    if (_routeOn) _loadRouteLines();
+    if (Auth.user && Auth.user.role !== 'sender' && !_routeOn) _loadCallLines();
     document.querySelectorAll('[data-shipment-id]').forEach(function(card) {
       var sid = card.getAttribute('data-shipment-id');
       var shipment = D.shipments.find(function(s) { return String(s.id || s.m) === sid; });
