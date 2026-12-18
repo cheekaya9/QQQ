@@ -176,6 +176,7 @@
     }
     html += '</div>';
     html += '<div class="text-left shrink-0 flex items-center gap-1.5"><span class="text-xs font-extrabold ' + txtColor + '" style="' + statusStyle + '">' + enNum(s['الحالة'] || '-') + '</span></div></div>';
+    if (String(s['سبب الحالة'] || '').trim()) html += '<div class="text-[11px] font-bold text-text-muted text-left -mt-1 mb-1.5 break-words" title="سبب الحالة">' + escHtml(String(s['سبب الحالة']).trim()) + '</div>';
 
     html += '<div class="space-y-1.5">';
     html += '<div class="flex items-center justify-between gap-2">';
@@ -304,12 +305,16 @@
         var callDailies = {};
         var codeToDaily = {};
         var codeToStatus = {};
+        var idToDaily = {};
+        var idToStatus = {};
         var callWantArch = D.callArchive === 'مؤرشفة';
         (D.shipments || []).forEach(function(s) {
           var dn = String(s['اليومية'] || '').trim();
           var cc = String(s['كود الشحنة'] || '').trim();
+          var sid = String(s.id || s.m || '');
           if (dn && cc) codeToDaily[cc] = dn;
           if (cc) codeToStatus[cc] = String(s['الحالة'] || '').trim();
+          if (sid) { idToDaily[sid] = dn; idToStatus[sid] = String(s['الحالة'] || '').trim(); }
           if (dn && !!_isArchived(s) === callWantArch) callDailies[dn] = true;
         });
         if (isFollower) Object.keys(D.followerSummary || {}).forEach(function(dn) { var sm = D.followerSummary[dn]; if (callWantArch ? sm.archived > 0 : sm.active > 0) callDailies[dn] = true; });
@@ -329,11 +334,15 @@
           h += '<div class="text-center py-8"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div><p class="text-xs text-text-muted">جاري تحميل سجل المكالمات...</p></div>';
           return h;
         }
+        // سجلات الخادم (rep_call_logs) تحمل shipment_id فقط، والمحلية قد تحمل shipment_code
         var callsOfDaily = (D.callLogs || []).filter(function(l) {
+          var sid = String(l.shipment_id || '').trim();
           var code = String(l.shipment_code || '').trim();
-          if ((String(l.daily || '').trim() || codeToDaily[code]) !== D.callDaily) return false;
+          var day = String(l.daily || '').trim() || idToDaily[sid] || codeToDaily[code] || '';
+          if (day !== D.callDaily) return false;
+          var st = idToStatus[sid] || codeToStatus[code] || '';
           var _cs = _getCallStatuses();
-          if (_cs.length && _cs.indexOf(codeToStatus[code]) === -1) return false;
+          if (_cs.length && _cs.indexOf(st) === -1) return false;
           return true;
         });
         h += window.CallTracker ? CallTracker.renderLogsPanelHtml(callsOfDaily) : '';
