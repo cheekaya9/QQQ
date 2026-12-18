@@ -465,8 +465,9 @@
         { key: 'شحن', iconName: 'send', tc: 'text-cyan-600 dark:text-cyan-400', ibg: 'bg-cyan-500/10', active: '6,182,212' },
         { key: 'الغاء', iconName: 'x-circle', tc: 'text-red-600 dark:text-red-400', ibg: 'bg-red-500/10', active: '239,68,68' },
         { key: 'مؤجل', iconName: 'clock', tc: 'text-orange-600 dark:text-orange-400', ibg: 'bg-orange-500/10', active: '249,115,22' },
+        { key: 'المفضلة', iconName: 'heart', tc: 'text-rose-600 dark:text-rose-400', ibg: 'bg-rose-500/10', active: '244,63,94' },
       ];
-      h += '<div class="grid grid-cols-4 sm:grid-cols-7 gap-1 mb-2">';
+      h += '<div class="grid grid-cols-4 sm:grid-cols-8 gap-1 mb-2">';
       gridStatuses.forEach(function(gs, gsIdx) {
         var isAct = gs.noRep ? D.filterNoRep : (D.filters.status === gs.key);
         var activeInline = isAct ? ('--pulse-rgb:' + gs.active + ';') : ('animation-delay:' + Math.min(75 + gsIdx * 15, 160) + 'ms;');
@@ -606,6 +607,37 @@ h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-ma
     return h;
   }
 
+  // سجل الإشعارات لكل مستخدم (المندوب والراسل والمتابعة): المقروء يبقى ظاهراً بعد إعادة الرسم أو التحديث
+  function _notifHistoryKey() {
+    var u = Auth.user;
+    return (u && u.role !== 'admin') ? 'notifHist_' + (u.id || u.username || '') : '';
+  }
+  function _restoreNotifHistory() {
+    D.notifications = [];
+    D.notifSeen = {};
+    var k = _notifHistoryKey();
+    if (!k) return;
+    try {
+      var p = JSON.parse(localStorage.getItem(k) || 'null');
+      if (p && Array.isArray(p.items)) {
+        D.notifications = p.items.slice(0, 50);
+        D.notifSeen = p.seen || {};
+      }
+    } catch (e) {}
+  }
+  function _saveNotifHistory() {
+    var k = _notifHistoryKey();
+    if (!k) return;
+    try {
+      var seen = {};
+      D.notifications.slice(0, 50).forEach(function(n) {
+        var id = n ? String(n.id || ((n.title || '') + '|' + (n.desc || ''))) : '';
+        if (id && D.notifSeen && D.notifSeen[id]) seen[id] = true;
+      });
+      localStorage.setItem(k, JSON.stringify({ items: D.notifications.slice(0, 50), seen: seen }));
+    } catch (e) {}
+  }
+
   function _renderNotifPanel() {
     var panel = document.getElementById('notif-panel');
     var badge = document.getElementById('notif-badge');
@@ -653,6 +685,7 @@ h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-ma
     }
     panel.classList.toggle('hidden', !D.notifOpen);
     if (D.notifOpen) D.notifications.forEach(function(n) { D.notifSeen[_nKey(n)] = true; });
+    _saveNotifHistory();
     var unread = D.notifications.filter(function(n) { return !D.notifSeen[_nKey(n)]; }).length;
     if (badge) {
       if (unread > 0) {
