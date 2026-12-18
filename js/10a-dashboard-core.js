@@ -422,7 +422,8 @@
     if (chev) chev.classList.add('rotate-180');
 
     var portal = _getCsPortal();
-    var isMobile = window.innerWidth < 640;
+    // كل القوائم المنسدلة تُفتح بنفس النافذة المنبثقة في منتصف الشاشة (كقائمة الراسل والزون والمندوب)
+    var isMobile = true;
     var allOpts = [];
     var multi = !!cfg.multi;
     var draft = multi ? (cfg.multiValue || []).slice() : null;
@@ -469,8 +470,8 @@
     var menuHtml = '';
     if (isMobile) {
       menuHtml += '<div data-cs-backdrop class="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm animate-fadeIn"></div>';
-      menuHtml += '<div data-cs-menu class="fixed inset-x-0 bottom-0 z-50 bg-bg-surface border-t border-border-strong rounded-t-3xl p-4 pb-6 max-h-[75vh] flex flex-col shadow-2xl cs-sheet-enter" dir="rtl">';
-      menuHtml += '<div class="w-10 h-1 rounded-full bg-border-strong mx-auto mb-3 shrink-0"></div>';
+      menuHtml += '<div class="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">';
+      menuHtml += '<div data-cs-menu class="pointer-events-auto w-full max-w-sm bg-bg-surface border border-border-strong rounded-2xl p-4 max-h-[75vh] flex flex-col shadow-2xl cs-pop-enter" dir="rtl">';
       menuHtml += '<div class="flex items-center justify-between gap-2 mb-3 shrink-0">';
       menuHtml += '<div class="flex items-center gap-2 text-sm font-bold text-text-main">' + (cfg.iconName ? icon(cfg.iconName, 'w-4 h-4 text-primary') : '') + '<span>' + escHtml(cfg.label || 'اختر') + '</span></div>';
       menuHtml += '<button type="button" data-cs-close class="w-8 h-8 rounded-xl flex items-center justify-center text-text-muted hover:text-text-main hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer">' + icon('x', 'w-4 h-4') + '</button>';
@@ -480,7 +481,7 @@
       }
       menuHtml += '<div data-cs-list role="listbox" class="overflow-y-auto space-y-1 flex-1 pr-0.5">' + buildRowsHtml('') + '</div>';
       if (multi) menuHtml += _csMultiFooterHtml(draft.length);
-      menuHtml += '</div>';
+      menuHtml += '</div></div>';
     } else {
       var rect = triggerEl.getBoundingClientRect();
       var menuW = Math.min(Math.max(rect.width, 240), 320, window.innerWidth - 24);
