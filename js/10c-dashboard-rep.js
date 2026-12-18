@@ -287,6 +287,7 @@
       '\uD83D\uDCB0 المبلغ: ' + enNum(s['المبلغ']) + ' ج\n' +
       '\uD83D\uDCB5 المدفوع: ' + enNum(s['المدفوع']) + '\n' +
       '\uD83D\uDCCB الحالة: ' + enNum(s['الحالة']) + '\n' +
+      (String(s['سبب الحالة'] || '').trim() ? '\u2757 سبب الحالة: ' + enNum(String(s['سبب الحالة']).trim()) + '\n' : '') +
       '\uD83C\uDFE2 الراسل: ' + enNum(s['الراسل']) + '\n' +
       '\uD83D\uDC64 المندوب: ' + enNum(s['المندوب']);
     navigator.clipboard.writeText(details).then(function() { Toast.success('تم نسخ تفاصيل الشحنة'); }).catch(function() { Toast.error('فشل النسخ'); });
