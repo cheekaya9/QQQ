@@ -94,7 +94,17 @@
       if (r.error) throw r.error;
       var map = {};
       (r.data || []).forEach(function(x) { var k = String(x.shipment_id); (map[k] = map[k] || []).push(x); });
-      nodes.forEach(function(n) { n.innerHTML = _callLineHtml(map[n.getAttribute('data-sid')] || []); });
+      nodes.forEach(function(n) {
+        n.innerHTML = _callLineHtml(map[n.getAttribute('data-sid')] || []);
+        // الزر يُضاف بعد ربط أحداث البطاقة، فيُربط هنا مباشرة وإلا لا يفتح شيء
+        var sid = n.getAttribute('data-sid');
+        var btn = n.querySelector('[data-action="call-log"]');
+        if (btn) btn.addEventListener('click', function(e) {
+          e.stopPropagation();
+          var sh = D.shipments.find(function(s) { return String(s.id || s.m) === String(sid); });
+          _showCallLogDialog(sid, sh);
+        });
+      });
     } catch (e) {
       nodes.forEach(function(n) { n.innerHTML = '<span style="font-size:10px;color:#ef4444;">تعذر تحميل المكالمات</span>'; });
     }
