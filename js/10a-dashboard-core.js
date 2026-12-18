@@ -478,8 +478,9 @@
     var menuHtml = '';
     if (isMobile) {
       menuHtml += '<div data-cs-backdrop class="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm animate-fadeIn"></div>';
-      menuHtml += '<div class="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">';
-      menuHtml += '<div data-cs-menu class="pointer-events-auto w-full max-w-sm bg-bg-surface border border-border-strong rounded-2xl p-4 max-h-[75vh] flex flex-col shadow-2xl cs-pop-enter" dir="rtl">';
+      // أنماط inline لأن ملف Tailwind المدمج لا يحوي pointer-events-auto ولا max-w-sm، فكانت النقرات تمر إلى الخلفية
+      menuHtml += '<div class="fixed inset-0 z-50 flex items-center justify-center p-4" style="pointer-events:none">';
+      menuHtml += '<div data-cs-menu class="w-full bg-bg-surface border border-border-strong rounded-2xl p-4 flex flex-col shadow-2xl cs-pop-enter" style="pointer-events:auto;max-width:24rem;max-height:75vh" dir="rtl">';
       menuHtml += '<div class="flex items-center justify-between gap-2 mb-3 shrink-0">';
       menuHtml += '<div class="flex items-center gap-2 text-sm font-bold text-text-main">' + (cfg.iconName ? icon(cfg.iconName, 'w-4 h-4 text-primary') : '') + '<span>' + escHtml(cfg.label || 'اختر') + '</span></div>';
       menuHtml += '<button type="button" data-cs-close class="w-8 h-8 rounded-xl flex items-center justify-center text-text-muted hover:text-text-main hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer">' + icon('x', 'w-4 h-4') + '</button>';
