@@ -82,6 +82,16 @@
       background-color: rgba(var(--pulse-rgb, 14, 165, 233), 0.12);
       animation: statFilterPulse 1.45s ease-in-out infinite;
     }
+    /* وميض فلتر اليومية عند عدم اختيار يومية (نفس توقيت وألوان وميض زر العين) */
+    @keyframes qqqDailyBlink {
+      0%, 100% { background-color: transparent; color: inherit; transform: scale(1); }
+      50% { background-color: #f59e0b; color: #fff; transform: scale(1.03); }
+    }
+    .qqq-daily-blink {
+      animation: qqqDailyBlink 0.7s ease-in-out infinite;
+      border-color: #f59e0b !important;
+    }
+    .qqq-daily-blink span, .qqq-daily-blink svg { color: inherit !important; }
     @media (prefers-reduced-motion: reduce) {
       .stat-card, .stat-emoji, .stat-icon, .stat-card-enter, .stat-ring-anim, .animate-fadeIn, .cs-pop-enter, .cs-sheet-enter, .stat-filter-active {
         animation: none !important;
