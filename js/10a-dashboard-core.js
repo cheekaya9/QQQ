@@ -277,6 +277,9 @@
       }
       if (window.ShipmentAuditTracker) ShipmentAuditTracker.syncFromShipments(allData);
       if (typeof repCntP !== 'undefined' && repCntP) await repCntP;
+      if (user.role === 'rep' || user.role === 'sender') {
+        _dropStaleDailySelection();
+      }
     } catch(err) {
       Toast.error('أخفق الاتصال بالخادم');
     } finally {
@@ -284,6 +287,20 @@
     }
   }
 
+  // An saved daily that no longer exists (renamed/deleted) would hide every shipment: clear it.
+  function _dropStaleDailySelection() {
+    var known = new Set();
+    (D.shipments || []).forEach(function(s) { var d = String(s['اليومية'] || '').trim(); if (d) known.add(d); });
+    Object.keys(D.repDailySummary || {}).forEach(function(d) { known.add(d); });
+    if (!known.size) return;
+    var changed = false;
+    if (D.filters.daily && !known.has(D.filters.daily)) { D.filters.daily = ''; D.callDaily = ''; D.exportDaily = ''; changed = true; }
+    if (D._repDailies) {
+      var kept = D._repDailies.filter(function(d) { return known.has(d); });
+      if (kept.length !== D._repDailies.length) { D._repDailies = kept.length > 1 ? kept : null; changed = true; }
+    }
+    if (changed) _saveFilters();
+  }
   function _ensureFollowerArchivedShipments(force) {
     if (!Auth.user || Auth.user.role !== 'follower') return Promise.resolve();
     if (D._followerArchivedLoaded && !force) return Promise.resolve();
