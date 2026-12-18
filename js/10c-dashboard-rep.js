@@ -77,10 +77,11 @@
       all.add(dn);
       if (sum[dn].active === 0 && sum[dn].archived > 0) arch.add(dn);
     });
+    var countOf = function(dn) { return sum[dn] ? (Number(sum[dn].active || 0) + Number(sum[dn].archived || 0)) : null; };
     var wantArch = (mode || D.repArchiveFilter) === 'مؤرشفة';
     return Array.from(all).filter(function(d) { return arch.has(d) === wantArch; })
       .sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); })
-      .map(function(d) { return { value: d, label: d, isArchived: arch.has(d) }; });
+      .map(function(d) { return { value: d, label: d, isArchived: arch.has(d), count: countOf(d) }; });
   }
 
   function _globalBarHtml() {
@@ -105,7 +106,9 @@
       value: D.filters.daily || '',
       variant: 'filter',
       compact: true,
-      emptyOption: { value: '', label: 'كل اليوميات' },
+      multi: !!(Auth.user && Auth.user.role === 'follower'),
+      multiValue: (Auth.user && Auth.user.role === 'follower') ? _followerActiveDailies() : [],
+      emptyOption: (Auth.user && Auth.user.role === 'follower') ? null : { value: '', label: 'كل اليوميات' },
       options: _globalDailyOptions(),
       searchPlaceholder: 'ابحث عن اليومية...'
     }) + '</div>';
@@ -132,6 +135,19 @@
   }
 
   function _setGlobalDaily(day) {
+    if (Array.isArray(day)) {
+      var picked = day.filter(Boolean);
+      if (Auth.user && Auth.user.role === 'follower') {
+        D.filters.daily = picked.length === 1 ? picked[0] : '';
+        D.callDaily = D.filters.daily; D.exportDaily = D.filters.daily;
+        _saveFilters();
+        if (!picked.length) { D._followerDailies = null; D._followerLoadedDaily = ''; D.shipments = []; _renderDashboardMain(); return; }
+        _renderDashboardMain();
+        _loadFollowerDaily(picked, false).then(function() { _renderDashboardMain(); });
+        return;
+      }
+      day = picked[0] || '';
+    }
     day = day || '';
     D.filters.daily = day;
     D.callDaily = day;
@@ -625,13 +641,13 @@
           if (!ors.length) return;
           query = query.or(ors.join(','));
         }
-        if (user.role === 'follower') { var fdaily = _followerActiveDaily(); if (!fdaily) return; query = query.eq('اليومية', fdaily); }
+        if (user.role === 'follower') { var fdailies = _followerActiveDailies(); if (!fdailies.length) return; query = query.in('اليومية', fdailies); }
         var result = await query.order('id', { ascending: false }).limit(1000);
         if (result && result.data) {
           var removed = _hasRemovedShipments(result.data);
           var added = _checkNotifications(result.data, true);
           if (added > 0 || removed) {
-            if (user.role === 'follower') await _loadFollowerDaily(_followerActiveDaily(), true);
+            if (user.role === 'follower') await _loadFollowerDaily(_followerActiveDailies(), true);
             else await _fetchShipments(true);
             var activeEl = document.activeElement;
             var typing = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA');

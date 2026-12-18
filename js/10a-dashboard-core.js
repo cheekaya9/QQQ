@@ -145,21 +145,29 @@
     } catch(e) { D._diagSummary = 'exception: ' + (e && e.message ? e.message : String(e)); }
   }
   function _followerActiveDaily() {
-    return D._followerLoadedDaily || (D.filters && D.filters.daily) || D.exportDaily || D.callDaily || '';
+    var list = _followerActiveDailies();
+    return list.length ? list[0] : '';
+  }
+  // اليوميات المختارة للمتابعة (تحديد متعدد). الافتراضي يومية واحدة كما كان.
+  function _followerActiveDailies() {
+    if (D._followerDailies && D._followerDailies.length) return D._followerDailies.slice();
+    var one = D._followerLoadedDaily || (D.filters && D.filters.daily) || D.exportDaily || D.callDaily || '';
+    return one ? [one] : [];
   }
   // Loads shipments for ONE daily (active + archived). Empty daily clears the data.
   async function _loadFollowerDaily(daily, hideLoading) {
     var user = Auth.user;
     if (!user || user.role !== 'follower') return;
-    daily = String(daily || '').trim();
-    D._followerLoadedDaily = daily;
-    if (!daily) { D.shipments = []; D.isLoading = false; D.isRefreshing = false; return; }
-    await _fetchShipments(hideLoading !== false, daily);
+    var list = (Array.isArray(daily) ? daily : [daily]).map(function(d) { return String(d || '').trim(); }).filter(Boolean);
+    D._followerDailies = list.length > 1 ? list : null;
+    D._followerLoadedDaily = list.length === 1 ? list[0] : (list.length ? list.join('، ') : '');
+    if (!list.length) { D.shipments = []; D.isLoading = false; D.isRefreshing = false; return; }
+    await _fetchShipments(hideLoading !== false, list.length === 1 ? list[0] : list);
   }
   async function _followerRefresh(hideLoading) {
     // Summary and daily rows are independent: run them in parallel to save a round trip.
     var summaryP = Promise.resolve(_fetchFollowerSummary()).catch(function() {});
-    var dailyP = _loadFollowerDaily(_followerActiveDaily(), hideLoading);
+    var dailyP = _loadFollowerDaily(_followerActiveDailies(), hideLoading);
     var dailyErr = null;
     await Promise.all([summaryP, dailyP.catch(function(e) { dailyErr = e; })]);
     // TEMPORARY DIAGNOSTIC (remove after cause is found)
@@ -209,7 +217,9 @@
       // Follower: one daily = active + archived rows (the call-log and export screens read both),
       // fetched in parallel pages; a superseded selection is discarded.
       if (user.role === 'follower' && daily && daily !== 'الكل') {
-        var folRows = await _fetchAdminDailyRows(getTableNames().invoices, daily, 'all');
+        var folList = Array.isArray(daily) ? daily : [daily];
+        var folParts = await Promise.all(folList.map(function(d) { return _fetchAdminDailyRows(getTableNames().invoices, d, 'all'); }));
+        var folRows = [].concat.apply([], folParts);
         if (adminReq !== D._adminReq) return;
         D.shipments = folRows;
         D._followerArchivedLoaded = true;
@@ -277,8 +287,8 @@
     if (D._followerArchivedLoaded && !force) return Promise.resolve();
     if (D._followerArchivedPromise) return D._followerArchivedPromise;
     D._followerArchivedLoading = true;
-    if (!_followerActiveDaily()) return Promise.resolve();
-    D._followerArchivedPromise = _loadFollowerDaily(_followerActiveDaily(), true).then(function() {
+    if (!_followerActiveDailies().length) return Promise.resolve();
+    D._followerArchivedPromise = _loadFollowerDaily(_followerActiveDailies(), true).then(function() {
       D._followerArchivedLoaded = true;
     }).finally(function() {
       D._followerArchivedLoading = false;
@@ -338,6 +348,12 @@
     var hasActiveVal = !!(cfg.value && (!cfg.emptyOption || cfg.value !== cfg.emptyOption.value));
     var isFilter = cfg.variant !== 'field';
     var displayText = selectedOpt ? selectedOpt.label : (cfg.emptyOption && cfg.value === cfg.emptyOption.value && !isFilter ? cfg.emptyOption.label : (cfg.placeholder || cfg.label || 'اختر'));
+    if (cfg.multi) {
+      var _ms = cfg.multiValue || [];
+      selectedOpt = null;
+      hasActiveVal = _ms.length > 0;
+      displayText = _ms.length === 0 ? (cfg.placeholder || cfg.label || 'اختر') : (_ms.length === 1 ? ((options.find(function(o) { return o.value === _ms[0]; }) || {}).label || _ms[0]) : (_ms.length + ' يوميات مختارة'));
+    }
     var baseBtnCls = isFilter
       ? (hasActiveVal
           ? 'bg-primary/10 border-primary text-primary font-bold'
@@ -360,11 +376,20 @@
       h += '<span class="text-[11px] text-text-muted font-medium shrink-0 hidden sm:inline">' + escHtml(cfg.label) + ':</span>';
     }
     var txtCls = (!selectedOpt && isFilter) ? 'text-text-muted' : (selectedOpt && selectedOpt.isArchived ? 'text-red-500' : '');
+    if (cfg.multi) { txtCls = hasActiveVal ? '' : 'text-text-muted'; }
     h += '<span class="truncate ' + txtCls + '">' + escHtml(displayText) + '</span>';
     h += '</span>';
     h += '<span class="cs-chevron text-text-muted shrink-0 transition-transform duration-150">' + icon('chevron-down', cfg.compact ? 'w-3 h-3' : 'w-3.5 h-3.5') + '</span>';
     h += '</button></div>';
     return h;
+  }
+
+  function _csMultiFooterHtml(n) {
+    return '<div class="flex items-center gap-2 pt-2 mt-1 border-t border-border-subtle">'
+      + '<span data-cs-count class="flex-1 text-[11px] text-text-muted">مختار: ' + enNum(n) + '</span>'
+      + '<button type="button" data-cs-clear class="text-[11px] font-bold text-primary px-2 py-1 cursor-pointer">مسح</button>'
+      + '<button type="button" data-cs-apply class="px-3 py-1.5 rounded-lg bg-primary text-white text-xs font-bold cursor-pointer">تطبيق</button>'
+      + '</div>';
   }
 
   function _openCustomSelect(csId, triggerEl) {
@@ -380,6 +405,8 @@
     var portal = _getCsPortal();
     var isMobile = window.innerWidth < 640;
     var allOpts = [];
+    var multi = !!cfg.multi;
+    var draft = multi ? (cfg.multiValue || []).slice() : null;
     if (cfg.emptyOption) allOpts.push(Object.assign({}, cfg.emptyOption, { _isEmptyOpt: true }));
     (cfg.options || []).forEach(function(o) { allOpts.push(o); });
     var isSearchable = cfg.searchable !== undefined ? cfg.searchable : allOpts.length > 6;
@@ -389,6 +416,17 @@
       var list = q ? allOpts.filter(function(o) { return (o.label || '').toLowerCase().includes(q); }) : allOpts;
       if (!list.length) {
         return '<div class="py-6 text-center text-xs text-text-muted">لا توجد نتائج مطابقة</div>';
+      }
+      if (multi) {
+        return list.map(function(o) {
+          var on = draft.indexOf(o.value) !== -1;
+          return '<button type="button" role="option" aria-selected="' + (on ? 'true' : 'false') + '" data-cs-option="' + escHtml(o.value) + '" class="w-full min-h-[40px] px-3 py-2 rounded-xl flex items-center gap-2 text-xs sm:text-sm cursor-pointer text-right ' + (on ? 'bg-primary/10 text-primary font-bold' : 'text-text-main hover:bg-black/5 dark:hover:bg-white/5 font-semibold') + '">'
+            + '<input type="checkbox" tabindex="-1" ' + (on ? 'checked' : '') + ' style="accent-color:#2563eb;width:16px;height:16px;flex-shrink:0;pointer-events:none">'
+            + '<span class="truncate flex-1 min-w-0">' + escHtml(o.label) + '</span>'
+            + (o.isArchived ? '<span class="text-[10px] font-bold text-red-500/85 shrink-0">مؤرشفة</span>' : '')
+            + (o.count != null ? '<span class="text-[11px] font-bold tabular-nums text-text-muted shrink-0">' + enNum(o.count) + '</span>' : '')
+            + '</button>';
+        }).join('');
       }
       return list.map(function(o) {
         var isSel = o.value === cfg.value;
@@ -422,6 +460,7 @@
         menuHtml += '<div class="relative mb-2.5 shrink-0"><span class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted pointer-events-none">' + icon('search', 'w-4 h-4') + '</span><input type="text" data-cs-search class="w-full bg-bg-main text-text-main border border-border-strong rounded-xl pr-9 pl-3 py-2.5 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary" placeholder="' + escHtml(cfg.searchPlaceholder || 'ابحث في القائمة...') + '" /></div>';
       }
       menuHtml += '<div data-cs-list role="listbox" class="overflow-y-auto space-y-1 flex-1 pr-0.5">' + buildRowsHtml('') + '</div>';
+      if (multi) menuHtml += _csMultiFooterHtml(draft.length);
       menuHtml += '</div>';
     } else {
       var rect = triggerEl.getBoundingClientRect();
@@ -440,6 +479,7 @@
         menuHtml += '<div class="relative mb-1.5 shrink-0"><span class="absolute inset-y-0 right-0 flex items-center pr-2.5 text-text-muted pointer-events-none">' + icon('search', 'w-3.5 h-3.5') + '</span><input type="text" data-cs-search class="w-full bg-bg-main text-text-main border border-border-strong rounded-xl pr-8 pl-2.5 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary" placeholder="' + escHtml(cfg.searchPlaceholder || 'ابحث...') + '" /></div>';
       }
       menuHtml += '<div data-cs-list role="listbox" class="overflow-y-auto space-y-0.5 flex-1 pr-0.5">' + buildRowsHtml('') + '</div>';
+      if (multi) menuHtml += _csMultiFooterHtml(draft.length);
       menuHtml += '</div>';
     }
 
@@ -459,10 +499,24 @@
     var closeBtn = portal.querySelector('[data-cs-close]');
     if (closeBtn) closeBtn.addEventListener('click', _closeCustomSelect);
 
+    function refreshMultiUi() {
+      var listEl = portal.querySelector('[data-cs-list]');
+      var searchEl = portal.querySelector('[data-cs-search]');
+      if (listEl) listEl.innerHTML = buildRowsHtml(searchEl ? searchEl.value : '');
+      var cnt = portal.querySelector('[data-cs-count]');
+      if (cnt) cnt.textContent = 'مختار: ' + enNum(draft.length);
+      bindOptionClicks();
+    }
     function bindOptionClicks() {
       portal.querySelectorAll('[data-cs-option]').forEach(function(optBtn) {
         optBtn.addEventListener('click', function() {
           var val = this.getAttribute('data-cs-option');
+          if (multi) {
+            var at = draft.indexOf(val);
+            if (at === -1) draft.push(val); else draft.splice(at, 1);
+            refreshMultiUi();
+            return;
+          }
           var chosen = allOpts.find(function(o) { return o.value === val; });
           var handler = D._csHandlers[csId];
           _closeCustomSelect();
@@ -471,6 +525,17 @@
       });
     }
     bindOptionClicks();
+    if (multi) {
+      var clearBtn = portal.querySelector('[data-cs-clear]');
+      if (clearBtn) clearBtn.addEventListener('click', function() { draft = []; refreshMultiUi(); });
+      var applyBtn = portal.querySelector('[data-cs-apply]');
+      if (applyBtn) applyBtn.addEventListener('click', function() {
+        var picked = draft.slice();
+        _closeCustomSelect();
+        var handler = D._csHandlers[csId];
+        if (handler) handler(picked, null);
+      });
+    }
 
     var searchInp = portal.querySelector('[data-cs-search]');
     if (searchInp) {
