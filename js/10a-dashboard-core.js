@@ -172,12 +172,28 @@
     if (!list.length) { D.shipments = []; D.isLoading = false; D.isRefreshing = false; return; }
     await _fetchShipments(hideLoading !== false, list.length === 1 ? list[0] : list);
   }
+  // اليومية المحفوظة التي لم تعد موجودة (مُعاد تسميتها أو حُذفت) تُفرغ حتى لا تُخفي كل الشحنات والمكالمات
+  function _dropStaleFollowerDaily() {
+    var known = Object.keys(D.followerSummary || {});
+    if (!known.length) return;
+    var stored = _followerActiveDailies();
+    var cur = stored.filter(function(d) { return known.indexOf(d) !== -1; });
+    if (cur.length === stored.length) return;
+    var one = cur.length === 1 ? cur[0] : '';
+    D._followerDailies = cur.length > 1 ? cur : null;
+    D._followerLoadedDaily = one;
+    D.filters.daily = one;
+    D.callDaily = one;
+    D.exportDaily = one;
+    _saveFilters();
+  }
   async function _followerRefresh(hideLoading) {
-    // Summary and daily rows are independent: run them in parallel to save a round trip.
-    var summaryP = Promise.resolve(_fetchFollowerSummary()).catch(function() {});
+    // الملخص أولاً حتى نتحقق من اليومية المحفوظة، ثم تُحمّل الشحنات
+    try { await Promise.resolve(_fetchFollowerSummary()); } catch (e) {}
+    _dropStaleFollowerDaily();
     var dailyP = _loadFollowerDaily(_followerActiveDailies(), hideLoading);
     var dailyErr = null;
-    await Promise.all([summaryP, dailyP.catch(function(e) { dailyErr = e; })]);
+    await dailyP.catch(function(e) { dailyErr = e; });
     // TEMPORARY DIAGNOSTIC (remove after cause is found)
     try {
       Toast.info('تشخيص: ملخص=' + (D._diagSummary || '-') + ' | أيام=' + Object.keys(D.followerSummary || {}).length + ' | شحنات=' + (D.shipments || []).length + ' | يومية=' + (_followerActiveDaily() || '-') + (dailyErr ? ' | خطأ الشحنات: ' + (dailyErr.message || dailyErr) : ''));
