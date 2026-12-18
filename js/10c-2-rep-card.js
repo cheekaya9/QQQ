@@ -373,8 +373,7 @@
     var hasDaily = selDailies.length > 0;
     if (hasDaily) dailyBase = D.shipments.filter(function(s) { return selDailies.indexOf((s['اليومية'] || '').trim()) !== -1; });
 
-    var favsRaw = localStorage.getItem('repFavorites');
-    var favs = favsRaw ? JSON.parse(favsRaw) : {};
+    var favs = _readFavs();
     var dismissedKey = isMonitorRole ? _getFollowerKey('dismissed') : 'repFollowupsDismissed';
     var dismissed = JSON.parse(localStorage.getItem(dismissedKey) || '{}');
     var sentKey = isMonitorRole ? _getFollowerKey('sent') : 'repFollowupsSent';

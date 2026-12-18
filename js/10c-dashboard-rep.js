@@ -219,24 +219,33 @@
     return year * 10000 + month * 100 + day;
   }
 
+  // Favorites are stored per account (role + id), so one account never sees or changes another's favorites.
+  function _favStorageKey() {
+    var u = Auth.user || {};
+    return 'repFavorites_' + (u.role || 'x') + '_' + (u.id || 'x');
+  }
+
+  function _readFavs() {
+    try { return JSON.parse(localStorage.getItem(_favStorageKey()) || '{}') || {}; } catch (e) { return {}; }
+  }
+
+  function _writeFavs(favs) {
+    try { localStorage.setItem(_favStorageKey(), JSON.stringify(favs)); } catch (e) {}
+  }
+
   function _isFav(id) {
-    var raw = localStorage.getItem('repFavorites');
-    var favs = raw ? JSON.parse(raw) : {};
-    return !!favs[id];
+    return !!_readFavs()[id];
   }
 
   function _toggleFav(id) {
-    var raw = localStorage.getItem('repFavorites');
-    var favs = raw ? JSON.parse(raw) : {};
+    var favs = _readFavs();
     if (favs[id]) delete favs[id]; else favs[id] = true;
-    localStorage.setItem('repFavorites', JSON.stringify(favs));
+    _writeFavs(favs);
   }
 
   function _removeFav(id) {
-    var raw = localStorage.getItem('repFavorites');
-    if (!raw) return;
-    var favs = JSON.parse(raw);
-    if (favs[id]) { delete favs[id]; localStorage.setItem('repFavorites', JSON.stringify(favs)); }
+    var favs = _readFavs();
+    if (favs[id]) { delete favs[id]; _writeFavs(favs); }
   }
 
   function _getFollowerKey(suffix) {
