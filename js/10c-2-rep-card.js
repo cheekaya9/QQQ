@@ -146,6 +146,8 @@
     var canFav = (!isArch && ['قيد التوصيل', 'مؤجل'].includes(st)) || !!_favs[sid];
     var isFollowupFilter = _repFilters.status === 'بحاجة لمتابعة';
     var needsFollowup = !isArch && FOLLOWUP_STATUSES.includes(st);
+    // المندوب: لا يظهر زر المتابعة على بطاقة الشحنة (يبقى للمتابعة والراسل كما هو)
+    var showFollowupBtn = needsFollowup && !(Auth.user && Auth.user.role === 'rep');
     var followupSent = !!_followupsSent[sid];
     var phones = _extractPhones(s);
     var hasMulti = phones.length > 1;
@@ -170,9 +172,9 @@
       html += '<button data-action="fav" class="transition-colors p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer ' + (fav ? 'text-red-500' : 'text-text-muted hover:text-red-400') + '" title="' + (fav ? 'إزالة من المفضلة' : 'إضافة للمفضلة') + '">' + icon('heart', 'w-4 h-4') + '</button>';
     }
     html += '</span>';
-    if (needsFollowup && !followupSent) {
+    if (showFollowupBtn && !followupSent) {
       html += '<button type="button" data-action="followup" class="bg-red-500/10 hover:bg-red-500/20 text-red-500 text-[11px] font-bold px-2 py-1 rounded-lg border border-red-500/25 cursor-pointer transition-colors">متابعة</button>';
-    } else if (needsFollowup && followupSent) {
+    } else if (showFollowupBtn && followupSent) {
       html += '<button type="button" data-action="' + (isFollowupFilter ? 'dismiss-followup' : 'followup') + '" class="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-500 text-[11px] font-bold px-2 py-1 rounded-lg border border-emerald-500/25 cursor-pointer transition-colors flex items-center gap-1" title="تم تأكيد إرسال رسالة المتابعة">' + icon('check', 'w-3 h-3') + ' تمت المتابعة</button>';
     }
     html += '</div>';
@@ -505,16 +507,17 @@
 
       var allStatusCards = [
         { key: 'قيد التوصيل', iconName: 'truck', tc: 'text-amber-600 dark:text-amber-400', ibg: 'bg-amber-500/15', active: '245,158,11' },
-        { key: 'بحاجة لمتابعة', iconName: 'phone-call', tc: 'text-orange-600 dark:text-orange-400', ibg: 'bg-orange-500/15', active: '249,115,22' },
-        { key: 'المفضلة', iconName: 'heart', tc: 'text-rose-600 dark:text-rose-400', ibg: 'bg-rose-500/15', active: '244,63,94' },
+          { key: 'المفضلة', iconName: 'heart', tc: 'text-rose-600 dark:text-rose-400', ibg: 'bg-rose-500/15', active: '244,63,94' },
         { key: 'مؤجل', iconName: 'clock', tc: 'text-yellow-600 dark:text-yellow-400', ibg: 'bg-yellow-500/15', active: '234,179,8' },
         { key: 'تم', iconName: 'check-circle', tc: 'text-emerald-600 dark:text-emerald-400', ibg: 'bg-emerald-500/15', active: '16,185,129' },
         { key: 'تعديل سعر', iconName: 'tag', tc: 'text-blue-600 dark:text-blue-400', ibg: 'bg-blue-500/15', active: '59,130,246' },
         { key: 'شحن', iconName: 'send', tc: 'text-sky-600 dark:text-sky-400', ibg: 'bg-sky-500/15', active: '14,165,233' },
         { key: 'الغاء', iconName: 'x-circle', tc: 'text-red-600 dark:text-red-400', ibg: 'bg-red-500/15', active: '239,68,68' },
       ];
-      h += '<div class="grid grid-cols-4 gap-1 sm:gap-1.5 mb-1.5">';
+      // الصف الأول: قيد التوصيل والمفضلة ومؤجل — الصف الثاني: تم وتعديل سعر وشحن والغاء
+      h += '<div class="grid grid-cols-3 gap-1 sm:gap-1.5 mb-1.5">';
       allStatusCards.forEach(function(sc, scIdx) {
+        if (scIdx === 3) h += '</div><div class="grid grid-cols-4 gap-1 sm:gap-1.5 mb-1.5">';
         var isAct = D.filters.status === sc.key;
         var actStyle = isAct ? ('--pulse-rgb:' + sc.active + ';') : ('animation-delay:' + (60 + scIdx * 15) + 'ms;');
         var scCls = 'stat-card' + (isAct ? ' stat-filter-active' : (animCls + ' hover:border-border-strong'));
