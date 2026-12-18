@@ -95,11 +95,19 @@
   }
 
   function _restoreFilters() {
-    var saved = localStorage.getItem('repFilters');
+    // إعادة الضبط أولاً حتى لا يبقى فلتر الحساب السابق في الذاكرة
+    D.filters = { status: '', search: '', daily: '', zone: '', senders: [], zones: [], reps: [], sender: '', rep: '' };
+    D.filterNoRep = false;
+    var saved = localStorage.getItem(_repFiltersKey());
     if (saved) { try { var p = JSON.parse(saved); D.filters = { status: p.status === 'الكل' ? '' : (p.status || ''), search: p.search || '', daily: p.daily || '', zone: p.zone || '', senders: Array.isArray(p.senders) ? p.senders : [], zones: Array.isArray(p.zones) ? p.zones : [], reps: Array.isArray(p.reps) ? p.reps : [], sender: p.sender || '', rep: p.rep || '' }; D.filterNoRep = !!p.filterNoRep; } catch(e) {} }
   }
 
-  function _saveFilters() { localStorage.setItem('repFilters', JSON.stringify(Object.assign({}, D.filters, { filterNoRep: D.filterNoRep }))); }
+  // فلاتر كل حساب منفصلة: فلتر المتابعة لا ينتقل إلى حساب المدير أو المندوب بعد تسجيل الخروج
+  function _repFiltersKey() {
+    var u = Auth.user;
+    return 'repFilters_' + (u ? (u.role || '') + '_' + (u.id || u.username || '') : 'guest');
+  }
+  function _saveFilters() { localStorage.setItem(_repFiltersKey(), JSON.stringify(Object.assign({}, D.filters, { filterNoRep: D.filterNoRep }))); }
 
   function _saveAdminFilters() {
     localStorage.setItem('adminFilters', JSON.stringify({
