@@ -349,7 +349,9 @@
     var dailies = Array.from(allDailySet).filter(function(d) { return ((D.repArchiveFilter === 'نشطة' && !archivedDailiesSet.has(d)) || (D.repArchiveFilter === 'مؤرشفة' && archivedDailiesSet.has(d))); }).sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); });
 
     var dailyBase = [];
-    if (D.filters.daily) dailyBase = D.shipments.filter(function(s) { return (s['اليومية'] || '').trim() === D.filters.daily; });
+    var selDailies = _selectedDailyList();
+    var hasDaily = selDailies.length > 0;
+    if (hasDaily) dailyBase = D.shipments.filter(function(s) { return selDailies.indexOf((s['اليومية'] || '').trim()) !== -1; });
 
     var favsRaw = localStorage.getItem('repFavorites');
     var favs = favsRaw ? JSON.parse(favsRaw) : {};
@@ -378,19 +380,19 @@
     var followerNeedsFollowup = dailyBase.filter(function(s) { return FOLLOWUP_STATUSES.includes((s['الحالة'] || '').trim()) && !dismissed[String(s.id || s.m)]; }).length;
 
     var filterOpts = { daily: dailies, zone: [], sender: [], rep: [] };
-    var baseForOpts = D.filters.daily ? dailyBase : D.shipments.filter(function(s) { return !_isArchived(s); });
+    var baseForOpts = hasDaily ? dailyBase : D.shipments.filter(function(s) { return !_isArchived(s); });
     filterOpts.zone = Array.from(new Set(baseForOpts.map(function(s) { return (s['الزون'] || '').trim(); }).filter(Boolean))).sort();
     filterOpts.sender = Array.from(new Set(baseForOpts.map(function(s) { return (s['الراسل'] || '').trim(); }).filter(Boolean))).sort();
     filterOpts.rep = Array.from(new Set(baseForOpts.map(function(s) { return (s['المندوب'] || '').trim(); }).filter(Boolean))).sort();
     // قبل اختيار اليومية لا تُعرض أسماء الراسلين والمندوبين والزون ولا أعدادها
-    if (!D.filters.daily) { filterOpts.zone = []; filterOpts.sender = []; filterOpts.rep = []; }
+    if (!hasDaily) { filterOpts.zone = []; filterOpts.sender = []; filterOpts.rep = []; }
 
     var filterCounts = {};
     var dailyC = {};
     D.shipments.forEach(function(s) { var d = (s['اليومية'] || '').trim(); if (!d) return; var isA = archivedDailiesSet.has(d); if (D.repArchiveFilter === 'نشطة' && isA) return; if (D.repArchiveFilter === 'مؤرشفة' && !isA) return; dailyC[d] = (dailyC[d] || 0) + 1; });
     if (isFollower) Object.keys(D.followerSummary || {}).forEach(function(dn) { var sm = D.followerSummary[dn]; var c = D.repArchiveFilter === 'مؤرشفة' ? sm.archived : sm.active; if (c) dailyC[dn] = c; });
     filterCounts.daily = dailyC;
-    if (D.filters.daily) {
+    if (hasDaily) {
       var sc2 = {}, zc = {}, sc3 = {}, rc = {};
       dailyBase.forEach(function(s) { var st = (s['الحالة'] || '').trim(); if (st) sc2[st] = (sc2[st] || 0) + 1; var z = (s['الزون'] || '').trim(); if (z) zc[z] = (zc[z] || 0) + 1; var se = (s['الراسل'] || '').trim(); if (se) sc3[se] = (sc3[se] || 0) + 1; var r = (s['المندوب'] || '').trim(); if (r) rc[r] = (rc[r] || 0) + 1; });
       sc2['الكل'] = dailyBase.length;

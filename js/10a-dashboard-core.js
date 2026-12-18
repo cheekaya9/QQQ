@@ -226,6 +226,7 @@
         if (window.ShipmentAuditTracker) ShipmentAuditTracker.syncFromShipments(folRows);
         return;
       }
+      var repCntP = (user.role === 'rep' || user.role === 'sender') ? _fetchRepDailyCounts() : null;
       var tables = getTableNames();
       var query = supabaseClient.from(tables.invoices).select('*');
 
@@ -275,6 +276,7 @@
         D.shipments = allData;
       }
       if (window.ShipmentAuditTracker) ShipmentAuditTracker.syncFromShipments(allData);
+      if (typeof repCntP !== 'undefined' && repCntP) await repCntP;
     } catch(err) {
       Toast.error('أخفق الاتصال بالخادم');
     } finally {

@@ -64,6 +64,34 @@
   }
 
   // ---- Shared top bar: one archive mode (نشطة/مؤرشفة) + one daily for the shipments, call-log and export tabs ----
+  // ---- Multi-daily selection (follower, rep, sender) ----
+  function _isMultiDailyRole() {
+    var r = Auth.user && Auth.user.role;
+    return r === 'follower' || r === 'rep' || r === 'sender';
+  }
+  // Dailies currently selected in the shared bar (follower: its own loader; rep/sender: client-side filter).
+  function _selectedDailyList() {
+    if (Auth.user && Auth.user.role === 'follower') return _followerActiveDailies();
+    if (D._repDailies && D._repDailies.length) return D._repDailies.slice();
+    return D.filters.daily ? [D.filters.daily] : [];
+  }
+  // Counts per daily for rep/sender (RLS-scoped RPC, same shape as the follower summary).
+  async function _fetchRepDailyCounts() {
+    var user = Auth.user;
+    if (!user || (user.role !== 'rep' && user.role !== 'sender') || user.id === 'demo-rep') return;
+    try {
+      var r = await supabaseClient.rpc('daily_shipment_counts');
+      if (r.error || !Array.isArray(r.data)) return;
+      var map = {};
+      r.data.forEach(function(row) {
+        var d = String(row.daily || '').trim();
+        if (!d) return;
+        map[d] = { active: Number(row.active) || 0, archived: Number(row.archived) || 0 };
+      });
+      D.repDailySummary = map;
+    } catch(e) {}
+  }
+
   function _globalDailyOptions(mode) {
     var arch = new Set(), all = new Set();
     (D.shipments || []).forEach(function(s) {
@@ -72,7 +100,7 @@
       all.add(d);
       if (_isArchived(s)) arch.add(d);
     });
-    var sum = D.followerSummary || {};
+    var sum = Object.assign({}, D.repDailySummary || {}, D.followerSummary || {});
     Object.keys(sum).forEach(function(dn) {
       all.add(dn);
       if (sum[dn].active === 0 && sum[dn].archived > 0) arch.add(dn);
@@ -106,9 +134,9 @@
       value: D.filters.daily || '',
       variant: 'filter',
       compact: true,
-      multi: !!(Auth.user && Auth.user.role === 'follower'),
-      multiValue: (Auth.user && Auth.user.role === 'follower') ? _followerActiveDailies() : [],
-      emptyOption: (Auth.user && Auth.user.role === 'follower') ? null : { value: '', label: 'كل اليوميات' },
+      multi: _isMultiDailyRole(),
+      multiValue: _isMultiDailyRole() ? _selectedDailyList() : [],
+      emptyOption: _isMultiDailyRole() ? null : { value: '', label: 'كل اليوميات' },
       options: _globalDailyOptions(),
       searchPlaceholder: 'ابحث عن اليومية...'
     }) + '</div>';
@@ -146,9 +174,19 @@
         _loadFollowerDaily(picked, false).then(function() { _renderDashboardMain(); });
         return;
       }
+      if (_isMultiDailyRole() && Auth.user.role !== 'follower') {
+        D._repDailies = picked.length > 1 ? picked : null;
+        D.filters.daily = picked.length === 1 ? picked[0] : '';
+        D.callDaily = D.filters.daily; D.exportDaily = D.filters.daily;
+        _saveFilters();
+        D._skipStatAnim = true;
+        _renderDashboardMain();
+        return;
+      }
       day = picked[0] || '';
     }
     day = day || '';
+    D._repDailies = null;
     D.filters.daily = day;
     D.callDaily = day;
     D.exportDaily = day;
