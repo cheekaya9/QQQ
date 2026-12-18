@@ -142,7 +142,8 @@
     var isMonitorRole = !!(Auth.user && (Auth.user.role === 'follower' || Auth.user.role === 'sender'));
     var canRoute = !!(Auth.user && (Auth.user.role === 'sender' || (Auth.user.role === 'admin' && D.adminTab === 'shipments')));
     var hideActs = HIDE_ACTION_STATUSES.includes(st) || isArch || isMonitorRole;
-    var canFav = !isArch && ['قيد التوصيل', 'مؤجل'].includes(st);
+    // Favorite toggle: allowed on eligible statuses, and ALWAYS on an already-favorited card so it can be removed after the status changes.
+    var canFav = (!isArch && ['قيد التوصيل', 'مؤجل'].includes(st)) || !!_favs[sid];
     var isFollowupFilter = _repFilters.status === 'بحاجة لمتابعة';
     var needsFollowup = !isArch && FOLLOWUP_STATUSES.includes(st);
     var followupSent = !!_followupsSent[sid];
