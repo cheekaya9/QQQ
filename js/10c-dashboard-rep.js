@@ -134,6 +134,7 @@
       value: D.filters.daily || '',
       variant: 'filter',
       compact: true,
+      blinkWhenEmpty: true,
       multi: _isMultiDailyRole(),
       multiValue: _isMultiDailyRole() ? _selectedDailyList() : [],
       emptyOption: _isMultiDailyRole() ? null : { value: '', label: 'كل اليوميات' },

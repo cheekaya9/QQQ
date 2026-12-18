@@ -406,11 +406,13 @@
     var gapCls = cfg.compact ? 'gap-1' : 'gap-2';
     var icoSz = cfg.compact ? 'w-3.5 h-3.5' : 'w-4 h-4';
     var wCls = cfg.fullWidth !== false ? 'w-full' : '';
+    // وميض مستمر عندما لا توجد قيمة مختارة (يُفعَّل بـ cfg.blinkWhenEmpty) إلى أن يختار المستخدم
+    var blinkCls = (isFilter && cfg.blinkWhenEmpty && !hasActiveVal && options.length) ? ' qqq-daily-blink' : '';
     var h = '<div class="relative cs-wrapper ' + wCls + '">';
     if (cfg.hiddenInputAttr) {
       h += '<input type="hidden" ' + cfg.hiddenInputAttr + ' value="' + escHtml(cfg.value || '') + '" />';
     }
-    h += '<button type="button" data-cs-trigger="' + escHtml(cfg.id) + '" aria-haspopup="listbox" aria-expanded="false" class="' + wCls + ' flex items-center justify-between ' + gapCls + ' rounded-xl border transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ' + padCls + ' ' + baseBtnCls + ' ' + (cfg.triggerClass || '') + '" dir="rtl">';
+    h += '<button type="button" data-cs-trigger="' + escHtml(cfg.id) + '" aria-haspopup="listbox" aria-expanded="false" class="' + wCls + ' flex items-center justify-between ' + gapCls + ' rounded-xl border transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ' + padCls + ' ' + baseBtnCls + ' ' + (cfg.triggerClass || '') + blinkCls + '" dir="rtl">';
     h += '<span class="flex items-center ' + (cfg.compact ? 'gap-1' : 'gap-1.5') + ' min-w-0 flex-1 text-right">';
     if (cfg.iconName) {
       h += icon(cfg.iconName, icoSz + ' shrink-0 ' + (hasActiveVal && isFilter ? 'text-primary' : 'text-text-muted'));
