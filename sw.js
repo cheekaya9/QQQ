@@ -1,5 +1,5 @@
 /* Service Worker for لايت شبينج تجريبي — Network-First Live Updates, Offline Fallback & Push */
-const CACHE_NAME = 'courier-pwa-v20261338';
+const CACHE_NAME = 'courier-pwa-v20261339';
 
 const APP_SHELL = [
   './',
