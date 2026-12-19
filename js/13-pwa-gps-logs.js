@@ -749,7 +749,7 @@
           h += '</div>';
           h += '<div class="flex flex-wrap items-center gap-2 text-[11px] text-text-muted">';
           h += '<span dir="ltr" class="font-mono font-bold text-text-main">' + escHtml(l.phone) + '</span>';
-          h += '<span>·</span><span>بواسطة: <b class="text-text-main">' + escHtml(_actorLabels[_callActorGroup(l)] || '—') + (l.actor_username ? ' (' + escHtml(l.actor_username) + ')' : '') + '</b></span>';
+          h += '<span>·</span><span>بواسطة: <b class="text-text-main">' + escHtml(_actorLabels[_callActorGroup(l)] || '—') + (l.actor_username && String(l.actor_username).trim() !== String(l.rep_name || '').trim() ? ' (' + escHtml(l.actor_username) + ')' : '') + '</b></span>';
           h += '<span>·</span><span>المندوب: <b class="text-text-main">' + escHtml(l.rep_name) + '</b></span>';
           if (l.sender_name && l.sender_name !== 'غير محدد') h += '<span>·</span><span>الراسل: ' + escHtml(l.sender_name) + '</span>';
           h += '</div></div>';
