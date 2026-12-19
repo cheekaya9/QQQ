@@ -194,6 +194,11 @@
     _saveFilters();
     var isFol = Auth.user && Auth.user.role === 'follower';
     if (isFol && day && D._followerLoadedDaily !== day) { _followerSelectDaily(day); return; }
+    if (Auth.user && Auth.user.role === 'admin' && D.adminTab === 'shipments') {
+      // المدير: يومية تبويب الشحنات تحمّل بياناتها بنفسها ولا تغيّر يومية الإحصائيات
+      _fetchShipments(true, day).then(function() { _renderDashboardMain(); });
+      return;
+    }
     if (D.repSubTab === 'calls' && day && !D.callLogsLoaded && window.CallTracker) {
       D.callLogsLoading = true;
       _renderDashboardMain();

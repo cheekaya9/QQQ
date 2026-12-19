@@ -692,7 +692,7 @@
       Toast.info('جاري التحديث...');
       Promise.all([
         Auth.refreshCurrentUser(),
-        (Auth.user && Auth.user.role === "follower") ? _followerRefresh(true) : _fetchShipments(true, D.selectedDaily),
+        (Auth.user && Auth.user.role === "follower") ? _followerRefresh(true) : _fetchShipments(true, (Auth.user && Auth.user.role === 'admin') ? _adminDailyForTab() : D.selectedDaily),
         (Auth.user && Auth.user.role === 'admin' && typeof _fetchUsers === 'function') ? _fetchUsers(true) : Promise.resolve()
       ]).then(function() {
         _checkNotifications(D.shipments);
@@ -774,7 +774,7 @@
         var savedScrollNow = localStorage.getItem('repScrollPos');
         if (savedScrollNow) window.scrollTo(0, parseInt(savedScrollNow, 10));
         if (user.role === 'admin') {
-          await Promise.all([_fetchDailyOptions(), _fetchUsers(), _fetchShipments(true, D.selectedDaily)]);
+          await Promise.all([_fetchDailyOptions(), _fetchUsers(), _fetchShipments(true, _adminDailyForTab())]);
           if (!D.archiveStats) _fetchArchiveStats();
         } else {
           await (user.role === 'follower' ? _followerRefresh(true) : _fetchShipments(true, null));
@@ -785,7 +785,7 @@
       } else {
         D.isLoading = true; _renderDashboardMain();
         if (user.role === 'admin') {
-          await Promise.all([_fetchDailyOptions(), _fetchUsers(), _fetchShipments(false, D.selectedDaily)]);
+          await Promise.all([_fetchDailyOptions(), _fetchUsers(), _fetchShipments(false, _adminDailyForTab())]);
           if (!D.archiveStats) _fetchArchiveStats();
         } else {
           await (user.role === 'follower' ? _followerRefresh(false) : _fetchShipments(false, null));
@@ -822,6 +822,11 @@
     _bindAdminPanelEvents();
   }
 
+  // المدير فقط: تبويب الشحنات له يوميته (D.filters.daily)، وتبويب الإحصائيات له يوميته (D.selectedDaily) — لا يؤثر أحدهما على الآخر.
+  function _adminDailyForTab(tab) {
+    return (tab || D.adminTab) === 'shipments' ? (D.filters.daily || '') : D.selectedDaily;
+  }
+
   function _bindAdminTabButtons() {
     document.querySelectorAll('[data-admin-tab]').forEach(function(btn) {
       btn.addEventListener('click', function() {
@@ -851,6 +856,12 @@
           }
         } else {
           _renderAdminTabPanel();
+          // تبويب الشحنات والإحصائيات يستخدمان بيانات محمّلة بيوميتهما: نعيد التحميل عند التبديل
+          if (Auth.user && Auth.user.role === 'admin' && (D.adminTab === 'shipments' || D.adminTab === 'stats')) {
+            _fetchShipments(true, _adminDailyForTab()).then(function() {
+              if (D.adminTab === nextTab) _renderAdminTabPanel();
+            });
+          }
         }
       });
     });
