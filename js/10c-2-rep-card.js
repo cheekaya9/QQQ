@@ -249,6 +249,9 @@
   function _renderRepFollowerView() {
     var user = Auth.user;
     var adminShip = !!(user && user.role === 'admin' && D.adminTab === 'shipments');
+    // المدير (تبويب الشحنات): هذه الحالات لا تُعرض كبطاقات ولا تُطبَّق كفلتر
+    var _adminHiddenCards = ['تم', 'تعديل سعر', 'شحن', 'مؤجل', 'الغاء'];
+    if (adminShip && _adminHiddenCards.indexOf(D.filters.status) !== -1) D.filters.status = '';
     var isFollower = (user && user.role === 'follower') || adminShip;
     var isSender = user && user.role === 'sender';
     var isMonitorRole = isFollower || isSender;
@@ -492,7 +495,8 @@
         { key: 'مؤجل', iconName: 'clock', tc: 'text-orange-600 dark:text-orange-400', ibg: 'bg-orange-500/10', active: '249,115,22' },
         { key: 'المفضلة', iconName: 'heart', tc: 'text-rose-600 dark:text-rose-400', ibg: 'bg-rose-500/10', active: '244,63,94' },
       ];
-      h += '<div class="grid grid-cols-4 sm:grid-cols-8 gap-1 mb-2">';
+      if (adminShip) gridStatuses = gridStatuses.filter(function(gs) { return _adminHiddenCards.indexOf(gs.key) === -1; });
+      h += '<div class="grid ' + (adminShip ? 'grid-cols-3' : 'grid-cols-4 sm:grid-cols-8') + ' gap-1 mb-2">';
       gridStatuses.forEach(function(gs, gsIdx) {
         var isAct = gs.noRep ? D.filterNoRep : (D.filters.status === gs.key);
         var activeInline = isAct ? ('--pulse-rgb:' + gs.active + ';') : ('animation-delay:' + Math.min(75 + gsIdx * 15, 160) + 'ms;');
