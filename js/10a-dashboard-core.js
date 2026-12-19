@@ -600,6 +600,8 @@
   function _bindCustomSelects(handlers) {
     Object.assign(D._csHandlers, handlers || {});
     document.querySelectorAll('[data-cs-trigger]').forEach(function(btn) {
+      if (btn._csBound) return; // لا يُربط الزر مرتين
+      btn._csBound = true;
       btn.addEventListener('click', function(e) {
         e.stopPropagation();
         var csId = this.getAttribute('data-cs-trigger');
@@ -823,8 +825,30 @@
   }
 
   // المدير فقط: تبويب الشحنات له يوميته (D.filters.daily)، وتبويب الإحصائيات له يوميته (D.selectedDaily) — لا يؤثر أحدهما على الآخر.
-  function _adminDailyForTab(tab) {
-    return (tab || D.adminTab) === 'shipments' ? (D.filters.daily || '') : D.selectedDaily;
+  function _adminDailyForTab() { return D.selectedDaily; }
+
+  // الشريط الموحّد: يومية واحدة لكل تبويبات المدير (تُحفظ في D.selectedDaily و D.filters.daily معاً)
+  function _setAdminDaily(val) {
+    D.selectedDaily = val || 'الكل';
+    D.filters.daily = D.selectedDaily === 'الكل' ? '' : D.selectedDaily;
+    localStorage.setItem('adminDailyFilter', D.selectedDaily);
+    _saveFilters();
+    D._skipStatAnim = true;
+    _fetchShipments(true, D.selectedDaily).then(function() { _renderDashboardMain(); });
+  }
+
+  function _setAdminArchive(mode) {
+    D.archiveFilter = mode === 'مؤرشفة' ? 'مؤرشفة' : 'نشطة';
+    D.repArchiveFilter = D.archiveFilter;
+    D.selectedDaily = 'الكل';
+    D.filters.daily = '';
+    localStorage.setItem('adminArchiveFilter', D.archiveFilter);
+    localStorage.setItem('adminDailyFilter', 'الكل');
+    // إلغاء أي تحميل قيد التنفيذ حتى لا تتسرب الشحنات المؤرشفة إلى نشطة
+    D._adminReq = (D._adminReq || 0) + 1;
+    D.shipments = [];
+    D._skipStatAnim = true;
+    _renderDashboardMain();
   }
 
   function _bindAdminTabButtons() {
@@ -873,6 +897,9 @@
 
     if (isAdmin) {
       _bindAdminTabButtons();
+      document.querySelectorAll('[data-admin-bar-archive]').forEach(function(b) {
+        b.addEventListener('click', function() { _setAdminArchive(this.getAttribute('data-admin-bar-archive')); });
+      });
       _bindAdminPanelEvents();
       _msBind({ id: 'admin-rep-multi', get: function() { return D.adminReps || []; }, set: function(arr) { D.adminReps = arr; _saveAdminFilters(); }, apply: function() { D._skipStatAnim = true; _renderDashboardMain(); } });
     } else {
@@ -891,6 +918,7 @@
       if (D.adminTab === 'usage' && typeof _bindAuditCleanEvents === 'function') _bindAuditCleanEvents();
 
       _bindCustomSelects({
+        'admin-bar-daily': function(val) { _setAdminDaily(val); },
         'gps-rep': function(val) {
           MapsTracker.selectedRep = val || 'الكل';
           MapsTracker.selectedDay = '';
@@ -943,16 +971,6 @@
         }
       });
 
-      var archSel = document.querySelector('[data-admin-archive]');
-      if (archSel) archSel.addEventListener('click', function() {
-        D.archiveFilter = D.archiveFilter === 'نشطة' ? 'مؤرشفة' : 'نشطة';
-        D.selectedDaily = 'الكل';
-        localStorage.setItem('adminArchiveFilter', D.archiveFilter);
-        // Drop the previous daily's rows (and cancel any in-flight load) so archived rows never leak into نشطة.
-        D._adminReq = (D._adminReq || 0) + 1;
-        D.shipments = [];
-        _renderAdminTabPanel();
-      });
 
       document.querySelectorAll('[data-status-filter]').forEach(function(el) {
         el.addEventListener('click', function() {

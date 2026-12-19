@@ -549,8 +549,37 @@
     return _renderAdminUsers();
   }
 
+  // شريط موحّد ثابت أعلى لوحة المدير: نشطة/مؤرشفة + اختيار اليومية (يظهر في كل التبويبات)
+  function _renderAdminUnifiedBar() {
+    var archSet = D.archivedDailies || new Set();
+    var isActive = D.archiveFilter !== 'مؤرشفة';
+    var opts = (D.dailyOptions || []).filter(function(d) { return archSet.has(d) === !isActive; })
+      .map(function(d) { return { value: d, label: d, count: (D.adminDailyCounts || {})[d] || 0, isArchived: archSet.has(d) }; });
+    var segBase = 'flex-1 min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ';
+    var h = '<div class="bg-bg-surface border border-border-subtle rounded-xl shadow-sm p-1.5 mb-2 flex gap-1.5 items-stretch" style="position:sticky;top:0;z-index:20">';
+    h += '<div class="flex gap-1 p-0.5 bg-bg-main rounded-lg shrink-0">';
+    h += '<button type="button" data-admin-bar-archive="نشطة" class="' + segBase + (isActive ? 'bg-primary text-white shadow-sm' : 'text-text-muted') + '">نشطة</button>';
+    h += '<button type="button" data-admin-bar-archive="مؤرشفة" class="' + segBase + (!isActive ? 'bg-red-500 text-white shadow-sm' : 'text-text-muted') + '">مؤرشفة</button>';
+    h += '</div>';
+    h += '<div class="flex-1 min-w-0">' + _renderCustomSelect({
+      id: 'admin-bar-daily',
+      label: 'اليومية',
+      placeholder: 'كل اليوميات',
+      iconName: 'calendar',
+      value: D.selectedDaily,
+      variant: 'filter',
+      compact: true,
+      emptyOption: { value: 'الكل', label: 'كل اليوميات' },
+      options: opts,
+      searchPlaceholder: 'ابحث عن اليومية...'
+    }) + '</div>';
+    h += '</div>';
+    return h;
+  }
+
   function _renderAdminView() {
     var h = '<div class="space-y-4">';
+    h += _renderAdminUnifiedBar();
     h += '<div class="grid grid-cols-2 sm:flex border border-border-subtle p-1 bg-bg-surface rounded-2xl shadow-sm gap-1">';
     var tabs = [
       { id: 'stats', label: 'الإحصائيات', ico: 'trending' },
@@ -622,27 +651,7 @@
       base.forEach(function(s) { var r = (s['المندوب'] || '').trim(); if (r) cnt[r] = (cnt[r] || 0) + 1; });
       return Object.keys(cnt).sort().map(function(r) { return { value: r, label: r, count: cnt[r] }; });
     })();
-    var adminDailyOpts = dailyList
-      .filter(function(day) { return (D.archiveFilter === 'نشطة' && !archiveSet.has(day)) || (D.archiveFilter === 'مؤرشفة' && archiveSet.has(day)); })
-      .map(function(day) { return { value: day, label: day, count: D.adminDailyCounts[day] || 0, isArchived: archiveSet.has(day) }; });
-    h += '<div class="flex-1 sm:w-52">' + _renderCustomSelect({
-      id: 'admin-daily',
-      label: 'اليومية',
-      placeholder: 'كل اليوميات',
-      iconName: 'calendar',
-      value: D.selectedDaily,
-      variant: 'filter',
-      compact: true,
-      emptyOption: { value: 'الكل', label: 'كل اليوميات' },
-      options: adminDailyOpts,
-      searchPlaceholder: 'ابحث عن اليومية...'
-    }) + '</div>';
-    var archActiveAdmin = D.archiveFilter === 'نشطة';
-    var archLabelAdmin = archActiveAdmin ? 'نشطة' : 'مؤرشفة';
-    var archCountAdmin = archActiveAdmin ? activeDays.length : archivedDays.length;
-    var archColorAdmin = archActiveAdmin ? 'bg-primary/10 border-primary text-primary' : 'bg-red-500/10 border-red-500/40 text-red-500';
-    h += '<button type="button" data-admin-archive class="shrink-0 text-center px-3 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ' + archColorAdmin + '">' + icon('archive', 'w-3.5 h-3.5') + '<span>' + archLabelAdmin + '</span><span class="tabular-nums">(' + archCountAdmin + ')</span></button></div></div>';
-
+    h += '</div></div>';
     var totalAll = D.selectedDaily === 'الكل' ? null : filtered.length;
     var noRepCount = (D.selectedDaily === 'الكل' ? D.shipments : filtered).filter(function(s) { return !(s['المندوب'] || '').trim(); }).length;
 
