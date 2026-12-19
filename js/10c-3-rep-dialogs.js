@@ -376,12 +376,13 @@
   function _showAdminEditDialog(shipment) {
     if (!(Auth.user && Auth.user.role === 'admin')) { Toast.error('التعديل للمدير فقط'); return; }
     if (_isArchived(shipment)) { Toast.error('لا يمكن تعديل شحنة مؤرشفة'); return; }
-    var content = '<div class="space-y-2.5">';
+    var content = '<div class="space-y-2.5"><div style="max-height:55vh" class="overflow-y-auto overscroll-contain space-y-2.5 pl-1">';
     _ADMIN_EDIT_FIELDS.forEach(function(f) {
       var val = shipment[f.key] == null ? '' : String(shipment[f.key]);
       content += '<div class="text-right"><label class="text-xs font-bold text-text-muted mb-1 block">' + f.label + '</label>';
       content += '<input type="' + f.type + '" data-asm-field="' + escHtml(f.key) + '" value="' + escHtml(val) + '" class="w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm focus:outline-none focus:ring-2 focus:ring-primary" /></div>';
     });
+    content += '</div>';
     content += '<div class="flex gap-2 mt-4">';
     content += '<button type="button" data-asm-cancel class="flex-1 bg-bg-main border border-border-strong text-text-muted font-bold py-2.5 rounded-xl text-sm cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors">إلغاء</button>';
     content += '<button type="button" data-asm-save class="flex-1 bg-primary hover:opacity-90 text-white font-bold py-2.5 rounded-xl text-sm cursor-pointer transition-colors">حفظ</button>';
