@@ -35,5 +35,5 @@ async function _fetchAdminDailyRows(table, daily, scope) {
     if (r.error) throw r.error;
     if (r.data) out = out.concat(r.data);
   });
-  return out.filter(function(x) { return ['قيد التوصيل', 'قيد', 'تم', 'مؤجل', 'الغاء', 'إلغاء', 'شحن'].indexOf(String(x['الحالة'] || '').trim()) !== -1; });
+  return out.filter(function(x) { return ['قيد التوصيل', 'قيد', 'تم', 'تعديل سعر', 'مؤجل', 'الغاء', 'إلغاء', 'شحن'].indexOf(String(x['الحالة'] || '').trim()) !== -1; });
 }

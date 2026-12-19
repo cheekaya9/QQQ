@@ -214,7 +214,7 @@
     }
 
     if (canRoute) {
-      html += '<div class="pt-1.5 border-t border-border-subtle/70"><div data-route-line data-sid="' + escHtml(sid) + '"' + (isAdminShipTab ? ' data-admin-route="1"' : '') + '></div></div>';
+      html += '<div class="pt-1.5 border-t border-border-subtle/70"><div data-route-line data-sid="' + escHtml(sid) + '"' + ((isAdminShipTab || (Auth.user && Auth.user.role === 'sender')) ? ' data-admin-route="1"' : '') + '></div></div>';
     }
     if (!canRoute || isAdminShipTab) html += '<div class="pt-1" data-call-line data-sid="' + escHtml(sid) + '"></div>';
     if (isMonitorRole) {
