@@ -23,7 +23,7 @@
           <div class="bg-primary/15 border border-primary/25 p-3.5 rounded-2xl mb-3.5">
             ${icon('truck', 'w-9 h-9 text-primary')}
           </div>
-          <h1 class="text-2xl font-extrabold text-text-main mb-1">App Test</h1>
+          <h1 class="text-2xl font-extrabold text-text-main mb-1">لايت شبينج تجريبي</h1>
           <p id="login-subtitle" class="text-text-muted text-sm">سجل دخولك لمتابعة شحناتك</p>
         </div>
 
