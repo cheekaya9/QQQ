@@ -437,6 +437,41 @@
       sc2['المفضلة'] = cardBase.filter(function(s) { return favs[String(s.id || s.m)]; }).length;
       sc2['بحاجة لمتابعة'] = cardBase.filter(function(s) { return FOLLOWUP_STATUSES.includes((s['الحالة'] || '').trim()) && !dismissed[String(s.id || s.m)]; }).length;
       filterCounts.status = sc2; filterCounts.zone = zc; filterCounts.sender = sc3; filterCounts.rep = rc;
+      if (adminShip) {
+        // المدير: قوائم وأعداد الزون/الراسل/المندوب تتبع الفلاتر الأخرى المختارة (الحالة والبطاقة والمندوب/الراسل/الزون الآخرين)
+        // ولا تتأثر بالفلتر نفسه حتى يبقى توسيع الاختيار ممكناً. الاختيارات الحالية تبقى ظاهرة دائماً لإلغائها.
+        var _facetSel = { zone: _getSelectedZones(), sender: _getSelectedSenders(), rep: _getSelectedReps() };
+        var _facetKey = { zone: 'الزون', sender: 'الراسل', rep: 'المندوب' };
+        var _facetStatusOk = function(s) {
+          var id = String(s.id || s.m);
+          if (D.filters.status !== 'المفضلة' && favs[id]) return false;
+          if (D.filters.status) {
+            if (D.filters.status === 'المفضلة') { if (!favs[id]) return false; }
+            else if (D.filters.status === 'بحاجة لمتابعة') { if (!FOLLOWUP_STATUSES.includes((s['الحالة'] || '').trim()) || dismissed[id]) return false; }
+            else if ((s['الحالة'] || '').trim() !== D.filters.status) return false;
+          }
+          if (D.filterNoRep && (s['المندوب'] || '').trim()) return false;
+          return true;
+        };
+        ['zone', 'sender', 'rep'].forEach(function(dim) {
+          var others = ['zone', 'sender', 'rep'].filter(function(d) { return d !== dim; });
+          var facetBase = dailyBase.filter(function(s) {
+            if (!_facetStatusOk(s)) return false;
+            for (var i = 0; i < others.length; i++) {
+              var o = others[i];
+              if (_facetSel[o].length && _facetSel[o].indexOf((s[_facetKey[o]] || '').trim()) === -1) return false;
+            }
+            return true;
+          });
+          var counts = {};
+          facetBase.forEach(function(s) { var v = (s[_facetKey[dim]] || '').trim(); if (v) counts[v] = (counts[v] || 0) + 1; });
+          var opts = Object.keys(counts);
+          _facetSel[dim].forEach(function(v) { if (opts.indexOf(v) === -1) { opts.push(v); counts[v] = 0; } });
+          opts.sort();
+          filterOpts[dim] = opts;
+          filterCounts[dim] = counts;
+        });
+      }
     } else {
       filterCounts.status = {}; filterCounts.zone = {}; filterCounts.sender = {}; filterCounts.rep = {};
     }
