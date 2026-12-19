@@ -93,6 +93,14 @@
   }
 
   function _globalDailyOptions(mode) {
+    // المدير: كل اليوميات من ملخص الخادم (لا من الشحنات المحمّلة لليومية الواحدة فقط)
+    if (Auth.user && Auth.user.role === 'admin') {
+      var archA = D.archivedDailies || new Set();
+      var wantArchA = (mode || D.repArchiveFilter) === 'مؤرشفة';
+      return (D.dailyOptions || []).filter(function(d) { return archA.has(d) === wantArchA; })
+        .sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); })
+        .map(function(d) { return { value: d, label: d, isArchived: archA.has(d), count: D.adminDailyCounts ? (D.adminDailyCounts[d] || 0) : null }; });
+    }
     var arch = new Set(), all = new Set();
     (D.shipments || []).forEach(function(s) {
       var d = (s['اليومية'] || '').trim();
