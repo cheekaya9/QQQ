@@ -320,39 +320,14 @@
     navigator.clipboard.writeText(_shipmentDetailsText(s)).then(function() { Toast.success('تم نسخ تفاصيل الشحنة'); }).catch(function() { Toast.error('فشل النسخ'); });
   }
 
-  /* Copy text: Clipboard API first, then a synchronous textarea fallback (works where the Clipboard API is blocked). */
-  function _copyTextSafe(text) {
-    return navigator.clipboard.writeText(text).then(function() { return true; }, function() {
-      try {
-        var ta = document.createElement('textarea');
-        ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
-        document.body.appendChild(ta); ta.select();
-        var ok = document.execCommand('copy');
-        document.body.removeChild(ta);
-        return !!ok;
-      } catch (e) { return false; }
-    });
-  }
-
-  /* Admin shipments tab share: same logic as the sender export share.
-     1) Native share sheet (navigator.share) so the admin picks WhatsApp and the chat.
-     2) Otherwise open WhatsApp Web and copy the details to paste in the chosen chat. */
-  async function _shareShipmentToWhatsApp(s) {
-    var text = _shipmentDetailsText(s);
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: 'تفاصيل الشحنة ' + enNum(s['كود الشحنة']), text: text });
-        Toast.success('تم فتح المشاركة، اختر واتساب ثم المحادثة');
-        return;
-      } catch (e) {
-        if (e && e.name === 'AbortError') return;
-      }
-    }
+  /* Admin shipments tab: open WhatsApp Web (no number), copy the details; the admin picks the WhatsApp type and the chat, then pastes. */
+  function _shareShipmentToWhatsApp(s) {
     var win = window.open('https://web.whatsapp.com/', '_blank');
     if (win) { try { win.opener = null; } catch (e) {} }
-    var copied = await _copyTextSafe(text);
-    if (copied) Toast.success('تم نسخ تفاصيل الشحنة — افتح المحادثة والصقها');
-    else Toast.error('تعذر النسخ — انسخ التفاصيل يدوياً');
+    var text = _shipmentDetailsText(s);
+    navigator.clipboard.writeText(text).then(function() {
+      Toast.success('تم نسخ تفاصيل الشحنة — افتح المحادثة والصقها');
+    }).catch(function() { Toast.error('فشل النسخ — انسخ التفاصيل يدوياً'); });
     if (!win) Toast.error('المتصفح منع فتح واتساب ويب');
   }
 
