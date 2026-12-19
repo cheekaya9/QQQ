@@ -908,6 +908,8 @@
   }
 
   function _bindAdminPanelEvents() {
+      // المدير في تبويب الشحنات يستخدم عناصر لوحة المندوب (الفلاتر والبطاقات): نربطها هنا
+      if (D.adminTab === 'shipments') _bindRepEvents();
       _closeCustomSelect();
       document.querySelectorAll('[data-usage-refresh]').forEach(function(b) {
         b.addEventListener('click', function() {
@@ -1124,6 +1126,12 @@
     }
   }
 
+  // المدير: تُسجَّل المعالجات فقط، لأن نقرات القوائم تُربط مرة واحدة في _bindAdminPanelEvents (تفادياً للربط المزدوج)
+  function _registerOrBindRepSelects(handlers) {
+    if (Auth.user && Auth.user.role === 'admin') Object.assign(D._csHandlers, handlers || {});
+    else _bindCustomSelects(handlers);
+  }
+
   function _bindRepEvents() {
     _closeCustomSelect();
 
@@ -1184,7 +1192,7 @@
       _renderDashboardMain();
     });
 
-    _bindCustomSelects({
+    _registerOrBindRepSelects({
       'global-daily': function(val) { _setGlobalDaily(val); },
       'rep-daily': function(val) {
         D.filters.daily = val;
