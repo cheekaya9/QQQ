@@ -647,6 +647,8 @@
 
   async function _refreshDashboard() {
     if (Auth.user && Auth.user.role === 'follower') await _followerRefresh(true);
+    // المدير: يُعاد تحميل يومية تبويبه الحالية (بدونها تُفرَّغ القائمة)
+    else if (Auth.user && Auth.user.role === 'admin') await _fetchShipments(true, _adminDailyForTab());
     else await _fetchShipments(true);
     _checkNotifications(D.shipments);
     _renderDashboardMain();
