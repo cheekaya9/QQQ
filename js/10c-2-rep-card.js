@@ -7,7 +7,7 @@
   // ---- Sender: shipment route (compact stepper inside the card) ----
   // Inline styles on purpose: vendor/tailwind.css is prebuilt and lacks some utilities.
   var ROUTE_FINAL = { 'تم': ['تم الاستلام', '#f97316'], 'تعديل سعر': ['جزئي', '#f59e0b'], 'شحن': ['شحن', '#3b82f6'], 'الغاء': ['ملغاة', '#ef4444'], 'إلغاء': ['ملغاة', '#ef4444'], 'مؤجل': ['مؤجلة', '#d97706'] };
-  function _routeLineHtml(rec) {
+  function _routeLineHtml(rec, adminMode) {
     var ORANGE = '#f97316', GRAY = '#cbd5e1', GRAY_TXT = '#94a3b8', ORANGE_TXT = '#ea580c';
     var st = String(rec.status || '').trim();
     var hasRep = !!String(rec.rep || '').trim();
@@ -15,7 +15,17 @@
     var fin = ROUTE_FINAL[st];
     var stages = [{ label: first }, { label: 'قيد التوصيل' }, { label: fin ? fin[0] : 'تم الاستلام' }];
     var cur;
-    if (fin) { stages[0].state = 'done'; stages[1].state = 'done'; stages[2].state = 'done'; stages[2].color = fin[1]; cur = 2; }
+    if (adminMode) {
+      // تبويب الشحنات (المدير): مخزن (أصفر فاتح) ← المندوب (البرتقالي) ← حالة الشحنة
+      var YEL = '#fde047', YEL_TXT = '#713f12';
+      var GRN = '#22c55e', RED = '#ef4444', AMB = '#eab308';
+      var ADMIN_FIN = { 'تم': ['تم', GRN], 'تعديل سعر': ['تعديل سعر', GRN], 'شحن': ['شحن', RED], 'الغاء': ['الغاء', RED], 'إلغاء': ['الغاء', RED], 'مؤجل': ['مؤجل', AMB] };
+      var afin = ADMIN_FIN[st];
+      stages = [{ label: 'مخزن', color: YEL, textColor: YEL_TXT }, { label: 'المندوب' }, { label: afin ? afin[0] : 'الحالة' }];
+      if (afin) { stages[0].state = 'done'; stages[1].state = 'done'; stages[2].state = 'done'; stages[2].color = afin[1]; cur = 2; }
+      else if (hasRep) { stages[0].state = 'done'; stages[1].state = 'current'; cur = 1; }
+      else { stages[0].state = 'current'; cur = 0; }
+    } else if (fin) { stages[0].state = 'done'; stages[1].state = 'done'; stages[2].state = 'done'; stages[2].color = fin[1]; cur = 2; }
     else if (st === 'قيد التوصيل') { stages[0].state = 'done'; stages[1].state = 'current'; cur = 1; }
     else if (st === '' && !hasRep) { stages[0].state = 'current'; cur = 0; }
     else { stages[0].state = hasRep ? 'done' : 'current'; if (hasRep) { stages[1].state = 'current'; cur = 1; } else cur = 0; }
@@ -25,20 +35,21 @@
     var nodes = '', lbls = '';
     for (var i = 0; i < stages.length; i++) {
       var sg = stages[i], color = sg.color || ORANGE, nst, inner;
-      if (sg.state === 'current') { nst = 'background:transparent;border:2px solid ' + color + ';color:' + color + ';box-shadow:0 0 0 4px rgba(249,115,22,.2);'; inner = (i === 1 && !fin) || (i === 0) ? truck : check; if (fin) inner = check; }
-      else if (sg.state === 'done') { nst = 'background:' + color + ';border:2px solid ' + color + ';color:#fff;'; inner = check; }
+      var tc = sg.textColor || '#fff';
+      if (sg.state === 'current') { nst = 'background:transparent;border:2px solid ' + color + ';color:' + (sg.textColor || color) + ';box-shadow:0 0 0 4px rgba(249,115,22,.2);'; inner = (i === 1 && !fin) || (i === 0) ? truck : check; if (fin) inner = check; }
+      else if (sg.state === 'done') { nst = 'background:' + color + ';border:2px solid ' + color + ';color:' + tc + ';'; inner = check; }
       else { nst = 'background:transparent;border:2px solid ' + GRAY + ';color:' + GRAY_TXT + ';'; inner = check; }
       var seg = (i < stages.length - 1)
         ? '<span style="position:absolute;top:50%;right:50%;width:100%;border-top:2px dotted ' + (stages[i + 1].state === 'todo' ? GRAY : (stages[i + 1].color || ORANGE)) + ';"></span>'
         : '';
       nodes += '<div style="position:relative;display:flex;align-items:center;justify-content:center;height:30px;">' + seg +
         '<span style="position:relative;z-index:1;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;' + nst + '">' + inner + '</span></div>';
-      var lst = sg.state === 'current' ? 'color:' + (fin ? color : ORANGE_TXT) + ';font-weight:700;' : (sg.state === 'done' ? 'color:inherit;font-weight:600;' : 'color:' + GRAY_TXT + ';');
+      var lst = sg.state === 'current' ? 'color:' + (sg.textColor || (fin ? color : ORANGE_TXT)) + ';font-weight:700;' : (sg.state === 'done' ? 'color:inherit;font-weight:600;' : 'color:' + GRAY_TXT + ';');
       lbls += '<div style="text-align:center;font-size:10px;line-height:1.25;margin-top:4px;' + lst + '">' + sg.label + '</div>';
     }
     var out = '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));">' + nodes + '</div>' +
       '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));">' + lbls + '</div>';
-    if (rec.calls && rec.calls.n > 0) {
+    if (!adminMode && rec.calls && rec.calls.n > 0) {
       out += '<div style="margin-top:6px;"><span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:rgba(249,115,22,.12);color:' + ORANGE_TXT + ';font-size:10px;font-weight:700;">' + icon('phone', 'w-3 h-3') + enNum(rec.calls.n) + ' محاولات اتصال</span></div>';
     }
     return out;
@@ -58,7 +69,7 @@
       nodes.forEach(function(n) {
         var rec = map[n.getAttribute('data-sid')];
         if (!rec) { n.innerHTML = '<span style="font-size:10px;color:#94a3b8;">لا يوجد سجل لهذه الشحنة</span>'; return; }
-        n.innerHTML = _routeLineHtml(rec);
+        n.innerHTML = _routeLineHtml(rec, n.getAttribute('data-admin-route') === '1');
       });
     } catch (e) {
       nodes.forEach(function(n) { n.innerHTML = '<span style="font-size:10px;color:#ef4444;">تعذر تحميل خط السير</span>'; });
@@ -203,9 +214,9 @@
     }
 
     if (canRoute) {
-      html += '<div class="pt-1.5 border-t border-border-subtle/70"><div data-route-line data-sid="' + escHtml(sid) + '"></div></div>';
+      html += '<div class="pt-1.5 border-t border-border-subtle/70"><div data-route-line data-sid="' + escHtml(sid) + '"' + ((isAdminShipTab || (Auth.user && Auth.user.role === 'sender')) ? ' data-admin-route="1"' : '') + '></div></div>';
     }
-    if (!canRoute) html += '<div class="pt-1" data-call-line data-sid="' + escHtml(sid) + '"></div>';
+    if (!canRoute || isAdminShipTab) html += '<div class="pt-1" data-call-line data-sid="' + escHtml(sid) + '"></div>';
     if (isMonitorRole) {
       html += '<div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1.5 border-t border-border-subtle text-[11px]">';
       html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('box', 'w-2.5 h-2.5') + ' المنتج</span><span class="font-bold text-text-main line-clamp-1">' + enNum(s['المنتج'] || '-') + '</span></div>';
@@ -214,8 +225,9 @@
       html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('message-square', 'w-2.5 h-2.5') + ' ملاحظات</span><span class="font-medium line-clamp-1 ' + (s['ملاحظات'] ? 'text-amber-500 dark:text-amber-400' : 'text-text-muted opacity-50') + '">' + (s['ملاحظات'] || '—') + '</span></div>';
       html += '</div></div>';
     } else {
-      html += '<div class="grid grid-cols-3 gap-1.5 pt-1.5 border-t border-border-subtle text-[11px]">';
-      html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('box', 'w-2.5 h-2.5') + ' المنتج</span><span class="font-bold text-text-main line-clamp-1">' + enNum(s['المنتج'] || '-') + '</span></div>';
+      if (isAdminShipTab) html += '<div class="flex items-center gap-1.5 min-w-0 pt-1"><span class="text-primary shrink-0">' + icon('box', 'w-3.5 h-3.5') + '</span><span class="font-extrabold text-sm text-text-main truncate" title="المنتج">' + enNum(s['المنتج'] || '-') + '</span></div>';
+      html += '<div class="grid ' + (isAdminShipTab ? 'grid-cols-2' : 'grid-cols-3') + ' gap-1.5 pt-1.5 border-t border-border-subtle text-[11px]">';
+      if (!isAdminShipTab) html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('box', 'w-2.5 h-2.5') + ' المنتج</span><span class="font-bold text-text-main line-clamp-1">' + enNum(s['المنتج'] || '-') + '</span></div>';
       html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('file-text', 'w-2.5 h-2.5') + ' الراسل</span><span class="font-medium text-text-main line-clamp-1">' + enNum(s['الراسل'] || 'غير محدد') + '</span></div>';
       html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('message-square', 'w-2.5 h-2.5') + ' ملاحظات</span><span class="font-medium line-clamp-1 ' + (s['ملاحظات'] ? 'text-amber-500 dark:text-amber-400' : 'text-text-muted opacity-50') + '">' + (s['ملاحظات'] || '—') + '</span></div>';
       html += '</div></div>';
@@ -765,7 +777,7 @@ h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-ma
   function _bindCardEvents() {
     var _routeOn = !!(Auth.user && (Auth.user.role === 'sender' || (Auth.user.role === 'admin' && D.adminTab === 'shipments')));
     if (_routeOn) _loadRouteLines();
-    if (Auth.user && Auth.user.role !== 'sender' && !_routeOn) _loadCallLines();
+    if (Auth.user && Auth.user.role !== 'sender') _loadCallLines();
     document.querySelectorAll('[data-shipment-id]').forEach(function(card) {
       var sid = card.getAttribute('data-shipment-id');
       var shipment = D.shipments.find(function(s) { return String(s.id || s.m) === sid; });
