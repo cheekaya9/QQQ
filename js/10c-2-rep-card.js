@@ -437,8 +437,8 @@
       sc2['المفضلة'] = cardBase.filter(function(s) { return favs[String(s.id || s.m)]; }).length;
       sc2['بحاجة لمتابعة'] = cardBase.filter(function(s) { return FOLLOWUP_STATUSES.includes((s['الحالة'] || '').trim()) && !dismissed[String(s.id || s.m)]; }).length;
       filterCounts.status = sc2; filterCounts.zone = zc; filterCounts.sender = sc3; filterCounts.rep = rc;
-      if (adminShip) {
-        // المدير: قوائم وأعداد الزون/الراسل/المندوب تتبع الفلاتر الأخرى المختارة (الحالة والبطاقة والمندوب/الراسل/الزون الآخرين)
+      {
+        // كل الأدوار (مندوب، متابعة، راسل، مدير): قوائم وأعداد الزون/الراسل/المندوب تتبع الفلاتر الأخرى المختارة (الحالة والبطاقة والمندوب/الراسل/الزون الآخرين)
         // ولا تتأثر بالفلتر نفسه حتى يبقى توسيع الاختيار ممكناً. الاختيارات الحالية تبقى ظاهرة دائماً لإلغائها.
         var _facetSel = { zone: _getSelectedZones(), sender: _getSelectedSenders(), rep: _getSelectedReps() };
         var _facetKey = { zone: 'الزون', sender: 'الراسل', rep: 'المندوب' };
