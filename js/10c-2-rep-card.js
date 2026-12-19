@@ -274,7 +274,7 @@
       }
 
       var todayAuditCnt = window.ShipmentAuditTracker ? ShipmentAuditTracker.getTodayCount(D.shipments) : 0;
-      h += _globalBarHtml();
+      if (!adminShip) h += _globalBarHtml(); // المدير: الشريط الموحّد أعلى اللوحة
       h += '<div class="flex border border-border-subtle p-1 bg-bg-surface rounded-xl shadow-sm gap-1 mb-2">';
       h += '<button type="button" data-rep-subtab="shipments" class="flex-1 min-h-[34px] flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ' + (D.repSubTab !== 'updates' ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + icon('package', 'w-3.5 h-3.5') + '<span>الشحنات</span></button>';
       h += '<button type="button" data-rep-subtab="updates" class="flex-1 min-h-[34px] flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ' + (D.repSubTab === 'updates' ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + icon('history', 'w-3.5 h-3.5') + '<span>سجل التحديثات</span>' + (todayAuditCnt > 0 ? '<span class="px-1.5 py-0.5 rounded-full text-[10px] font-black tabular-nums ' + (D.repSubTab === 'updates' ? 'bg-white/25 text-white' : 'bg-primary/15 text-primary') + '">' + enNum(todayAuditCnt) + '</span>' : '') + '</button>';
@@ -293,7 +293,7 @@
     }
 
     if (isMonitorRole) {
-      h += _globalBarHtml();
+      if (!adminShip) h += _globalBarHtml(); // المدير: الشريط الموحّد أعلى اللوحة
       if (!adminShip) {
         h += '<div class="flex border border-border-subtle p-1 bg-bg-surface rounded-xl shadow-sm gap-1 mb-2">';
         h += '<button type="button" data-rep-subtab="shipments" class="flex-1 min-h-[34px] flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + ((D.repSubTab !== 'calls' && !(isFollower && D.repSubTab === 'export')) ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + icon('package', 'w-3.5 h-3.5 shrink-0') + '<span>الشحنات</span></button>';
