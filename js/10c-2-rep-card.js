@@ -18,8 +18,11 @@
     if (adminMode) {
       // تبويب الشحنات (المدير): مخزن (أصفر فاتح) ← المندوب (البرتقالي) ← حالة الشحنة
       var YEL = '#fde047', YEL_TXT = '#713f12';
-      stages = [{ label: 'مخزن', color: YEL, textColor: YEL_TXT }, { label: 'المندوب' }, { label: fin ? fin[0] : 'الحالة' }];
-      if (fin) { stages[0].state = 'done'; stages[1].state = 'done'; stages[2].state = 'done'; stages[2].color = fin[1]; cur = 2; }
+      var GRN = '#22c55e', RED = '#ef4444', AMB = '#eab308';
+      var ADMIN_FIN = { 'تم': ['تم', GRN], 'تعديل سعر': ['تعديل سعر', GRN], 'شحن': ['شحن', RED], 'الغاء': ['الغاء', RED], 'إلغاء': ['الغاء', RED], 'مؤجل': ['مؤجل', AMB] };
+      var afin = ADMIN_FIN[st];
+      stages = [{ label: 'مخزن', color: YEL, textColor: YEL_TXT }, { label: 'المندوب' }, { label: afin ? afin[0] : 'الحالة' }];
+      if (afin) { stages[0].state = 'done'; stages[1].state = 'done'; stages[2].state = 'done'; stages[2].color = afin[1]; cur = 2; }
       else if (hasRep) { stages[0].state = 'done'; stages[1].state = 'current'; cur = 1; }
       else { stages[0].state = 'current'; cur = 0; }
     } else if (fin) { stages[0].state = 'done'; stages[1].state = 'done'; stages[2].state = 'done'; stages[2].color = fin[1]; cur = 2; }
