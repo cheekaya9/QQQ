@@ -300,8 +300,8 @@
     return 'https://api.whatsapp.com/send?phone=' + encodeURIComponent(waNum) + '&text=' + _buildWAMsg(shipment);
   }
 
-  function _copyDetails(s) {
-    var details =
+  function _shipmentDetailsText(s) {
+    return (
       '\uD83E\uDE99 كود الشحنة: ' + enNum(s['كود الشحنة']) + '\n' +
       '\uD83D\uDC64 العميل: ' + enNum(s['اسم العميل']) + '\n' +
       '\uD83D\uDCDE الهاتف: ' + enNum(s['الهاتف']) + (s['هاتف بديل'] ? ' / ' + enNum(s['هاتف بديل']) : '') + '\n' +
@@ -312,8 +312,23 @@
       '\uD83D\uDCCB الحالة: ' + enNum(s['الحالة']) + '\n' +
       (String(s['سبب الحالة'] || '').trim() ? '\u2757 سبب الحالة: ' + enNum(String(s['سبب الحالة']).trim()) + '\n' : '') +
       '\uD83C\uDFE2 الراسل: ' + enNum(s['الراسل']) + '\n' +
-      '\uD83D\uDC64 المندوب: ' + enNum(s['المندوب']);
-    navigator.clipboard.writeText(details).then(function() { Toast.success('تم نسخ تفاصيل الشحنة'); }).catch(function() { Toast.error('فشل النسخ'); });
+      '\uD83D\uDC64 المندوب: ' + enNum(s['المندوب'])
+    );
+  }
+
+  function _copyDetails(s) {
+    navigator.clipboard.writeText(_shipmentDetailsText(s)).then(function() { Toast.success('تم نسخ تفاصيل الشحنة'); }).catch(function() { Toast.error('فشل النسخ'); });
+  }
+
+  /* Admin shipments tab: open WhatsApp Web (no number), copy the details; the admin picks the WhatsApp type and the chat, then pastes. */
+  function _shareShipmentToWhatsApp(s) {
+    var win = window.open('https://web.whatsapp.com/', '_blank');
+    if (win) { try { win.opener = null; } catch (e) {} }
+    var text = _shipmentDetailsText(s);
+    navigator.clipboard.writeText(text).then(function() {
+      Toast.success('تم نسخ تفاصيل الشحنة — افتح المحادثة والصقها');
+    }).catch(function() { Toast.error('فشل النسخ — انسخ التفاصيل يدوياً'); });
+    if (!win) Toast.error('المتصفح منع فتح واتساب ويب');
   }
 
   function _normalizeStatus(s) {
