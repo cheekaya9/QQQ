@@ -166,7 +166,8 @@
 
     html += '<div class="flex justify-between items-center gap-2"><div class="flex items-center gap-1 min-w-0">';
     html += '<span class="flex items-center gap-0.5 shrink-0">';
-    html += '<button data-action="copy" class="text-text-muted hover:text-text-main transition-colors p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer" title="نسخ التفاصيل">' + icon('copy', 'w-4 h-4') + '</button>';
+    // Admin shipments tab: copy lives only in the ⋮ menu (avoid the duplicate); other roles keep this button.
+    if (!isAdminShipTab) html += '<button data-action="copy" class="text-text-muted hover:text-text-main transition-colors p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer" title="نسخ التفاصيل">' + icon('copy', 'w-4 h-4') + '</button>';
     if (Auth.user && Auth.user.role === 'admin' && D.adminTab === 'shipments') html += '<button data-action="admin-menu" class="text-text-muted hover:text-text-main transition-colors p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer font-extrabold text-base leading-none" title="المزيد">⋮</button>';
     if (canFav) {
       var fav = !!_favs[sid];

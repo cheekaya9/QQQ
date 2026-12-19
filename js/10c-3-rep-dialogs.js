@@ -373,14 +373,50 @@
     if (editBtn) editBtn.addEventListener('click', function() { _showAdminEditDialog(shipment); });
   }
 
+  /* Dropdown options for the status / rep / daily fields of the admin edit dialog.
+     The current value is always included so an existing value is never lost on save. */
+  var _ASM_STATUS_LIST = ['قيد التوصيل', 'تم', 'تم التسليم', 'استلم جزئي', 'تعديل سعر', 'شحن', 'مؤجل', 'الغاء'];
+  function _asmWithCurrent(list, cur) {
+    var out = list.slice();
+    if (cur && out.indexOf(cur) === -1) out.unshift(cur);
+    return out;
+  }
+  var _ASM_SELECT_OPTIONS = {
+    'الحالة': function(cur) {
+      return _asmWithCurrent(_ASM_STATUS_LIST, cur).map(function(v) { return { value: v, label: v }; });
+    },
+    'المندوب': function(cur) {
+      var names = [];
+      (D.usersList || []).forEach(function(u) {
+        if (u.role === 'rep' && u.username && names.indexOf(u.username) === -1) names.push(u.username);
+      });
+      names.sort(function(a, b) { return a.localeCompare(b, 'ar'); });
+      return [{ value: '', label: '— بدون مندوب —' }].concat(_asmWithCurrent(names, cur).map(function(v) { return { value: v, label: v }; }));
+    },
+    'اليومية': function(cur) {
+      var days = (D.dailyOptions || []).filter(function(d) { return typeof d === 'string' && d; });
+      return _asmWithCurrent(days, cur).map(function(v) { return { value: v, label: v }; });
+    }
+  };
+
   function _showAdminEditDialog(shipment) {
     if (!(Auth.user && Auth.user.role === 'admin')) { Toast.error('التعديل للمدير فقط'); return; }
     if (_isArchived(shipment)) { Toast.error('لا يمكن تعديل شحنة مؤرشفة'); return; }
     var content = '<div class="space-y-2.5"><div style="max-height:55vh" class="overflow-y-auto overscroll-contain space-y-2.5 pl-1">';
     _ADMIN_EDIT_FIELDS.forEach(function(f) {
       var val = shipment[f.key] == null ? '' : String(shipment[f.key]);
+      var cls = 'w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm focus:outline-none focus:ring-2 focus:ring-primary';
       content += '<div class="text-right"><label class="text-xs font-bold text-text-muted mb-1 block">' + f.label + '</label>';
-      content += '<input type="' + f.type + '" data-asm-field="' + escHtml(f.key) + '" value="' + escHtml(val) + '" class="w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm focus:outline-none focus:ring-2 focus:ring-primary" /></div>';
+      if (_ASM_SELECT_OPTIONS[f.key]) {
+        var opts = _ASM_SELECT_OPTIONS[f.key](val);
+        content += '<select data-asm-field="' + escHtml(f.key) + '" class="' + cls + '">';
+        opts.forEach(function(o) {
+          content += '<option value="' + escHtml(o.value) + '"' + (o.value === val ? ' selected' : '') + '>' + escHtml(o.label) + '</option>';
+        });
+        content += '</select></div>';
+      } else {
+        content += '<input type="' + f.type + '" data-asm-field="' + escHtml(f.key) + '" value="' + escHtml(val) + '" class="' + cls + '" /></div>';
+      }
     });
     content += '</div>';
     content += '<div class="flex gap-2 mt-4">';
