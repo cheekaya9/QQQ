@@ -118,6 +118,8 @@
   }
 
   function _restoreAdminFilters() {
+    // المدير: اليومية الموحّدة (المحفوظة) هي نفسها يومية تبويب الشحنات
+    D.filters.daily = (D.selectedDaily && D.selectedDaily !== 'الكل') ? D.selectedDaily : '';
     var saved = localStorage.getItem('adminFilters');
     if (saved) {
       try {

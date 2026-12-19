@@ -374,6 +374,17 @@
     var selDailies = _selectedDailyList();
     var hasDaily = selDailies.length > 0;
     if (hasDaily) dailyBase = D.shipments.filter(function(s) { return selDailies.indexOf((s['اليومية'] || '').trim()) !== -1; });
+    // المدير: عدادات بطاقات الحالة تتأثر بفلاتر الزون والراسل والمندوب المختارة
+    var cardBase = dailyBase;
+    if (adminShip && hasDaily) {
+      var _cZ = _getSelectedZones(), _cS = _getSelectedSenders(), _cR = _getSelectedReps();
+      cardBase = dailyBase.filter(function(s) {
+        if (_cZ.length && _cZ.indexOf((s['الزون'] || '').trim()) === -1) return false;
+        if (_cS.length && _cS.indexOf((s['الراسل'] || '').trim()) === -1) return false;
+        if (_cR.length && _cR.indexOf((s['المندوب'] || '').trim()) === -1) return false;
+        return true;
+      });
+    }
 
     var favs = _readFavs();
     var dismissedKey = isMonitorRole ? _getFollowerKey('dismissed') : 'repFollowupsDismissed';
@@ -397,7 +408,7 @@
     var totalDone = dailyBase.filter(function(s) { return _isEligible(s['الحالة']); }).length;
     var progressPct = dailyBase.length ? Math.round((totalDone / dailyBase.length) * 100) : 0;
 
-    var followerTotal = dailyBase.length;
+    var followerTotal = adminShip ? cardBase.length : dailyBase.length;
     var followerNeedsFollowup = dailyBase.filter(function(s) { return FOLLOWUP_STATUSES.includes((s['الحالة'] || '').trim()) && !dismissed[String(s.id || s.m)]; }).length;
 
     var filterOpts = { daily: dailies, zone: [], sender: [], rep: [] };
@@ -416,10 +427,11 @@
     if (hasDaily) {
       var sc2 = {}, zc = {}, sc3 = {}, rc = {};
       dailyBase.forEach(function(s) { var st = (s['الحالة'] || '').trim(); if (st) sc2[st] = (sc2[st] || 0) + 1; var z = (s['الزون'] || '').trim(); if (z) zc[z] = (zc[z] || 0) + 1; var se = (s['الراسل'] || '').trim(); if (se) sc3[se] = (sc3[se] || 0) + 1; var r = (s['المندوب'] || '').trim(); if (r) rc[r] = (rc[r] || 0) + 1; });
-      sc2['الكل'] = dailyBase.length;
-      sc2['بدون مندوب'] = dailyBase.filter(function(s) { return !(s['المندوب'] || '').trim(); }).length;
-      sc2['المفضلة'] = dailyBase.filter(function(s) { return favs[String(s.id || s.m)]; }).length;
-      sc2['بحاجة لمتابعة'] = dailyBase.filter(function(s) { return FOLLOWUP_STATUSES.includes((s['الحالة'] || '').trim()) && !dismissed[String(s.id || s.m)]; }).length;
+      if (adminShip) { sc2 = {}; cardBase.forEach(function(s) { var st = (s['الحالة'] || '').trim(); if (st) sc2[st] = (sc2[st] || 0) + 1; }); }
+      sc2['الكل'] = cardBase.length;
+      sc2['بدون مندوب'] = cardBase.filter(function(s) { return !(s['المندوب'] || '').trim(); }).length;
+      sc2['المفضلة'] = cardBase.filter(function(s) { return favs[String(s.id || s.m)]; }).length;
+      sc2['بحاجة لمتابعة'] = cardBase.filter(function(s) { return FOLLOWUP_STATUSES.includes((s['الحالة'] || '').trim()) && !dismissed[String(s.id || s.m)]; }).length;
       filterCounts.status = sc2; filterCounts.zone = zc; filterCounts.sender = sc3; filterCounts.rep = rc;
     } else {
       filterCounts.status = {}; filterCounts.zone = {}; filterCounts.sender = {}; filterCounts.rep = {};
