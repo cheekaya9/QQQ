@@ -392,10 +392,12 @@
     var sentKey = isMonitorRole ? _getFollowerKey('sent') : 'repFollowupsSent';
     var followupsSent = JSON.parse(localStorage.getItem(sentKey) || '{}');
 
-    var statusCounts = { 'الكل': dailyBase.length, 'بدون مندوب': 0 };
-    dailyBase.forEach(function(s) { var st = (s['الحالة'] || '').trim(); if (st) statusCounts[st] = (statusCounts[st] || 0) + 1; if (!(s['المندوب'] || '').trim()) statusCounts['بدون مندوب'] = (statusCounts['بدون مندوب'] || 0) + 1; });
-    statusCounts['المفضلة'] = dailyBase.filter(function(s) { return favs[String(s.id || s.m)]; }).length;
-    statusCounts['بحاجة لمتابعة'] = dailyBase.filter(function(s) { return FOLLOWUP_STATUSES.includes((s['الحالة'] || '').trim()) && !dismissed[String(s.id || s.m)]; }).length;
+    // المدير: أعداد البطاقات تتبع اليومية والفلاتر المختارة (cardBase)
+    var countBase = adminShip ? cardBase : dailyBase;
+    var statusCounts = { 'الكل': countBase.length, 'بدون مندوب': 0 };
+    countBase.forEach(function(s) { var st = (s['الحالة'] || '').trim(); if (st) statusCounts[st] = (statusCounts[st] || 0) + 1; if (!(s['المندوب'] || '').trim()) statusCounts['بدون مندوب'] = (statusCounts['بدون مندوب'] || 0) + 1; });
+    statusCounts['المفضلة'] = countBase.filter(function(s) { return favs[String(s.id || s.m)]; }).length;
+    statusCounts['بحاجة لمتابعة'] = countBase.filter(function(s) { return FOLLOWUP_STATUSES.includes((s['الحالة'] || '').trim()) && !dismissed[String(s.id || s.m)]; }).length;
 
     var followupCount = (statusCounts['تعديل سعر'] || 0) + (statusCounts['شحن'] || 0) + (statusCounts['مؤجل'] || 0) + (statusCounts['الغاء'] || 0) + (statusCounts['قيد التوصيل'] || 0);
     var repPaid = 0, repComm = 0, repDoneCount = 0;
@@ -409,7 +411,7 @@
     var progressPct = dailyBase.length ? Math.round((totalDone / dailyBase.length) * 100) : 0;
 
     var followerTotal = adminShip ? cardBase.length : dailyBase.length;
-    var followerNeedsFollowup = dailyBase.filter(function(s) { return FOLLOWUP_STATUSES.includes((s['الحالة'] || '').trim()) && !dismissed[String(s.id || s.m)]; }).length;
+    var followerNeedsFollowup = (adminShip ? cardBase : dailyBase).filter(function(s) { return FOLLOWUP_STATUSES.includes((s['الحالة'] || '').trim()) && !dismissed[String(s.id || s.m)]; }).length;
 
     var filterOpts = { daily: dailies, zone: [], sender: [], rep: [] };
     var baseForOpts = hasDaily ? dailyBase : D.shipments.filter(function(s) { return !_isArchived(s); });
