@@ -404,7 +404,7 @@
       value: sel.value,
       variant: 'filter',
       compact: true,
-      blinkWhenEmpty: !sel.emptyOption,
+      blinkWhenEmpty: true,
       multi: !!sel.multi,
       multiValue: sel.multi ? (sel.multiValue || []) : [],
       emptyOption: sel.emptyOption || null,
