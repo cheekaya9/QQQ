@@ -831,8 +831,8 @@
         var borderCls = !u.approved ? 'opacity-75 border-dashed border-red-500/35 bg-red-500/5' : 'border-border-subtle bg-bg-main';
         h += '<div class="border rounded-xl p-4 flex flex-col justify-between gap-3 transition-all hover:border-border-strong ' + borderCls + '">';
         h += '<div class="space-y-1"><div class="flex items-center justify-between gap-2"><h4 class="font-bold text-text-main text-sm truncate">' + escHtml(u.username) + (isSelf ? ' <span class="text-[11px] text-primary font-bold">(أنت)</span>' : '') + '</h4>';
-        var roleColor = u.role === 'admin' ? 'text-amber-600 dark:text-amber-400' : u.role === 'follower' ? 'text-emerald-600 dark:text-emerald-400' : u.role === 'sender' ? 'text-purple-600 dark:text-purple-400' : 'text-blue-600 dark:text-blue-400';
-        var roleLabel = u.role === 'admin' ? 'مدير' : u.role === 'follower' ? 'متابعة' : u.role === 'sender' ? 'راسل' : 'مندوب';
+        var roleColor = u.role === 'admin' ? 'text-amber-600 dark:text-amber-400' : u.role === 'follower' ? 'text-emerald-600 dark:text-emerald-400' : u.role === 'sender' ? 'text-purple-600 dark:text-purple-400' : u.role === 'supervisor' ? 'text-rose-600 dark:text-rose-400' : 'text-blue-600 dark:text-blue-400';
+        var roleLabel = u.role === 'admin' ? 'مدير' : u.role === 'follower' ? 'متابعة' : u.role === 'sender' ? 'راسل' : u.role === 'supervisor' ? 'مشرف' : 'مندوب';
         h += '<span class="text-xs font-bold shrink-0 ' + roleColor + '">' + roleLabel + '</span></div>';
         var pres = _qqqPresence(u);
         h += '<div class="text-xs text-text-muted flex items-center gap-2 tabular-nums"><span>' + escHtml(u.phone || '') + '</span><span aria-hidden="true">·</span><span>' + new Date(u.created_at).toLocaleDateString('en-GB') + '</span></div>';
