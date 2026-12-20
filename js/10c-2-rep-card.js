@@ -682,6 +682,9 @@ h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-ma
     h += '<div class="flex flex-col gap-2" id="cards-container">';
     if (displayed.length > 0) {
       displayed.forEach(function(s) { h += _renderShipmentCard(s, { favs: favs, followupsSent: followupsSent, repFilters: D.filters }); });
+    } else if (isFollowerOnly && D.repArchiveFilter === 'مؤرشفة' && D.filters.daily && (D._followerArchivedLoading || !D._followerArchivedLoaded)) {
+      // الشحنات المؤرشفة لم تُحمَّل بعد: نعرض حالة تحميل بدل "لا توجد شحنات"
+      h += '<div class="bg-bg-surface rounded-xl p-8 border border-border-subtle text-center shadow-sm"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div><p class="text-xs text-text-muted font-bold">جاري تحميل الشحنات المؤرشفة...</p></div>';
     } else {
       h += '<div class="bg-bg-surface rounded-xl p-6 sm:p-8 border border-border-subtle text-center flex flex-col items-center shadow-sm"><div class="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center mb-2.5">' + icon('box', 'w-6 h-6 text-primary') + '</div><p class="text-text-main font-bold text-sm">' + (!D.filters.daily ? 'اختر اليومية لعرض الشحنات' : 'لا توجد شحنات مطابقة') + '</p><p class="text-text-muted text-xs mt-1">' + (!D.filters.daily ? 'يمكنك اختيار اليومية من القائمة أعلاه للبدء' : 'حاول تغيير معايير البحث أو مسح الفلاتر') + '</p></div>';
     }
