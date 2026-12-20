@@ -56,7 +56,7 @@
     repArchiveFilter: (function() { var v = localStorage.getItem('repArchiveFilter'); return (v === 'نشطة' || v === 'مؤرشفة') ? v : 'نشطة'; })(),
     repSubTab: 'shipments',
     adminTab: (function() { var v = localStorage.getItem('adminActiveTab'); return (v === 'stats' || v === 'users' || v === 'calls' || v === 'gps' || v === 'shipments' || v === 'usage') ? v : 'stats'; })(),
-    selectedDaily: localStorage.getItem('adminDailyFilter') || 'الكل',
+    selectedDailies: _readAdminDailies(),
     archiveFilter: (function() { var v = localStorage.getItem('adminArchiveFilter'); return (v === 'نشطة' || v === 'مؤرشفة') ? v : 'نشطة'; })(),
     adminRepSearch: '', courierSortBy: 'نسبة-تنازلي',
     courierStatusFilter: null, expandedCouriers: new Set(),
@@ -119,7 +119,7 @@
 
   function _restoreAdminFilters() {
     // المدير: اليومية الموحّدة (المحفوظة) هي نفسها يومية تبويب الشحنات
-    D.filters.daily = (D.selectedDaily && D.selectedDaily !== 'الكل') ? D.selectedDaily : '';
+    D.filters.daily = D.selectedDailies.length === 1 ? D.selectedDailies[0] : '';
     var saved = localStorage.getItem('adminFilters');
     if (saved) {
       try {
@@ -231,10 +231,13 @@
       // Admin: never load all shipments without a chosen daily.
       var adminReq = 0;
       if (user.role === 'admin' || user.role === 'follower') adminReq = D._adminReq = (D._adminReq || 0) + 1;
+      if (user.role === 'admin' && Array.isArray(daily)) daily = daily.length ? daily : 'الكل';
       if (user.role === 'admin' && !daily) { D.shipments = []; D.isLoading = false; D.isRefreshing = false; return; }
       if (user.role === 'admin' && daily !== 'الكل') {
         var adminTables = getTableNames();
-        var adminRows = await _fetchAdminDailyRows(adminTables.invoices, daily, D.archiveFilter === 'مؤرشفة' ? 'arch' : 'active');
+        var admList = Array.isArray(daily) ? daily : [daily];
+        var admParts = await Promise.all(admList.map(function(d) { return _fetchAdminDailyRows(adminTables.invoices, d, D.archiveFilter === 'مؤرشفة' ? 'arch' : 'active'); }));
+        var adminRows = [].concat.apply([], admParts);
         if (adminReq !== D._adminReq) return; // a newer selection superseded this one
         D.shipments = adminRows;
         if (window.ShipmentAuditTracker) ShipmentAuditTracker.syncFromShipments(adminRows);
@@ -725,7 +728,7 @@
       Toast.info('جاري التحديث...');
       Promise.all([
         Auth.refreshCurrentUser(),
-        (Auth.user && Auth.user.role === "follower") ? _followerRefresh(true) : _fetchShipments(true, (Auth.user && Auth.user.role === 'admin') ? _adminDailyForTab() : D.selectedDaily),
+        (Auth.user && Auth.user.role === "follower") ? _followerRefresh(true) : _fetchShipments(true, (Auth.user && Auth.user.role === 'admin') ? _adminDailyForTab() : (D.filters.daily || 'الكل')),
         (Auth.user && Auth.user.role === 'admin' && typeof _fetchUsers === 'function') ? _fetchUsers(true) : Promise.resolve()
       ]).then(function() {
         _checkNotifications(D.shipments);
@@ -856,25 +859,39 @@
   }
 
   // المدير فقط: تبويب الشحنات له يوميته (D.filters.daily)، وتبويب الإحصائيات له يوميته (D.selectedDaily) — لا يؤثر أحدهما على الآخر.
-  function _adminDailyForTab() { return D.selectedDaily; }
+  function _adminDailyForTab() { return D.selectedDailies.length ? D.selectedDailies.slice() : 'الكل'; }
 
-  // الشريط الموحّد: يومية واحدة لكل تبويبات المدير (تُحفظ في D.selectedDaily و D.filters.daily معاً)
+  // الشريط الموحّد: يوميات متعددة لكل تبويبات المدير (تُحفظ في D.selectedDailies، ويُضبط D.filters.daily إن كانت يومية واحدة)
   function _setAdminDaily(val) {
-    D.selectedDaily = val || 'الكل';
-    D.filters.daily = D.selectedDaily === 'الكل' ? '' : D.selectedDaily;
-    localStorage.setItem('adminDailyFilter', D.selectedDaily);
+    var arr = Array.isArray(val) ? val : [val];
+    arr = arr.filter(function(d) { return d && d !== 'الكل'; });
+    D.selectedDailies = arr;
+    D.filters.daily = arr.length === 1 ? arr[0] : '';
+    localStorage.setItem('adminDailyFilter', JSON.stringify(arr));
     _saveFilters();
     D._skipStatAnim = true;
-    _fetchShipments(true, D.selectedDaily).then(function() { _renderDashboardMain(); });
+    _fetchShipments(true, arr.length ? arr.slice() : 'الكل').then(function() { _renderDashboardMain(); });
+  }
+
+  // قراءة اليوميات المختارة للمدير (مصفوفة). القيمة القديمة النصية والفارغة تُقرأ كما يلزم.
+  function _readAdminDailies() {
+    var raw = null;
+    try { raw = localStorage.getItem('adminDailyFilter'); } catch(e) {}
+    if (!raw || raw === 'الكل') return [];
+    try {
+      var v = JSON.parse(raw);
+      if (Array.isArray(v)) return v.filter(function(d) { return d && d !== 'الكل'; });
+      return v && v !== 'الكل' ? [String(v)] : [];
+    } catch(e) { return [raw]; }
   }
 
   function _setAdminArchive(mode) {
     D.archiveFilter = mode === 'مؤرشفة' ? 'مؤرشفة' : 'نشطة';
     D.repArchiveFilter = D.archiveFilter;
-    D.selectedDaily = 'الكل';
+    D.selectedDailies = [];
     D.filters.daily = '';
     localStorage.setItem('adminArchiveFilter', D.archiveFilter);
-    localStorage.setItem('adminDailyFilter', 'الكل');
+    localStorage.setItem('adminDailyFilter', '[]');
     // إلغاء أي تحميل قيد التنفيذ حتى لا تتسرب الشحنات المؤرشفة إلى نشطة
     D._adminReq = (D._adminReq || 0) + 1;
     D.shipments = [];
@@ -958,16 +975,6 @@
           MapsTracker._calMonth = '';
           MapsTracker._calOpen = false;
           _renderAdminTabPanel();
-        },
-        'admin-daily': function(val) {
-          D.selectedDaily = val;
-          localStorage.setItem('adminDailyFilter', D.selectedDaily);
-          var panel = document.getElementById('admin-tab-panel');
-          if (panel) panel.style.opacity = '0.6';
-          _fetchShipments(true, D.selectedDaily).then(function() {
-            if (panel) panel.style.opacity = '';
-            _renderAdminTabPanel();
-          });
         },
         'courier-sort': function(val) {
           D.courierSortBy = val;

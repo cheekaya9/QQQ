@@ -71,6 +71,7 @@
   }
   // Dailies currently selected in the shared bar (follower: its own loader; rep/sender: client-side filter).
   function _selectedDailyList() {
+    if (Auth.user && Auth.user.role === 'admin') return (D.selectedDailies || []).slice();
     if (Auth.user && Auth.user.role === 'follower') return _followerActiveDailies();
     if (D._repDailies && D._repDailies.length) return D._repDailies.slice();
     return D.filters.daily ? [D.filters.daily] : [];
