@@ -98,10 +98,9 @@
       D.dailyOptions.forEach(function(d) {
         var dt = (d || '').trim();
         if (!dt) return;
-        var isArch = D.archivedDailies && D.archivedDailies.has(dt);
-        if (archMode === 'نشطة' && isArch) return;
-        if (archMode === 'مؤرشفة' && !isArch) return;
-        if (!dailyCounts[dt]) dailyCounts[dt] = (D.adminDailyCounts && D.adminDailyCounts[dt]) || 0;
+        if (archMode === 'نشطة' && !(D.activeDailies && D.activeDailies.has(dt))) return;
+        if (archMode === 'مؤرشفة' && !(D.archivedDailies && D.archivedDailies.has(dt))) return;
+        if (!dailyCounts[dt]) dailyCounts[dt] = ((archMode === 'مؤرشفة' ? D.adminArchCounts : D.adminActiveCounts) || {})[dt] || 0;
       });
     }
     var dailies = Object.keys(dailyCounts).sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); });

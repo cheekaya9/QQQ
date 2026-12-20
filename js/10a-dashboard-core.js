@@ -140,17 +140,22 @@
       var r = await supabaseClient.rpc('follower_daily_summary');
       D._diagSummary = r.error ? ('error: ' + (r.error.message || r.error.code || '')) : (Array.isArray(r.data) ? ('rows ' + r.data.length) : 'not array');
       if (r.error || !Array.isArray(r.data)) return;
-      var map = {}, countMap = {}, archived = new Set();
+      var map = {}, countMap = {}, archived = new Set(), actSet = new Set(), actCnt = {}, archCnt = {};
       r.data.forEach(function(row) {
         var d = String(row['اليومية'] || '').trim();
         if (!d) return;
         var a = Number(row.active_count) || 0, z = Number(row.archived_count) || 0;
         map[d] = { active: a, archived: z };
         countMap[d] = a + z;
-        if (a === 0 && z > 0) archived.add(d);
+        actCnt[d] = a; archCnt[d] = z;
+        if (a > 0) actSet.add(d);
+        if (z > 0) archived.add(d);
       });
       D.followerSummary = map;
       D.adminDailyCounts = countMap;
+      D.adminActiveCounts = actCnt;
+      D.adminArchCounts = archCnt;
+      D.activeDailies = actSet;
       D.archivedDailies = archived;
       D.dailyOptions = Object.keys(map);
     } catch(e) { D._diagSummary = 'exception: ' + (e && e.message ? e.message : String(e)); }

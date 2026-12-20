@@ -17,14 +17,34 @@
     D.formRole = 'rep'; D.formApproved = true; D.formGpsRequired = true; D.editingUser = null; D.showUserForm = false;
   }
 
+  // يومية قد تحوي شحنات نشطة ومؤرشفة معاً: تظهر في القائمتين، وكل قائمة تعرض عدد شحناتها فقط
+  function _applyAdminDailySummary(activeCnt, archCnt) {
+    var activeSet = new Set(), archSet = new Set(), all = new Set();
+    Object.keys(activeCnt).forEach(function(d) { all.add(d); if (activeCnt[d] > 0) activeSet.add(d); });
+    Object.keys(archCnt).forEach(function(d) { all.add(d); if (archCnt[d] > 0) archSet.add(d); });
+    D.adminActiveCounts = activeCnt;
+    D.adminArchCounts = archCnt;
+    D.activeDailies = activeSet;
+    D.archivedDailies = archSet;
+    D.adminDailyCounts = {};
+    all.forEach(function(d) { D.adminDailyCounts[d] = (activeCnt[d] || 0) + (archCnt[d] || 0); });
+    var sorted = Array.from(all).sort(function(a, b) {
+      var aA = archSet.has(a) && !activeSet.has(a) ? 1 : 0, bA = archSet.has(b) && !activeSet.has(b) ? 1 : 0;
+      if (aA !== bA) return aA - bA;
+      var dA = a.match(/(\d+)-(\d+)/), dB = b.match(/(\d+)-(\d+)/);
+      if (dA && dB) return (parseInt(dB[2]) * 100 + parseInt(dB[1])) - (parseInt(dA[2]) * 100 + parseInt(dA[1]));
+      return _dailyToSortVal(b) - _dailyToSortVal(a);
+    });
+    D.dailyOptions = sorted;
+    return sorted;
+  }
+
   async function _fetchDailyOptions() {
     var user = Auth.user;
     if (!user || user.role !== 'admin') return;
     var now = Date.now();
     if (_dailySummaryCache.data && (now - _dailySummaryCache.timestamp) < _DAILY_SUMMARY_CACHE_TTL) {
-      D.adminDailyCounts = _dailySummaryCache.data.countMap;
-      D.archivedDailies = _dailySummaryCache.data.archived;
-      D.dailyOptions = _dailySummaryCache.data.dailies;
+      _applyAdminDailySummary(_dailySummaryCache.data.activeCnt, _dailySummaryCache.data.archCnt);
       return;
     }
     try {
@@ -33,25 +53,18 @@
         await _fetchDailyOptionsLegacy();
         return;
       }
-      var countMap = {};
-      var archived = new Set();
+      var activeCnt = {}, archCnt = {};
       result.data.forEach(function(row) {
         var d = (row['اليومية'] || '').trim();
         if (!d) return;
-        countMap[d] = Number(row.total) || 0;
-        if (row.is_archived) archived.add(d);
+        var total = Number(row.total) || 0;
+        var a = (row.active_count !== undefined && row.active_count !== null) ? Number(row.active_count) || 0 : (row.is_archived ? 0 : total);
+        var z = (row.archived_count !== undefined && row.archived_count !== null) ? Number(row.archived_count) || 0 : (row.is_archived ? total : 0);
+        activeCnt[d] = (activeCnt[d] || 0) + a;
+        archCnt[d] = (archCnt[d] || 0) + z;
       });
-      D.adminDailyCounts = countMap;
-      D.archivedDailies = archived;
-      var dailies = Object.keys(countMap);
-      D.dailyOptions = dailies.sort(function(a, b) {
-        var aA = archived.has(a) ? 1 : 0, bA = archived.has(b) ? 1 : 0;
-        if (aA !== bA) return aA - bA;
-        var dA = a.match(/(\d+)-(\d+)/), dB = b.match(/(\d+)-(\d+)/);
-        if (dA && dB) return (parseInt(dB[2]) * 100 + parseInt(dB[1])) - (parseInt(dA[2]) * 100 + parseInt(dA[1]));
-        return _dailyToSortVal(b) - _dailyToSortVal(a);
-      });
-      _dailySummaryCache = { data: { countMap: countMap, archived: archived, dailies: D.dailyOptions }, timestamp: now };
+      _applyAdminDailySummary(activeCnt, archCnt);
+      _dailySummaryCache = { data: { activeCnt: activeCnt, archCnt: archCnt }, timestamp: now };
     } catch(e) {
       console.error('RPC get_daily_summary failed, falling back to legacy', e);
       await _fetchDailyOptionsLegacy();
@@ -62,34 +75,21 @@
     try {
       var tables = getTableNames();
       var pageSize = 1000;
-      var dailyMap = new Map();
-      var countMap = {};
+      var activeCnt = {}, archCnt = {};
       for (var start = 0; ; start += pageSize) {
         var result = await supabaseClient.from(tables.invoices).select('اليومية, ارشيف').not('اليومية', 'is', null).range(start, start + pageSize - 1);
         if (!result.data || result.data.length === 0) break;
         result.data.forEach(function(r) {
           var d = (r['اليومية'] || '').trim();
           if (!d) return;
-          countMap[d] = (countMap[d] || 0) + 1;
           var v = r['ارشيف'];
           var isArch = v === true || v === 'true' || v === '1' || (String(v).trim() !== '' && String(v).trim() !== 'false' && String(v).trim() !== '0');
-          if (isArch) dailyMap.set(d, true);
-          if (!dailyMap.has(d)) dailyMap.set(d, false);
+          if (isArch) archCnt[d] = (archCnt[d] || 0) + 1;
+          else activeCnt[d] = (activeCnt[d] || 0) + 1;
         });
         if (result.data.length < pageSize) break;
       }
-      D.adminDailyCounts = countMap;
-      var archived = new Set();
-      var dailies = [];
-      dailyMap.forEach(function(isArch, d) { dailies.push(d); if (isArch) archived.add(d); });
-      D.archivedDailies = archived;
-      D.dailyOptions = dailies.sort(function(a, b) {
-        var aA = archived.has(a) ? 1 : 0, bA = archived.has(b) ? 1 : 0;
-        if (aA !== bA) return aA - bA;
-        var dA = a.match(/(\d+)-(\d+)/), dB = b.match(/(\d+)-(\d+)/);
-        if (dA && dB) return (parseInt(dB[2]) * 100 + parseInt(dB[1])) - (parseInt(dA[2]) * 100 + parseInt(dA[1]));
-        return _dailyToSortVal(b) - _dailyToSortVal(a);
-      });
+      _applyAdminDailySummary(activeCnt, archCnt);
     } catch(e) { console.error('Failed to fetch daily options', e); }
   }
 
@@ -569,11 +569,13 @@
   // شريط موحّد ثابت أعلى لوحة المدير: نشطة/مؤرشفة + اختيار اليومية (يظهر في كل التبويبات)
   function _renderAdminUnifiedBar() {
     var archSet = D.archivedDailies || new Set();
+    var actSet = D.activeDailies || new Set();
     var isActive = D.archiveFilter !== 'مؤرشفة';
-    var opts = (D.dailyOptions || []).filter(function(d) { return archSet.has(d) === !isActive; })
-      .map(function(d) { return { value: d, label: d, count: (D.adminDailyCounts || {})[d] || 0, isArchived: archSet.has(d) }; });
-    var nArchB = (D.dailyOptions || []).filter(function(d) { return archSet.has(d); }).length;
-    var nActB = (D.dailyOptions || []).length - nArchB;
+    var cntMap = isActive ? (D.adminActiveCounts || {}) : (D.adminArchCounts || {});
+    var opts = (D.dailyOptions || []).filter(function(d) { return isActive ? actSet.has(d) : archSet.has(d); })
+      .map(function(d) { return { value: d, label: d, count: cntMap[d] || 0, isArchived: !isActive }; });
+    var nArchB = archSet.size;
+    var nActB = actSet.size;
     return _renderUnifiedArchiveDailyBar({
       archAttr: 'data-admin-bar-archive', isArch: !isActive, nActive: nActB, nArch: nArchB,
       select: { id: 'admin-bar-daily', value: '', options: opts, multi: true, multiValue: (D.selectedDailies || []).slice(), emptyOption: null }
@@ -650,8 +652,9 @@
     var fc = D.adminRepSearch.trim() ? couriers.filter(function(c) { return c.name.toLowerCase().includes(D.adminRepSearch.toLowerCase()); }) : couriers;
 
     var dailyList = D.dailyOptions;
-    var archiveSet = D.archivedDailies;
-    var activeDays = dailyList.filter(function(d) { return !archiveSet.has(d); });
+    var archiveSet = D.archivedDailies || new Set();
+    var activeSet = D.activeDailies || new Set();
+    var activeDays = dailyList.filter(function(d) { return activeSet.has(d); });
     var archivedDays = dailyList.filter(function(d) { return archiveSet.has(d); });
 
     var h = '<div class="space-y-5">';

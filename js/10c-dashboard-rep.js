@@ -97,10 +97,12 @@
     // المدير: كل اليوميات من ملخص الخادم (لا من الشحنات المحمّلة لليومية الواحدة فقط)
     if (Auth.user && Auth.user.role === 'admin') {
       var archA = D.archivedDailies || new Set();
+      var actA = D.activeDailies || new Set();
       var wantArchA = (mode || D.repArchiveFilter) === 'مؤرشفة';
-      return (D.dailyOptions || []).filter(function(d) { return archA.has(d) === wantArchA; })
+      var cntA = (wantArchA ? D.adminArchCounts : D.adminActiveCounts) || {};
+      return (D.dailyOptions || []).filter(function(d) { return wantArchA ? archA.has(d) : actA.has(d); })
         .sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); })
-        .map(function(d) { return { value: d, label: d, isArchived: archA.has(d), count: D.adminDailyCounts ? (D.adminDailyCounts[d] || 0) : null }; });
+        .map(function(d) { return { value: d, label: d, isArchived: wantArchA, count: cntA[d] || 0 }; });
     }
     // يومية قد تحوي نشطة ومؤرشفة معاً: تظهر في القائمتين، والعدد يخص القائمة المعروضة فقط
     var wantArch = (mode || D.repArchiveFilter) === 'مؤرشفة';
