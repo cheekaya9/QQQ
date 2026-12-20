@@ -177,7 +177,7 @@
         if (!picked.length) { D._followerDailies = null; D._followerLoadedDaily = ''; D.shipments = []; _renderDashboardMain(); return; }
         _renderDashboardMain();
         // تبويب سجل المكالمات: سجلات المكالمات لا تُحمَّل في مسار اليوميات المتعددة للمتابعة، فنحمّلها هنا
-        var _needFolCalls = D.repSubTab === 'calls' && !D.callLogsLoaded && !!window.CallTracker;
+        var _needFolCalls = D.repSubTab === 'calls' && !!window.CallTracker;
         if (_needFolCalls) { D.callLogsLoading = true; _renderDashboardMain(); }
         _loadFollowerDaily(picked, false).then(function() {
           if (!_needFolCalls) { _renderDashboardMain(); return; }

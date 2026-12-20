@@ -531,7 +531,7 @@
       var remoteLogs = [];
       if (user && user.id !== 'demo-rep' && typeof supabaseClient !== 'undefined') {
         try {
-          var q = supabaseClient.from('rep_call_logs').select('*').order('created_at', { ascending: false }).limit(opts.limit || 200);
+          var q = supabaseClient.from('rep_call_logs').select('*').order('created_at', { ascending: false }).limit(opts.limit || (user && user.role === 'follower' ? 5000 : 200));
           if (opts.senderName) q = q.eq('sender_name', opts.senderName);
           if (opts.repName) q = q.eq('rep_name', opts.repName);
           var res = await q;
