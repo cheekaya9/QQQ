@@ -119,7 +119,8 @@
 
   function _restoreAdminFilters() {
     // المدير: اليومية الموحّدة (المحفوظة) هي نفسها يومية تبويب الشحنات
-    D.filters.daily = D.selectedDailies.length === 1 ? D.selectedDailies[0] : '';
+    // يطبَّق على المدير فقط: يومية المدير المحفوظة لا تُكتب فوق يومية المندوب/الراسل/المتابعة
+    if (Auth.user && Auth.user.role === 'admin') D.filters.daily = D.selectedDailies.length === 1 ? D.selectedDailies[0] : '';
     var saved = localStorage.getItem('adminFilters');
     if (saved) {
       try {
