@@ -220,16 +220,15 @@
     }
     if (!canRoute || isAdminShipTab || isFollowerUser) html += '<div class="pt-1" data-call-line data-sid="' + escHtml(sid) + '"></div>';
     if (isMonitorRole) {
-      html += '<div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1.5 border-t border-border-subtle text-[11px]">';
-      html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('box', 'w-2.5 h-2.5') + ' المنتج</span><span class="font-bold text-text-main line-clamp-1">' + enNum(s['المنتج'] || '-') + '</span></div>';
+      html += '<div class="flex items-center gap-1.5 min-w-0 pt-1"><span class="text-primary shrink-0">' + icon('box', 'w-3.5 h-3.5') + '</span><span class="font-extrabold text-sm text-text-main truncate" title="المنتج">' + enNum(s['المنتج'] || '-') + '</span></div>';
+      html += '<div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 pt-1.5 border-t border-border-subtle text-[11px]">';
       html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('file-text', 'w-2.5 h-2.5') + ' الراسل</span><span class="font-medium text-text-main line-clamp-1">' + enNum(s['الراسل'] || 'غير محدد') + '</span></div>';
       html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('user', 'w-2.5 h-2.5') + ' المندوب</span><span class="font-medium text-text-main line-clamp-1">' + enNum((s['المندوب'] || '').trim() || 'غير محدد') + '</span></div>';
       html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('message-square', 'w-2.5 h-2.5') + ' ملاحظات</span><span class="font-medium line-clamp-1 ' + (s['ملاحظات'] ? 'text-amber-500 dark:text-amber-400' : 'text-text-muted opacity-50') + '">' + (s['ملاحظات'] || '—') + '</span></div>';
       html += '</div></div>';
     } else {
-      if (isAdminShipTab) html += '<div class="flex items-center gap-1.5 min-w-0 pt-1"><span class="text-primary shrink-0">' + icon('box', 'w-3.5 h-3.5') + '</span><span class="font-extrabold text-sm text-text-main truncate" title="المنتج">' + enNum(s['المنتج'] || '-') + '</span></div>';
-      html += '<div class="grid ' + (isAdminShipTab ? 'grid-cols-2' : 'grid-cols-3') + ' gap-1.5 pt-1.5 border-t border-border-subtle text-[11px]">';
-      if (!isAdminShipTab) html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('box', 'w-2.5 h-2.5') + ' المنتج</span><span class="font-bold text-text-main line-clamp-1">' + enNum(s['المنتج'] || '-') + '</span></div>';
+      html += '<div class="flex items-center gap-1.5 min-w-0 pt-1"><span class="text-primary shrink-0">' + icon('box', 'w-3.5 h-3.5') + '</span><span class="font-extrabold text-sm text-text-main truncate" title="المنتج">' + enNum(s['المنتج'] || '-') + '</span></div>';
+      html += '<div class="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-border-subtle text-[11px]">';
       html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('file-text', 'w-2.5 h-2.5') + ' الراسل</span><span class="font-medium text-text-main line-clamp-1">' + enNum(s['الراسل'] || 'غير محدد') + '</span></div>';
       html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('message-square', 'w-2.5 h-2.5') + ' ملاحظات</span><span class="font-medium line-clamp-1 ' + (s['ملاحظات'] ? 'text-amber-500 dark:text-amber-400' : 'text-text-muted opacity-50') + '">' + (s['ملاحظات'] || '—') + '</span></div>';
       html += '</div></div>';
