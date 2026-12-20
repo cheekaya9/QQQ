@@ -340,7 +340,24 @@
     if (D.callLogsLoading) {
       return '<div class="text-center py-8"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div><p class="text-xs text-text-muted">جاري تحميل سجل المكالمات...</p></div>';
     }
-    return window.CallTracker ? CallTracker.renderLogsPanelHtml(D.callLogs) : '';
+    // لا تُعرض أي سجلات قبل اختيار اليومية من الشريط العلوي
+    var day = D.selectedDaily;
+    if (!day || day === 'الكل') {
+      return '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-8 text-center text-xs text-text-muted font-bold shadow-sm">اختر اليومية لعرض سجل المكالمات</div>';
+    }
+    // سجلات اليومية المختارة فقط: بالتاريخ المسجل في السجل، أو بشحنات اليومية المحمّلة
+    var ids = {}, codes = {};
+    (D.shipments || []).forEach(function(s) {
+      if (String(s['اليومية'] || '').trim() !== day) return;
+      ids[String(s.id || s.m || '')] = 1;
+      var cc = String(s['كود الشحنة'] || '').trim();
+      if (cc) codes[cc] = 1;
+    });
+    var list = (D.callLogs || []).filter(function(l) {
+      if (String(l.daily || '').trim() === day) return true;
+      return !!ids[String(l.shipment_id || '').trim()] || !!codes[String(l.shipment_code || '').trim()];
+    });
+    return window.CallTracker ? CallTracker.renderLogsPanelHtml(list) : '';
   }
 
   function _renderAdminGps() {
