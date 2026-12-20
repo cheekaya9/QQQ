@@ -605,7 +605,9 @@
   }
 
   function _renderAdminStats() {
-    var filtered = !(D.selectedDailies || []).length ? D.shipments : D.shipments.filter(function(s) { return (D.selectedDailies || []).indexOf((s['اليومية'] || '').trim()) !== -1; });
+    var _wantArchA = D.repArchiveFilter === 'مؤرشفة';
+    var _archBase = (D.shipments || []).filter(function(s) { return _isArchived(s) === _wantArchA; });
+    var filtered = !(D.selectedDailies || []).length ? _archBase : _archBase.filter(function(s) { return (D.selectedDailies || []).indexOf((s['اليومية'] || '').trim()) !== -1; });
     // فلاتر الزون والراسل والمندوب المختارة تُطبَّق على بطاقات الإحصائيات أيضاً
     var _fZ = _getSelectedZones(), _fS = _getSelectedSenders(), _fR = _getSelectedReps();
     if (_fZ.length || _fS.length || _fR.length) filtered = filtered.filter(function(s) {
@@ -657,14 +659,16 @@
     h += '<div><h2 class="text-lg font-bold text-text-main flex items-center gap-2">' + icon('trending', 'w-5 h-5 text-primary') + ' إحصائيات النظام العامة</h2></div>';
     h += '<div class="flex items-center gap-2 w-full sm:w-auto">';
     var adminRepOpts = (function() {
-      var base = !(D.selectedDailies || []).length ? D.shipments : D.shipments.filter(function(s) { return (D.selectedDailies || []).indexOf((s['اليومية'] || '').trim()) !== -1; });
+      var _wA = D.repArchiveFilter === 'مؤرشفة';
+      var _ab = (D.shipments || []).filter(function(s) { return _isArchived(s) === _wA; });
+      var base = !(D.selectedDailies || []).length ? _ab : _ab.filter(function(s) { return (D.selectedDailies || []).indexOf((s['اليومية'] || '').trim()) !== -1; });
       var cnt = {};
       base.forEach(function(s) { var r = (s['المندوب'] || '').trim(); if (r) cnt[r] = (cnt[r] || 0) + 1; });
       return Object.keys(cnt).sort().map(function(r) { return { value: r, label: r, count: cnt[r] }; });
     })();
     h += '</div></div>';
     var totalAll = !(D.selectedDailies || []).length ? null : filtered.length;
-    var noRepCount = (!(D.selectedDailies || []).length ? D.shipments : filtered).filter(function(s) { return !(s['المندوب'] || '').trim(); }).length;
+    var noRepCount = (!(D.selectedDailies || []).length ? _archBase : filtered).filter(function(s) { return !(s['المندوب'] || '').trim(); }).length;
 
     var animCls = D._skipStatAnim ? '' : ' stat-card-enter';
     h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 shadow-sm space-y-2">';
