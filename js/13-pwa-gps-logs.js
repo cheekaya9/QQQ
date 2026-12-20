@@ -1568,6 +1568,7 @@
         this._markers.forEach(function (m) { try { m.remove(); } catch (e) {} });
         this._markers = [];
         if (this._polyline) { try { this._polyline.remove(); } catch (e) {} this._polyline = null; }
+        if (this._themeObs) { try { this._themeObs.disconnect(); } catch (e) {} this._themeObs = null; }
         if (this._map) { try { this._map.remove(); } catch (e) {} this._map = null; }
 
         var defaultCenter = [30.0444, 31.2357]; // Cairo default
@@ -1577,10 +1578,24 @@
           zoomControl: true
         });
 
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19,
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>'
-        }).addTo(this._map);
+        // خريطة فاتحة/داكنة حسب الوضع الليلي، وتتبدل فوراً عند تغيير الوضع
+        var _tileFor = function (dark) {
+          return dark
+            ? L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener noreferrer">CARTO</a>' })
+            : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>' });
+        };
+        var _isDarkNow = function () { return document.documentElement.classList.contains('dark'); };
+        var _mapRef = this;
+        this._darkNow = _isDarkNow();
+        this._tileLayer = _tileFor(this._darkNow).addTo(this._map);
+        this._themeObs = new MutationObserver(function () {
+          var d = _isDarkNow();
+          if (d === _mapRef._darkNow || !_mapRef._map) return;
+          _mapRef._darkNow = d;
+          try { if (_mapRef._tileLayer) _mapRef._map.removeLayer(_mapRef._tileLayer); } catch (e) {}
+          _mapRef._tileLayer = _tileFor(d).addTo(_mapRef._map);
+        });
+        this._themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
         var byRep = {};
         locs.forEach(function (pt) {
