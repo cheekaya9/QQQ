@@ -285,7 +285,7 @@
       var pageSize = 1000;
       for (var start = 0; ; start += pageSize) {
         var result = await query.range(start, start + pageSize - 1);
-        if (result.error) { Toast.error('حدث خطأ أثناء جلب الشحنات'); break; }
+        if (result.error) { Toast.error('حدث خطأ أثناء جلب الشحنات'); if (window.QQQErrorReport) window.QQQErrorReport.show('فشل جلب الشحنات', result.error, {}); break; }
         if (!result.data || result.data.length === 0) break;
         allData = allData.concat(result.data);
         if (isFol && start === 0 && result.data.length === pageSize && opts.firstPage) {
