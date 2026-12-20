@@ -341,20 +341,20 @@
       return '<div class="text-center py-8"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div><p class="text-xs text-text-muted">جاري تحميل سجل المكالمات...</p></div>';
     }
     // لا تُعرض أي سجلات قبل اختيار اليومية من الشريط العلوي
-    var day = D.selectedDaily;
-    if (!day || day === 'الكل') {
+    var days = D.selectedDailies || [];
+    if (!days.length) {
       return '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-8 text-center text-xs text-text-muted font-bold shadow-sm">اختر اليومية لعرض سجل المكالمات</div>';
     }
     // سجلات اليومية المختارة فقط: بالتاريخ المسجل في السجل، أو بشحنات اليومية المحمّلة
     var ids = {}, codes = {};
     (D.shipments || []).forEach(function(s) {
-      if (String(s['اليومية'] || '').trim() !== day) return;
+      if (days.indexOf(String(s['اليومية'] || '').trim()) === -1) return;
       ids[String(s.id || s.m || '')] = 1;
       var cc = String(s['كود الشحنة'] || '').trim();
       if (cc) codes[cc] = 1;
     });
     var list = (D.callLogs || []).filter(function(l) {
-      if (String(l.daily || '').trim() === day) return true;
+      if (days.indexOf(String(l.daily || '').trim()) !== -1) return true;
       return !!ids[String(l.shipment_id || '').trim()] || !!codes[String(l.shipment_code || '').trim()];
     });
     return window.CallTracker ? CallTracker.renderLogsPanelHtml(list) : '';
@@ -576,7 +576,7 @@
     var nActB = (D.dailyOptions || []).length - nArchB;
     return _renderUnifiedArchiveDailyBar({
       archAttr: 'data-admin-bar-archive', isArch: !isActive, nActive: nActB, nArch: nArchB,
-      select: { id: 'admin-bar-daily', value: D.selectedDaily, options: opts, emptyOption: { value: 'الكل', label: 'كل اليوميات' } }
+      select: { id: 'admin-bar-daily', value: '', options: opts, multi: true, multiValue: (D.selectedDailies || []).slice(), emptyOption: null }
     });
   }
 
@@ -605,7 +605,7 @@
   }
 
   function _renderAdminStats() {
-    var filtered = D.selectedDaily === 'الكل' ? D.shipments : D.shipments.filter(function(s) { return (s['اليومية'] || '').trim() === D.selectedDaily; });
+    var filtered = !(D.selectedDailies || []).length ? D.shipments : D.shipments.filter(function(s) { return (D.selectedDailies || []).indexOf((s['اليومية'] || '').trim()) !== -1; });
     // فلاتر الزون والراسل والمندوب المختارة تُطبَّق على بطاقات الإحصائيات أيضاً
     var _fZ = _getSelectedZones(), _fS = _getSelectedSenders(), _fR = _getSelectedReps();
     if (_fZ.length || _fS.length || _fR.length) filtered = filtered.filter(function(s) {
@@ -657,14 +657,14 @@
     h += '<div><h2 class="text-lg font-bold text-text-main flex items-center gap-2">' + icon('trending', 'w-5 h-5 text-primary') + ' إحصائيات النظام العامة</h2></div>';
     h += '<div class="flex items-center gap-2 w-full sm:w-auto">';
     var adminRepOpts = (function() {
-      var base = D.selectedDaily === 'الكل' ? D.shipments : D.shipments.filter(function(s) { return (s['اليومية'] || '').trim() === D.selectedDaily; });
+      var base = !(D.selectedDailies || []).length ? D.shipments : D.shipments.filter(function(s) { return (D.selectedDailies || []).indexOf((s['اليومية'] || '').trim()) !== -1; });
       var cnt = {};
       base.forEach(function(s) { var r = (s['المندوب'] || '').trim(); if (r) cnt[r] = (cnt[r] || 0) + 1; });
       return Object.keys(cnt).sort().map(function(r) { return { value: r, label: r, count: cnt[r] }; });
     })();
     h += '</div></div>';
-    var totalAll = D.selectedDaily === 'الكل' ? null : filtered.length;
-    var noRepCount = (D.selectedDaily === 'الكل' ? D.shipments : filtered).filter(function(s) { return !(s['المندوب'] || '').trim(); }).length;
+    var totalAll = !(D.selectedDailies || []).length ? null : filtered.length;
+    var noRepCount = (!(D.selectedDailies || []).length ? D.shipments : filtered).filter(function(s) { return !(s['المندوب'] || '').trim(); }).length;
 
     var animCls = D._skipStatAnim ? '' : ' stat-card-enter';
     h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 shadow-sm space-y-2">';
