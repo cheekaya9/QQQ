@@ -395,7 +395,9 @@
     var dailyBase = [];
     var selDailies = _selectedDailyList();
     var hasDaily = selDailies.length > 0;
-    if (hasDaily) dailyBase = D.shipments.filter(function(s) { return selDailies.indexOf((s['اليومية'] || '').trim()) !== -1; });
+    // عدادات البطاقات تتبع زر (نشطة / مؤرشفة) كما تتبع قائمة الشحنات
+    var _wantArchStats = D.repArchiveFilter === 'مؤرشفة';
+    if (hasDaily) dailyBase = D.shipments.filter(function(s) { return selDailies.indexOf((s['اليومية'] || '').trim()) !== -1 && _isArchived(s) === _wantArchStats; });
     // المدير: عدادات بطاقات الحالة تتأثر بفلاتر الزون والراسل والمندوب المختارة
     var cardBase = dailyBase;
     if ((adminShip || isFollowerOnly) && hasDaily) {
