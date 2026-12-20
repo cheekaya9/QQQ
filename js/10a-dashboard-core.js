@@ -285,6 +285,12 @@
       var pageSize = 1000;
       for (var start = 0; ; start += pageSize) {
         var result = await query.range(start, start + pageSize - 1);
+        if (result.error && String(result.error.code || '') === '42501') {
+          // لا توجد جلسة دخول صالحة على الخادم (انتهت أو لم تُنشأ): نطلب تسجيل الدخول من جديد
+          Toast.error('انتهت جلسة الدخول، يرجى تسجيل الدخول مرة أخرى');
+          setTimeout(function() { try { if (window.NativePush) NativePush.stop(); Auth.logout(); navigate('/login'); } catch (e) {} }, 2500);
+          break;
+        }
         if (result.error) { Toast.error('حدث خطأ أثناء جلب الشحنات'); if (window.QQQErrorReport) window.QQQErrorReport.show('فشل جلب الشحنات', result.error, {}); break; }
         if (!result.data || result.data.length === 0) break;
         allData = allData.concat(result.data);
