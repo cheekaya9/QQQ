@@ -151,13 +151,15 @@
     var bdrColor = STATUS_COLORS[st] || '';
     var txtColor = STATUS_TEXT_COLORS[st] || 'text-text-muted';
     var isArch = _isArchived(s);
+    // المندوب: الشحنة المؤرشفة مقفلة نهائياً (لا اتصال ولا واتساب ولا مفضلة)
+    var lockedArch = isArch && !!(Auth.user && Auth.user.role === 'rep');
     var isMonitorRole = !!(Auth.user && (Auth.user.role === 'follower' || Auth.user.role === 'sender'));
     var isFollowerUser = !!(Auth.user && Auth.user.role === 'follower');
     var canRoute = !!(Auth.user && (Auth.user.role === 'sender' || isFollowerUser || (Auth.user.role === 'admin' && D.adminTab === 'shipments')));
     var isAdminShipTab = !!(Auth.user && Auth.user.role === 'admin' && D.adminTab === 'shipments');
     var hideActs = HIDE_ACTION_STATUSES.includes(st) || isArch || isMonitorRole || isAdminShipTab;
     // Favorite toggle: allowed on eligible statuses, and ALWAYS on an already-favorited card so it can be removed after the status changes.
-    var canFav = (!isArch && ['قيد التوصيل', 'مؤجل'].includes(st)) || !!_favs[sid];
+    var canFav = (!isArch && ['قيد التوصيل', 'مؤجل'].includes(st)) || (!!_favs[sid] && !lockedArch);
     var isFollowupFilter = _repFilters.status === 'بحاجة لمتابعة';
     var needsFollowup = !isArch && FOLLOWUP_STATUSES.includes(st);
     // المندوب: لا يظهر زر المتابعة على بطاقة الشحنة (يبقى للمتابعة والراسل كما هو)
@@ -243,6 +245,7 @@
       html += '</div>';
     }
 
+    if (!lockedArch) {
     html += '<div class="action-btns mt-0.5' + (D.actionsHidden ? ' hidden-actions' : '') + '">';
     html += '<div class="grid grid-cols-2 gap-1">';
     var callCls = 'min-h-[34px] bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 text-blue-600 dark:text-blue-400 rounded-lg py-1.5 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors active:scale-95 cursor-pointer relative no-underline';
@@ -258,6 +261,7 @@
       html += '<button type="button" data-action="whatsapp" class="' + waCls + noPhoneCls + '">' + icon('message-circle', 'w-3.5 h-3.5') + ' واتساب' + (hasMulti ? '<span class="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-bold w-3.5 h-3.5 rounded-full flex items-center justify-center">' + phones.length + '</span>' : '') + '</button>';
     }
     html += '</div></div></div>';
+    }
     return html;
   }
 
