@@ -61,7 +61,8 @@
     nodes.forEach(function(n) { var id = n.getAttribute('data-sid'); if (id && ids.indexOf(id) === -1) ids.push(id); });
     ids = ids.slice(0, 200);
     try {
-      var routeFn = (Auth.user && Auth.user.role === 'admin') ? 'admin_shipment_route' : 'sender_shipment_route';
+      var _rRole = Auth.user && Auth.user.role;
+      var routeFn = _rRole === 'admin' ? 'admin_shipment_route' : (_rRole === 'follower' ? 'follower_shipment_route' : 'sender_shipment_route');
       var r = await supabaseClient.rpc(routeFn, { p_ids: ids });
       if (r.error) throw r.error;
       var map = {};
@@ -151,7 +152,8 @@
     var txtColor = STATUS_TEXT_COLORS[st] || 'text-text-muted';
     var isArch = _isArchived(s);
     var isMonitorRole = !!(Auth.user && (Auth.user.role === 'follower' || Auth.user.role === 'sender'));
-    var canRoute = !!(Auth.user && (Auth.user.role === 'sender' || (Auth.user.role === 'admin' && D.adminTab === 'shipments')));
+    var isFollowerUser = !!(Auth.user && Auth.user.role === 'follower');
+    var canRoute = !!(Auth.user && (Auth.user.role === 'sender' || isFollowerUser || (Auth.user.role === 'admin' && D.adminTab === 'shipments')));
     var isAdminShipTab = !!(Auth.user && Auth.user.role === 'admin' && D.adminTab === 'shipments');
     var hideActs = HIDE_ACTION_STATUSES.includes(st) || isArch || isMonitorRole || isAdminShipTab;
     // Favorite toggle: allowed on eligible statuses, and ALWAYS on an already-favorited card so it can be removed after the status changes.
@@ -214,9 +216,9 @@
     }
 
     if (canRoute) {
-      html += '<div class="pt-1.5 border-t border-border-subtle/70"><div data-route-line data-sid="' + escHtml(sid) + '"' + ((isAdminShipTab || (Auth.user && Auth.user.role === 'sender')) ? ' data-admin-route="1"' : '') + '></div></div>';
+      html += '<div class="pt-1.5 border-t border-border-subtle/70"><div data-route-line data-sid="' + escHtml(sid) + '"' + ((isAdminShipTab || isFollowerUser || (Auth.user && Auth.user.role === 'sender')) ? ' data-admin-route="1"' : '') + '></div></div>';
     }
-    if (!canRoute || isAdminShipTab) html += '<div class="pt-1" data-call-line data-sid="' + escHtml(sid) + '"></div>';
+    if (!canRoute || isAdminShipTab || isFollowerUser) html += '<div class="pt-1" data-call-line data-sid="' + escHtml(sid) + '"></div>';
     if (isMonitorRole) {
       html += '<div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1.5 border-t border-border-subtle text-[11px]">';
       html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('box', 'w-2.5 h-2.5') + ' المنتج</span><span class="font-bold text-text-main line-clamp-1">' + enNum(s['المنتج'] || '-') + '</span></div>';
@@ -775,7 +777,7 @@ h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-ma
   }
 
   function _bindCardEvents() {
-    var _routeOn = !!(Auth.user && (Auth.user.role === 'sender' || (Auth.user.role === 'admin' && D.adminTab === 'shipments')));
+    var _routeOn = !!(Auth.user && (Auth.user.role === 'sender' || Auth.user.role === 'follower' || (Auth.user.role === 'admin' && D.adminTab === 'shipments')));
     if (_routeOn) _loadRouteLines();
     if (Auth.user && Auth.user.role !== 'sender') _loadCallLines();
     document.querySelectorAll('[data-shipment-id]').forEach(function(card) {
