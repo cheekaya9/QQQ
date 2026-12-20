@@ -126,31 +126,16 @@
     D.callArchive = D.repArchiveFilter;
     D.callDaily = D.filters.daily || '';
     D.exportDaily = D.filters.daily || '';
-    var isArch = D.repArchiveFilter === 'مؤرشفة';
-    var nActive = _globalDailyOptions('نشطة').length, nArch = _globalDailyOptions('مؤرشفة').length;
-    var segBase = 'flex-1 min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ';
-    var h = '<div class="bg-bg-surface border border-border-subtle rounded-xl shadow-sm p-1.5 mb-2 flex gap-1.5 items-stretch" style="position:sticky;top:0;z-index:20">';
-    h += '<div class="flex gap-1 p-0.5 bg-bg-main rounded-lg shrink-0">';
-    h += '<button type="button" data-global-archive="نشطة" class="' + segBase + (!isArch ? 'bg-primary text-white shadow-sm' : 'text-text-muted') + '"> نشطة <span class="tabular-nums opacity-80">(' + enNum(nActive) + ')</span></button>';
-    h += '<button type="button" data-global-archive="مؤرشفة" class="' + segBase + (isArch ? 'bg-red-500 text-white shadow-sm' : 'text-text-muted') + '"> مؤرشفة <span class="tabular-nums opacity-80">(' + enNum(nArch) + ')</span></button>';
-    h += '</div>';
-    h += '<div class="flex-1 min-w-0">' + _renderCustomSelect({
-      id: 'global-daily',
-      label: 'اليومية',
-      placeholder: 'اختر اليومية',
-      iconName: 'calendar',
-      value: D.filters.daily || '',
-      variant: 'filter',
-      compact: true,
-      blinkWhenEmpty: true,
-      multi: _isMultiDailyRole(),
-      multiValue: _isMultiDailyRole() ? _selectedDailyList() : [],
-      emptyOption: _isMultiDailyRole() ? null : { value: '', label: 'كل اليوميات' },
-      options: _globalDailyOptions(),
-      searchPlaceholder: 'ابحث عن اليومية...'
-    }) + '</div>';
-    h += '</div>';
-    return h;
+    var multi = _isMultiDailyRole();
+    return _renderUnifiedArchiveDailyBar({
+      archAttr: 'data-global-archive', isArch: D.repArchiveFilter === 'مؤرشفة',
+      nActive: _globalDailyOptions('نشطة').length, nArch: _globalDailyOptions('مؤرشفة').length,
+      select: {
+        id: 'global-daily', value: D.filters.daily || '', options: _globalDailyOptions(),
+        multi: multi, multiValue: multi ? _selectedDailyList() : [],
+        emptyOption: multi ? null : { value: '', label: 'كل اليوميات' }
+      }
+    });
   }
 
   function _setGlobalArchive(mode) {

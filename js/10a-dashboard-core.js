@@ -386,6 +386,35 @@
     _syncBodyScrollLock();
   }
 
+  // شريط موحّد للوحات كلها (المدير/المندوب/الراسل/المتابعة): زرّا نشطة/مؤرشفة + قائمة اليومية بنفس الشكل
+  // cfg: { archAttr, isArch, nActive, nArch, select: { id, value, options, multi, multiValue, emptyOption } }
+  function _renderUnifiedArchiveDailyBar(cfg) {
+    var segBase = 'flex-1 min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ';
+    var sel = cfg.select;
+    var h = '<div class="bg-bg-surface border border-border-subtle rounded-xl shadow-sm p-1.5 mb-2 flex gap-1.5 items-stretch" style="position:sticky;top:0;z-index:20">';
+    h += '<div class="flex gap-1 p-0.5 bg-bg-main rounded-lg shrink-0">';
+    h += '<button type="button" ' + cfg.archAttr + '="نشطة" class="' + segBase + (!cfg.isArch ? 'bg-primary text-white shadow-sm' : 'text-text-muted') + '">نشطة <span class="tabular-nums opacity-80">(' + enNum(cfg.nActive) + ')</span></button>';
+    h += '<button type="button" ' + cfg.archAttr + '="مؤرشفة" class="' + segBase + (cfg.isArch ? 'bg-red-500 text-white shadow-sm' : 'text-text-muted') + '">مؤرشفة <span class="tabular-nums opacity-80">(' + enNum(cfg.nArch) + ')</span></button>';
+    h += '</div>';
+    h += '<div class="flex-1 min-w-0">' + _renderCustomSelect({
+      id: sel.id,
+      label: 'اليومية',
+      placeholder: 'اختر اليومية',
+      iconName: 'calendar',
+      value: sel.value,
+      variant: 'filter',
+      compact: true,
+      blinkWhenEmpty: !sel.emptyOption,
+      multi: !!sel.multi,
+      multiValue: sel.multi ? (sel.multiValue || []) : [],
+      emptyOption: sel.emptyOption || null,
+      options: sel.options,
+      searchPlaceholder: 'ابحث عن اليومية...'
+    }) + '</div>';
+    h += '</div>';
+    return h;
+  }
+
   function _renderCustomSelect(cfg) {
     D._csConfigs[cfg.id] = cfg;
     var options = cfg.options || [];

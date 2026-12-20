@@ -572,28 +572,12 @@
     var isActive = D.archiveFilter !== 'مؤرشفة';
     var opts = (D.dailyOptions || []).filter(function(d) { return archSet.has(d) === !isActive; })
       .map(function(d) { return { value: d, label: d, count: (D.adminDailyCounts || {})[d] || 0, isArchived: archSet.has(d) }; });
-    var segBase = 'flex-1 min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ';
     var nArchB = (D.dailyOptions || []).filter(function(d) { return archSet.has(d); }).length;
     var nActB = (D.dailyOptions || []).length - nArchB;
-    var h = '<div class="bg-bg-surface border border-border-subtle rounded-xl shadow-sm p-1.5 mb-2 flex gap-1.5 items-stretch" style="position:sticky;top:0;z-index:20">';
-    h += '<div class="flex gap-1 p-0.5 bg-bg-main rounded-lg shrink-0">';
-    h += '<button type="button" data-admin-bar-archive="نشطة" class="' + segBase + (isActive ? 'bg-primary text-white shadow-sm' : 'text-text-muted') + '">نشطة <span class="tabular-nums opacity-80">(' + nActB + ')</span></button>';
-    h += '<button type="button" data-admin-bar-archive="مؤرشفة" class="' + segBase + (!isActive ? 'bg-red-500 text-white shadow-sm' : 'text-text-muted') + '">مؤرشفة <span class="tabular-nums opacity-80">(' + nArchB + ')</span></button>';
-    h += '</div>';
-    h += '<div class="flex-1 min-w-0">' + _renderCustomSelect({
-      id: 'admin-bar-daily',
-      label: 'اليومية',
-      placeholder: 'كل اليوميات',
-      iconName: 'calendar',
-      value: D.selectedDaily,
-      variant: 'filter',
-      compact: true,
-      emptyOption: { value: 'الكل', label: 'كل اليوميات' },
-      options: opts,
-      searchPlaceholder: 'ابحث عن اليومية...'
-    }) + '</div>';
-    h += '</div>';
-    return h;
+    return _renderUnifiedArchiveDailyBar({
+      archAttr: 'data-admin-bar-archive', isArch: !isActive, nActive: nActB, nArch: nArchB,
+      select: { id: 'admin-bar-daily', value: D.selectedDaily, options: opts, emptyOption: { value: 'الكل', label: 'كل اليوميات' } }
+    });
   }
 
   function _renderAdminView() {
