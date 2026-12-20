@@ -153,4 +153,16 @@
   });
 
   window.QQQErrorReport = { show: report };
+
+  // خطأ 42501 = لا توجد جلسة دخول صالحة على الخادم: نطلب تسجيل الدخول من جديد (مرة واحدة)
+  window.QQQSessionExpired = function (err) {
+    if (!err || String(err.code || '') !== '42501') return false;
+    if (window.__qqqSessionExpiredShown) return true;
+    window.__qqqSessionExpiredShown = true;
+    try { Toast.error('انتهت جلسة الدخول، يرجى تسجيل الدخول مرة أخرى'); } catch (e) {}
+    setTimeout(function () {
+      try { if (window.NativePush) NativePush.stop(); Auth.logout(); navigate('/login'); } catch (e) {}
+    }, 2500);
+    return true;
+  };
 })();

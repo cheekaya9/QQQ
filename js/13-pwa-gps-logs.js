@@ -440,6 +440,7 @@
           };
           var res = await supabaseClient.from('rep_call_logs').insert([payload]).select('id').maybeSingle();
           if (res.error) {
+            if (window.QQQSessionExpired) QQQSessionExpired(res.error);
             if (_isMissingTableErr(res.error)) this.tableMissing = true;
           } else if (res.data && res.data.id) {
             entry.id = res.data.id;

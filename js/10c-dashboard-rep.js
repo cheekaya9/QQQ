@@ -525,7 +525,7 @@
       var result = shipment.id
         ? await supabaseClient.from(tables.invoices).update(payload).eq('id', shipment.id)
         : await supabaseClient.from(tables.invoices).update(payload).eq('m', shipment.m);
-      if (result.error) throw result.error;
+      if (result.error) { if (window.QQQSessionExpired) QQQSessionExpired(result.error); throw result.error; }
       Toast.success('تم تحديث الحالة');
       // تحديث حالة المندوب لشحنته لا يُعد إشعارًا له: نحدّث اللقطة المحلية مباشرة
       try {

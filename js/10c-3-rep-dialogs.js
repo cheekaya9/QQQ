@@ -445,7 +445,7 @@
           var result = shipment.id
             ? await supabaseClient.from(tables.invoices).update(payload).eq('id', shipment.id)
             : await supabaseClient.from(tables.invoices).update(payload).eq('m', shipment.m);
-          if (result.error) throw result.error;
+          if (result.error) { if (window.QQQSessionExpired) QQQSessionExpired(result.error); throw result.error; }
         }
         Object.assign(shipment, payload);
         _closeDialog();
