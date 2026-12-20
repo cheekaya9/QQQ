@@ -171,6 +171,8 @@
       if (Auth.user && Auth.user.role === 'follower') {
         D.filters.daily = picked.length === 1 ? picked[0] : '';
         D.callDaily = D.filters.daily; D.exportDaily = D.filters.daily;
+        // عند اختيار يومية: تُحدَّد بطاقة "بحاجة لمتابعة" افتراضياً
+        if (picked.length) { D.filters.status = 'بحاجة لمتابعة'; D.filterNoRep = false; }
         _saveFilters();
         if (!picked.length) { D._followerDailies = null; D._followerLoadedDaily = ''; D.shipments = []; _renderDashboardMain(); return; }
         _renderDashboardMain();
