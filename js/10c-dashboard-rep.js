@@ -176,7 +176,18 @@
         _saveFilters();
         if (!picked.length) { D._followerDailies = null; D._followerLoadedDaily = ''; D.shipments = []; _renderDashboardMain(); return; }
         _renderDashboardMain();
-        _loadFollowerDaily(picked, false).then(function() { _renderDashboardMain(); });
+        // تبويب سجل المكالمات: سجلات المكالمات لا تُحمَّل في مسار اليوميات المتعددة للمتابعة، فنحمّلها هنا
+        var _needFolCalls = D.repSubTab === 'calls' && !D.callLogsLoaded && !!window.CallTracker;
+        if (_needFolCalls) { D.callLogsLoading = true; _renderDashboardMain(); }
+        _loadFollowerDaily(picked, false).then(function() {
+          if (!_needFolCalls) { _renderDashboardMain(); return; }
+          return CallTracker.fetchLogs({ senderName: '' }).then(function(logs) {
+            D.callLogs = logs;
+            D.callLogsLoaded = true;
+            D.callLogsLoading = false;
+            _renderDashboardMain();
+          }, function() { D.callLogsLoading = false; _renderDashboardMain(); });
+        });
         return;
       }
       if (_isMultiDailyRole() && Auth.user.role !== 'follower') {
