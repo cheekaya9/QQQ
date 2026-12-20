@@ -659,6 +659,8 @@
   function _renderDashboardMain() {
     var mainEl = document.getElementById('dash-main');
     if (!mainEl) return;
+    // المدير: زر (نشطة/مؤرشفة) في الشريط العلوي هو المصدر الوحيد، فنزامن الحالة المشتركة معه
+    if (Auth.user && Auth.user.role === 'admin' && D.repArchiveFilter !== D.archiveFilter) D.repArchiveFilter = D.archiveFilter;
     _saveUiState();
     var user = Auth.user;
     var isAdmin = user && user.role === 'admin';
