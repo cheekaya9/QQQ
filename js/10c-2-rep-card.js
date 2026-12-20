@@ -21,7 +21,7 @@
       var GRN = '#22c55e', RED = '#ef4444', AMB = '#eab308';
       var ADMIN_FIN = { 'تم': ['تم', GRN], 'تعديل سعر': ['تعديل سعر', GRN], 'شحن': ['شحن', RED], 'الغاء': ['الغاء', RED], 'إلغاء': ['الغاء', RED], 'مؤجل': ['مؤجل', AMB] };
       var afin = ADMIN_FIN[st];
-      stages = [{ label: 'مخزن', color: YEL, textColor: YEL_TXT }, { label: 'المندوب' }, { label: afin ? afin[0] : 'الحالة' }];
+      stages = [{ label: 'مخزن', color: YEL, textColor: YEL_TXT, labelColor: YEL }, { label: 'المندوب' }, { label: afin ? afin[0] : 'الحالة' }];
       if (afin) { stages[0].state = 'done'; stages[1].state = 'done'; stages[2].state = 'done'; stages[2].color = afin[1]; cur = 2; }
       else if (hasRep) { stages[0].state = 'done'; stages[1].state = 'current'; cur = 1; }
       else { stages[0].state = 'current'; cur = 0; }
@@ -45,6 +45,7 @@
       nodes += '<div style="position:relative;display:flex;align-items:center;justify-content:center;height:30px;">' + seg +
         '<span style="position:relative;z-index:1;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;' + nst + '">' + inner + '</span></div>';
       var lst = sg.state === 'current' ? 'color:' + (sg.textColor || (fin ? color : ORANGE_TXT)) + ';font-weight:700;' : (sg.state === 'done' ? 'color:inherit;font-weight:600;' : 'color:' + GRAY_TXT + ';');
+      if (sg.labelColor) lst = 'color:' + sg.labelColor + ';font-weight:700;';
       lbls += '<div style="text-align:center;font-size:10px;line-height:1.25;margin-top:4px;' + lst + '">' + sg.label + '</div>';
     }
     var out = '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));">' + nodes + '</div>' +
