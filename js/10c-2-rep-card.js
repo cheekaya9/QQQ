@@ -378,17 +378,19 @@
       }
     }
 
+    // اليومية قد تحوي نشطة ومؤرشفة معاً: تظهر في القائمتين، وكل قائمة تعرض عدد شحناتها فقط
+    var dailyActiveSet = new Set(), dailyArchSet = new Set();
+    D.shipments.forEach(function(s) { var d = (s['اليومية'] || '').trim(); if (!d) return; if (_isArchived(s)) dailyArchSet.add(d); else dailyActiveSet.add(d); });
+    if (isFollower) Object.keys(D.followerSummary || {}).forEach(function(dn) { var sm = D.followerSummary[dn]; if (sm.active > 0) dailyActiveSet.add(dn); if (sm.archived > 0) dailyArchSet.add(dn); });
     var archivedDailiesSet = new Set();
-    D.shipments.forEach(function(s) { if (_isArchived(s) && (s['اليومية'] || '').trim()) archivedDailiesSet.add(s['اليومية'].trim()); });
-
-    if (isFollower) Object.keys(D.followerSummary || {}).forEach(function(dn) { var sm = D.followerSummary[dn]; if (sm.active === 0 && sm.archived > 0) archivedDailiesSet.add(dn); });
+    dailyArchSet.forEach(function(d) { if (!dailyActiveSet.has(d)) archivedDailiesSet.add(d); });
     var allowedStatuses = new Set(['قيد التوصيل', 'تم', 'تعديل سعر', 'شحن', 'الغاء', 'مؤجل']);
     var allDailySet = new Set();
     D.shipments.forEach(function(s) { var d = (s['اليومية'] || '').trim(); if (d) allDailySet.add(d); });
     if (isFollower) Object.keys(D.followerSummary || {}).forEach(function(dn) { allDailySet.add(dn); });
     var dailyWithAllowed = new Set();
     D.shipments.filter(function(s) { return allowedStatuses.has((s['الحالة'] || '').trim()); }).forEach(function(s) { var d = (s['اليومية'] || '').trim(); if (d) dailyWithAllowed.add(d); });
-    var dailies = Array.from(allDailySet).filter(function(d) { return ((D.repArchiveFilter === 'نشطة' && !archivedDailiesSet.has(d)) || (D.repArchiveFilter === 'مؤرشفة' && archivedDailiesSet.has(d))); }).sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); });
+    var dailies = Array.from(allDailySet).filter(function(d) { return ((D.repArchiveFilter === 'نشطة' && dailyActiveSet.has(d)) || (D.repArchiveFilter === 'مؤرشفة' && dailyArchSet.has(d))); }).sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); });
 
     var dailyBase = [];
     var selDailies = _selectedDailyList();
@@ -443,7 +445,7 @@
 
     var filterCounts = {};
     var dailyC = {};
-    D.shipments.forEach(function(s) { var d = (s['اليومية'] || '').trim(); if (!d) return; var isA = archivedDailiesSet.has(d); if (D.repArchiveFilter === 'نشطة' && isA) return; if (D.repArchiveFilter === 'مؤرشفة' && !isA) return; dailyC[d] = (dailyC[d] || 0) + 1; });
+    D.shipments.forEach(function(s) { var d = (s['اليومية'] || '').trim(); if (!d) return; var isA = _isArchived(s); if (D.repArchiveFilter === 'نشطة' && isA) return; if (D.repArchiveFilter === 'مؤرشفة' && !isA) return; dailyC[d] = (dailyC[d] || 0) + 1; });
     if (isFollower) Object.keys(D.followerSummary || {}).forEach(function(dn) { var sm = D.followerSummary[dn]; var c = D.repArchiveFilter === 'مؤرشفة' ? sm.archived : sm.active; if (c) dailyC[dn] = c; });
     filterCounts.daily = dailyC;
     if (hasDaily) {

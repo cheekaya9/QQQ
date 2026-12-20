@@ -102,23 +102,31 @@
         .sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); })
         .map(function(d) { return { value: d, label: d, isArchived: archA.has(d), count: D.adminDailyCounts ? (D.adminDailyCounts[d] || 0) : null }; });
     }
-    var arch = new Set(), all = new Set();
+    // يومية قد تحوي نشطة ومؤرشفة معاً: تظهر في القائمتين، والعدد يخص القائمة المعروضة فقط
+    var wantArch = (mode || D.repArchiveFilter) === 'مؤرشفة';
+    var act = new Set(), arch = new Set(), all = new Set();
+    var cntAct = {}, cntArch = {};
     (D.shipments || []).forEach(function(s) {
       var d = (s['اليومية'] || '').trim();
       if (!d) return;
       all.add(d);
-      if (_isArchived(s)) arch.add(d);
+      if (_isArchived(s)) { arch.add(d); cntArch[d] = (cntArch[d] || 0) + 1; }
+      else { act.add(d); cntAct[d] = (cntAct[d] || 0) + 1; }
     });
     var sum = Object.assign({}, D.repDailySummary || {}, D.followerSummary || {});
     Object.keys(sum).forEach(function(dn) {
       all.add(dn);
-      if (sum[dn].active === 0 && sum[dn].archived > 0) arch.add(dn);
+      if (Number(sum[dn].active || 0) > 0) act.add(dn);
+      if (Number(sum[dn].archived || 0) > 0) arch.add(dn);
     });
-    var countOf = function(dn) { return sum[dn] ? (Number(sum[dn].active || 0) + Number(sum[dn].archived || 0)) : null; };
-    var wantArch = (mode || D.repArchiveFilter) === 'مؤرشفة';
-    return Array.from(all).filter(function(d) { return arch.has(d) === wantArch; })
+    var countOf = function(dn) {
+      if (sum[dn]) return Number(wantArch ? sum[dn].archived : sum[dn].active) || 0;
+      return wantArch ? (cntArch[dn] || 0) : (cntAct[dn] || 0);
+    };
+    var inList = wantArch ? arch : act;
+    return Array.from(all).filter(function(d) { return inList.has(d); })
       .sort(function(a, b) { return _dailyToSortVal(b) - _dailyToSortVal(a); })
-      .map(function(d) { return { value: d, label: d, isArchived: arch.has(d), count: countOf(d) }; });
+      .map(function(d) { return { value: d, label: d, isArchived: wantArch, count: countOf(d) }; });
   }
 
   function _globalBarHtml() {
