@@ -123,7 +123,7 @@
     }
   }
   async function _showCallLogDialog(sid, shipment) {
-    _showDialog('سجل المكالمات', '<div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">' + escHtml(String((shipment && shipment['كود الشحنة']) || sid)) + ' · ' + escHtml(String((shipment && shipment['اسم العميل']) || '')) + '</div><div id="call-log-body" style="font-size:12px;">جاري التحميل...</div>');
+    _showDialog('سجل المكالمات والواتساب', '<div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">' + escHtml(String((shipment && shipment['كود الشحنة']) || sid)) + ' · ' + escHtml(String((shipment && shipment['اسم العميل']) || '')) + '</div><div id="call-log-body" style="font-size:12px;">جاري التحميل...</div>');
     var body = document.getElementById('call-log-body');
     try {
       var r = await supabaseClient.from('rep_call_logs').select('channel,outcome,created_at,actor_username,actor_role').eq('shipment_id', String(sid)).order('created_at', { ascending: true }).limit(500);
@@ -131,11 +131,19 @@
       var rows = (r.data || []).filter(function(x) { return x.channel === 'call' || x.channel === 'whatsapp'; });
       if (!body) return;
       if (!rows.length) { body.innerHTML = '<div style="color:#94a3b8;">لا توجد محاولات لهذه الشحنة.</div>'; return; }
-      body.innerHTML = rows.map(function(x) {
+      var nCalls = rows.filter(function(x) { return x.channel === 'call'; }).length;
+      var nWa = rows.length - nCalls;
+      var chips = '<div style="display:flex;gap:8px;margin-bottom:6px;">' +
+        '<span style="flex:1;text-align:center;padding:8px;border-radius:12px;background:rgba(234,88,12,.12);color:#ea580c;font-weight:800;font-size:13px;">📞 اتصال · ' + enNum(nCalls) + '</span>' +
+        '<span style="flex:1;text-align:center;padding:8px;border-radius:12px;background:rgba(34,197,94,.12);color:#22c55e;font-weight:800;font-size:13px;">💬 واتساب · ' + enNum(nWa) + '</span></div>';
+      body.innerHTML = chips + rows.map(function(x) {
         var isWa = x.channel === 'whatsapp';
-        var who = x.actor_username ? ' · ' + escHtml(x.actor_username) : '';
-        return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid rgba(128,128,128,.2);">' +
-          '<span><span style="font-weight:700;">' + (isWa ? 'واتساب' : 'اتصال') + '</span> · ' + escHtml(x.outcome || '-') + who + '</span>' +
+        var who = x.actor_username ? escHtml(x.actor_username) : '';
+        return '<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid rgba(128,128,128,.2);">' +
+          '<span style="width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;background:' + (isWa ? 'rgba(34,197,94,.15)' : 'rgba(234,88,12,.15)') + ';font-size:14px;">' + (isWa ? '💬' : '📞') + '</span>' +
+          '<span style="flex:1;min-width:0;"><span style="font-weight:700;">' + (isWa ? 'واتساب' : 'اتصال') + '</span> ' +
+          '<span style="font-size:10px;padding:1px 7px;border-radius:999px;background:rgba(128,128,128,.18);margin-inline-start:4px;">' + escHtml(x.outcome || '-') + '</span>' +
+          (who ? '<br><span style="font-size:11px;color:#94a3b8;">' + who + '</span>' : '') + '</span>' +
           '<span style="font-size:10px;color:#94a3b8;direction:ltr;white-space:nowrap;">' + escHtml(_callAt(x.created_at)) + '</span></div>';
       }).join('');
     } catch (e) {
