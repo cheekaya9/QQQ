@@ -71,7 +71,7 @@
   }
   // Dailies currently selected in the shared bar (follower: its own loader; rep/sender: client-side filter).
   function _selectedDailyList() {
-    if (Auth.user && Auth.user.role === 'admin') return (D.selectedDailies || []).slice();
+    if (Auth.user && _isAdm(Auth.user)) return (D.selectedDailies || []).slice();
     if (Auth.user && Auth.user.role === 'follower') return _followerActiveDailies();
     if (D._repDailies && D._repDailies.length) return D._repDailies.slice();
     return D.filters.daily ? [D.filters.daily] : [];
@@ -95,7 +95,7 @@
 
   function _globalDailyOptions(mode) {
     // المدير: كل اليوميات من ملخص الخادم (لا من الشحنات المحمّلة لليومية الواحدة فقط)
-    if (Auth.user && Auth.user.role === 'admin') {
+    if (Auth.user && _isAdm(Auth.user)) {
       var archA = D.archivedDailies || new Set();
       var actA = D.activeDailies || new Set();
       var wantArchA = (mode || D.repArchiveFilter) === 'مؤرشفة';
@@ -211,7 +211,7 @@
     _saveFilters();
     var isFol = Auth.user && Auth.user.role === 'follower';
     if (isFol && day && D._followerLoadedDaily !== day) { _followerSelectDaily(day); return; }
-    if (Auth.user && Auth.user.role === 'admin' && D.adminTab === 'shipments') {
+    if (Auth.user && _isAdm(Auth.user) && D.adminTab === 'shipments') {
       // المدير: يومية تبويب الشحنات تحمّل بياناتها بنفسها ولا تغيّر يومية الإحصائيات
       _fetchShipments(true, day).then(function() { _renderDashboardMain(); });
       return;
@@ -449,7 +449,7 @@
   }
 
   function _checkNotifications(newShipments, detectRemoved) {
-    if (!Auth.user || Auth.user.role === 'admin' || !Array.isArray(newShipments)) return 0;
+    if (!Auth.user || _isAdm(Auth.user) || !Array.isArray(newShipments)) return 0;
     var allIds = {};
     newShipments.forEach(function(s) { allIds[String(s.id || s.m)] = true; });
     var rowsComplete = newShipments.length < 1000;
@@ -665,7 +665,7 @@
   async function _refreshDashboard() {
     if (Auth.user && Auth.user.role === 'follower') await _followerRefresh(true);
     // المدير: يُعاد تحميل يومية تبويبه الحالية (بدونها تُفرَّغ القائمة)
-    else if (Auth.user && Auth.user.role === 'admin') await _fetchShipments(true, _adminDailyForTab());
+    else if (Auth.user && _isAdm(Auth.user)) await _fetchShipments(true, _adminDailyForTab());
     else await _fetchShipments(true);
     _checkNotifications(D.shipments);
     _renderDashboardMain();
@@ -680,7 +680,7 @@
     if (D.notifPollInterval) clearInterval(D.notifPollInterval);
     var user = Auth.user;
     if (!user || user.id === 'demo-rep') return;
-    if (user.role === 'admin') {
+    if (_isAdm(user)) {
       // Admin: re-check pending account-activation requests (small table).
       D.pollInterval = setInterval(async function() {
         try {

@@ -164,8 +164,8 @@
     var lockedArch = isArch && !!(Auth.user && Auth.user.role === 'rep');
     var isMonitorRole = !!(Auth.user && (Auth.user.role === 'follower' || Auth.user.role === 'sender'));
     var isFollowerUser = !!(Auth.user && Auth.user.role === 'follower');
-    var canRoute = !!(Auth.user && (Auth.user.role === 'sender' || isFollowerUser || (Auth.user.role === 'admin' && D.adminTab === 'shipments')));
-    var isAdminShipTab = !!(Auth.user && Auth.user.role === 'admin' && D.adminTab === 'shipments');
+    var canRoute = !!(Auth.user && (Auth.user.role === 'sender' || isFollowerUser || (_isAdm(Auth.user) && D.adminTab === 'shipments')));
+    var isAdminShipTab = !!(Auth.user && _isAdm(Auth.user) && D.adminTab === 'shipments');
     var hideActs = HIDE_ACTION_STATUSES.includes(st) || isArch || isMonitorRole || isAdminShipTab;
     // Favorite toggle: allowed on eligible statuses, and ALWAYS on an already-favorited card so it can be removed after the status changes.
     var canFav = (!isArch && ['قيد التوصيل', 'مؤجل'].includes(st)) || (!!_favs[sid] && !lockedArch);
@@ -192,7 +192,7 @@
     html += '<span class="flex items-center gap-0.5 shrink-0">';
     // Admin shipments tab: copy lives only in the ⋮ menu (avoid the duplicate); other roles keep this button.
     if (!isAdminShipTab) html += '<button data-action="copy" class="text-text-muted hover:text-text-main transition-colors p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer" title="نسخ التفاصيل">' + icon('copy', 'w-4 h-4') + '</button>';
-    if (Auth.user && Auth.user.role === 'admin' && D.adminTab === 'shipments') html += '<button data-action="admin-menu" class="text-text-muted hover:text-text-main transition-colors p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer font-extrabold text-base leading-none" title="المزيد">⋮</button>';
+    if (Auth.user && _isAdm(Auth.user) && D.adminTab === 'shipments') html += '<button data-action="admin-menu" class="text-text-muted hover:text-text-main transition-colors p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer font-extrabold text-base leading-none" title="المزيد">⋮</button>';
     if (canFav) {
       var fav = !!_favs[sid];
       html += '<button data-action="fav" class="transition-colors p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer ' + (fav ? 'text-red-500' : 'text-text-muted hover:text-red-400') + '" title="' + (fav ? 'إزالة من المفضلة' : 'إضافة للمفضلة') + '">' + icon('heart', 'w-4 h-4') + '</button>';
@@ -277,7 +277,7 @@
 
   function _renderRepFollowerView() {
     var user = Auth.user;
-    var adminShip = !!(user && user.role === 'admin' && D.adminTab === 'shipments');
+    var adminShip = !!(user && _isAdm(user) && D.adminTab === 'shipments');
     var isFollower = (user && user.role === 'follower') || adminShip;
     var isFollowerOnly = !!(user && user.role === 'follower');
     var isSender = user && user.role === 'sender';
@@ -708,7 +708,7 @@ h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-ma
   // سجل الإشعارات لكل مستخدم (المندوب والراسل والمتابعة): المقروء يبقى ظاهراً بعد إعادة الرسم أو التحديث
   function _notifHistoryKey() {
     var u = Auth.user;
-    return (u && u.role !== 'admin') ? 'notifHist_' + (u.id || u.username || '') : '';
+    return (u && !_isAdm(u)) ? 'notifHist_' + (u.id || u.username || '') : '';
   }
   function _restoreNotifHistory() {
     D.notifications = [];
@@ -798,7 +798,7 @@ h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-ma
   }
 
   function _bindCardEvents() {
-    var _routeOn = !!(Auth.user && (Auth.user.role === 'sender' || Auth.user.role === 'follower' || (Auth.user.role === 'admin' && D.adminTab === 'shipments')));
+    var _routeOn = !!(Auth.user && (Auth.user.role === 'sender' || Auth.user.role === 'follower' || (_isAdm(Auth.user) && D.adminTab === 'shipments')));
     if (_routeOn) _loadRouteLines();
     if (Auth.user && Auth.user.role !== 'sender') _loadCallLines();
     document.querySelectorAll('[data-shipment-id]').forEach(function(card) {
