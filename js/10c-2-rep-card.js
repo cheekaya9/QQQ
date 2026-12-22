@@ -55,9 +55,18 @@
     }
     return out;
   }
+  // ذاكرة مؤقتة لخط السير وسجل المكالمات: تُرسم فوراً عند إعادة بناء البطاقات (تنقل/فلتر)
+  // ثم تُحدَّث في الخلفية ولا يُعاد الرسم إلا إذا تغيّر المحتوى، فلا يحدث وميض.
+  var _routeCache = {}, _callCache = {};
+  function _cacheKey(sid) { return ((Auth.user && (Auth.user.id || Auth.user.username)) || '') + '|' + sid; }
+  function _setHtmlIfChanged(n, html) { if (n.__h !== html) { n.innerHTML = html; n.__h = html; return true; } return false; }
   async function _loadRouteLines() {
     var nodes = Array.prototype.slice.call(document.querySelectorAll('[data-route-line]'));
     if (!nodes.length) return;
+    nodes.forEach(function(n) {
+      var c = _routeCache[_cacheKey(n.getAttribute('data-sid')) + '|' + n.getAttribute('data-admin-route')];
+      if (c != null) _setHtmlIfChanged(n, c);
+    });
     var ids = [];
     nodes.forEach(function(n) { var id = n.getAttribute('data-sid'); if (id && ids.indexOf(id) === -1) ids.push(id); });
     ids = ids.slice(0, 200);
@@ -70,11 +79,12 @@
       (Array.isArray(r.data) ? r.data : []).forEach(function(x) { map[String(x.sid)] = x; });
       nodes.forEach(function(n) {
         var rec = map[n.getAttribute('data-sid')];
-        if (!rec) { n.innerHTML = '<span style="font-size:10px;color:#94a3b8;">لا يوجد سجل لهذه الشحنة</span>'; return; }
-        n.innerHTML = _routeLineHtml(rec, n.getAttribute('data-admin-route') === '1');
+        var html = rec ? _routeLineHtml(rec, n.getAttribute('data-admin-route') === '1') : '<span style="font-size:10px;color:#94a3b8;">لا يوجد سجل لهذه الشحنة</span>';
+        _routeCache[_cacheKey(n.getAttribute('data-sid')) + '|' + n.getAttribute('data-admin-route')] = html;
+        _setHtmlIfChanged(n, html);
       });
     } catch (e) {
-      nodes.forEach(function(n) { n.innerHTML = '<span style="font-size:10px;color:#ef4444;">تعذر تحميل خط السير</span>'; });
+      nodes.forEach(function(n) { if (n.__h == null) n.innerHTML = '<span style="font-size:10px;color:#ef4444;">تعذر تحميل خط السير</span>'; });
     }
   }
   // ---- Call attempts inside the card (rep / follower / staff) + popup ----
@@ -96,9 +106,22 @@
       '<button type="button" data-action="call-log" style="font-size:11px;font-weight:700;color:#ea580c;background:none;border:1px solid rgba(234,88,12,.4);border-radius:8px;padding:3px 10px;cursor:pointer;flex-shrink:0;">عرض</button>' +
     '</div>';
   }
+  function _paintCallNode(n, rows) {
+    var sid = n.getAttribute('data-sid');
+    var html = _callLineHtml(rows);
+    if (!_setHtmlIfChanged(n, html)) return;
+    // الزر يُربط هنا مباشرة بعد كل رسم
+    var btn = n.querySelector('[data-action="call-log"]');
+    if (btn) btn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      var sh = D.shipments.find(function(s) { return String(s.id || s.m) === String(sid); });
+      _showCallLogDialog(sid, sh);
+    });
+  }
   async function _loadCallLines() {
     var nodes = Array.prototype.slice.call(document.querySelectorAll('[data-call-line]'));
     if (!nodes.length || typeof supabaseClient === 'undefined') return;
+    nodes.forEach(function(n) { var c = _callCache[_cacheKey(n.getAttribute('data-sid'))]; if (c) _paintCallNode(n, c); });
     var ids = [];
     nodes.forEach(function(n) { var id = n.getAttribute('data-sid'); if (id && ids.indexOf(id) === -1) ids.push(id); });
     ids = ids.slice(0, 200);
@@ -108,18 +131,13 @@
       var map = {};
       (r.data || []).forEach(function(x) { var k = String(x.shipment_id); (map[k] = map[k] || []).push(x); });
       nodes.forEach(function(n) {
-        n.innerHTML = _callLineHtml(map[n.getAttribute('data-sid')] || []);
-        // الزر يُضاف بعد ربط أحداث البطاقة، فيُربط هنا مباشرة وإلا لا يفتح شيء
         var sid = n.getAttribute('data-sid');
-        var btn = n.querySelector('[data-action="call-log"]');
-        if (btn) btn.addEventListener('click', function(e) {
-          e.stopPropagation();
-          var sh = D.shipments.find(function(s) { return String(s.id || s.m) === String(sid); });
-          _showCallLogDialog(sid, sh);
-        });
+        var rows = map[sid] || [];
+        _callCache[_cacheKey(sid)] = rows;
+        _paintCallNode(n, rows);
       });
     } catch (e) {
-      nodes.forEach(function(n) { n.innerHTML = '<span style="font-size:10px;color:#ef4444;">تعذر تحميل المكالمات</span>'; });
+      nodes.forEach(function(n) { if (n.__h == null) n.innerHTML = '<span style="font-size:10px;color:#ef4444;">تعذر تحميل المكالمات</span>'; });
     }
   }
   async function _showCallLogDialog(sid, shipment) {
