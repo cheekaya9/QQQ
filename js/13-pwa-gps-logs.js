@@ -57,10 +57,17 @@
     return err.code === '42P01' || err.code === 'PGRST205' || msg.indexOf('does not exist') !== -1 || msg.indexOf('Could not find the table') !== -1;
   }
 
-  function _isAdminOrManager() {
+  // حذف السجلات للمدير فقط (لا يشمل المشرف)
+  function _isAdminOnlyDelete() {
     var u = typeof Auth !== 'undefined' ? Auth.user : null;
     var r = u ? String(u.role || '').trim().toLowerCase() : '';
     return r === 'admin' || r === 'manager';
+  }
+
+  function _isAdminOrManager() {
+    var u = typeof Auth !== 'undefined' ? Auth.user : null;
+    var r = u ? String(u.role || '').trim().toLowerCase() : '';
+    return r === 'admin' || r === 'manager' || r === 'supervisor';
   }
 
   function _toCairoDay(isoStr) {
@@ -569,7 +576,7 @@
 
     deleteRepLogs: function (repName, rerenderFn) {
       var self = this;
-      if (!_isAdminOrManager() || !repName) return;
+      if (!_isAdminOnlyDelete() || !repName) return;
       var h = '<div class="text-right space-y-3 text-xs">';
       h += '<p class="text-text-main leading-relaxed">هل أنت متأكد من حذف جميع سجلات مكالمات المندوب <b class="text-red-500">' + escHtml(repName) + '</b> نهائياً؟</p>';
       h += '<p class="text-[11px] text-text-muted">لا يمكن التراجع عن هذا الإجراء بعد التنفيذ.</p>';
@@ -716,7 +723,7 @@
       h += '</div></div>';
 
       // Per-rep delete controls (admin / manager only)
-      if (!opts.hideRepFilter && _isAdminOrManager() && repsList.length > 0) {
+      if (!opts.hideRepFilter && _isAdminOnlyDelete() && repsList.length > 0) {
         h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 space-y-2">';
         h += '<div class="text-xs font-bold text-text-main flex items-center gap-1.5">' + icon('users', 'w-4 h-4 text-primary') + '<span>إدارة سجلات مكالمات المناديب</span></div>';
         h += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">';
@@ -1305,7 +1312,7 @@
 
     deleteRepLocations: function (repName, rerenderFn) {
       var self = this;
-      if (!_isAdminOrManager() || !repName || repName === 'الكل') return;
+      if (!_isAdminOnlyDelete() || !repName || repName === 'الكل') return;
       var h = '<div class="text-right space-y-3 text-xs">';
       h += '<p class="text-text-main leading-relaxed">هل أنت متأكد من حذف جميع مسارات وإحداثيات المندوب <b class="text-red-500">' + escHtml(repName) + '</b> نهائياً؟</p>';
       h += '<p class="text-[11px] text-text-muted">لا يمكن التراجع عن هذا الإجراء بعد التنفيذ.</p>';
@@ -1498,7 +1505,7 @@
         h += '<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">' + enNum(selectedGrouped.daysDesc.length) + ' يوم</span>';
         h += icon('chevron-down', 'w-3.5 h-3.5 text-text-muted shrink-0');
         h += '</button>';
-        if (_isAdminOrManager()) {
+        if (_isAdminOnlyDelete()) {
           h += '<button type="button" data-gps-delete-rep class="px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-500 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0">' + icon('trash', 'w-3.5 h-3.5') + '<span>حذف سجل مسارات المندوب</span></button>';
         }
         h += '</div>';
