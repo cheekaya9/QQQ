@@ -13,6 +13,10 @@
     return date.getFullYear() + '-' + pad(date.getMonth()+1) + '-' + pad(date.getDate()) + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
   }
 
+  // المدير والمشرف يستخدمان نفس لوحة الإدارة (المشرف بتبويبات وصلاحيات أقل)
+  function _isAdm(u) { return !!(u && (u.role === 'admin' || u.role === 'supervisor')); }
+  function _isSupervisor(u) { return !!(u && u.role === 'supervisor'); }
+
   function getPanelTitle(role) {
     var r = String(role || '').trim().toLowerCase();
     if (r === 'admin' || r === 'manager') return 'لوحة المدير';

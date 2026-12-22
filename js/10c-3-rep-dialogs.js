@@ -400,7 +400,7 @@
   };
 
   function _showAdminEditDialog(shipment) {
-    if (!(Auth.user && Auth.user.role === 'admin')) { Toast.error('التعديل للمدير فقط'); return; }
+    if (!(Auth.user && _isAdm(Auth.user))) { Toast.error('التعديل للمدير فقط'); return; }
     if (_isArchived(shipment)) { Toast.error('لا يمكن تعديل شحنة مؤرشفة'); return; }
     var content = '<div class="space-y-2.5"><div style="max-height:55vh" class="overflow-y-auto overscroll-contain space-y-2.5 pl-1">';
     _ADMIN_EDIT_FIELDS.forEach(function(f) {

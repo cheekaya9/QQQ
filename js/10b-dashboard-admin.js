@@ -41,7 +41,7 @@
 
   async function _fetchDailyOptions() {
     var user = Auth.user;
-    if (!user || user.role !== 'admin') return;
+    if (!user || !_isAdm(user)) return;
     var now = Date.now();
     if (_dailySummaryCache.data && (now - _dailySummaryCache.timestamp) < _DAILY_SUMMARY_CACHE_TTL) {
       _applyAdminDailySummary(_dailySummaryCache.data.activeCnt, _dailySummaryCache.data.archCnt);
@@ -95,7 +95,7 @@
 
   function _syncAdminPendingUserNotifications(users, isPoll) {
     var user = Auth.user;
-    if (!user || user.role !== 'admin') return;
+    if (!user || !_isAdm(user)) return;
     var pending = (users || []).filter(function(u) { return u && u.approved === false; });
     var snapKey = 'adminPendingUsers_' + (user.id || user.username || 'admin');
     var saved = localStorage.getItem(snapKey);
@@ -138,7 +138,7 @@
 
   async function _fetchUsers(silent) {
     var user = Auth.user;
-    if (!user || user.role !== 'admin') return;
+    if (!user || !_isAdm(user)) return;
     if (!silent) D.isUsersLoading = true;
     try {
       var tables = getTableNames();
@@ -164,11 +164,11 @@
         var upd = { action: 'update', id: D.editingUser.id, username: D.formUsername.trim(), phone: D.formPhone.trim(), role: D.formRole, approved: D.formApproved };
         if (D.formPassword.trim()) upd.password = D.formPassword.trim();
         await callAdminUsers(upd);
-        if (D.formRole === 'rep') await callAdminUsers({ action: 'gps', id: D.editingUser.id, enabled: gpsReq });
+        if (D.formRole === 'rep' && !_isSupervisor(Auth.user)) await callAdminUsers({ action: 'gps', id: D.editingUser.id, enabled: gpsReq });
         Toast.success('تم تعديل حساب المندوب بنجاح');
       } else {
         var created = await callAdminUsers({ action: 'create', username: D.formUsername.trim(), phone: D.formPhone.trim(), password: D.formPassword.trim(), role: D.formRole, approved: D.formApproved });
-        if (D.formRole === 'rep' && !gpsReq && created && created.id) await callAdminUsers({ action: 'gps', id: created.id, enabled: false });
+        if (D.formRole === 'rep' && !gpsReq && !_isSupervisor(Auth.user) && created && created.id) await callAdminUsers({ action: 'gps', id: created.id, enabled: false });
         Toast.success('تم إنشاء حساب المندوب الجديد بنجاح');
       }
       _resetUserForm();
@@ -242,9 +242,9 @@
           { value: 'follower', label: 'متابعة (follower)' },
           { value: 'sender', label: 'راسل / عميل (sender)' },
           { value: 'admin', label: 'مدير النظام (admin)' }
-        ]
+        ].filter(function(o) { return !_isSupervisor(Auth.user) || o.value === 'rep'; })
       }) + '</div>';
-      h += '<div class="flex flex-col justify-center gap-2 pt-2 sm:pt-5"><label class="flex items-center gap-2 cursor-pointer select-none"><input type="checkbox" data-form-approved' + (D.formApproved ? ' checked' : '') + ' class="w-4 h-4 rounded border-border-strong text-primary bg-bg-main focus:ring-primary" /><span class="text-xs font-bold text-text-main">تفعيل الحساب مباشرة</span></label><label data-form-gps-wrap class="flex items-center gap-2 cursor-pointer select-none" style="' + (D.formRole === 'rep' ? '' : 'display:none') + '"><input type="checkbox" data-form-gps-required' + (D.formGpsRequired ? ' checked' : '') + ' class="w-4 h-4 rounded border-border-strong text-emerald-500 bg-bg-main focus:ring-emerald-500" /><span class="text-xs font-bold text-text-main">إجبار المندوب على تفعيل GPS لفتح الشحنات</span></label></div>';
+      h += '<div class="flex flex-col justify-center gap-2 pt-2 sm:pt-5"><label class="flex items-center gap-2 cursor-pointer select-none"><input type="checkbox" data-form-approved' + (D.formApproved ? ' checked' : '') + ' class="w-4 h-4 rounded border-border-strong text-primary bg-bg-main focus:ring-primary" /><span class="text-xs font-bold text-text-main">تفعيل الحساب مباشرة</span></label><label data-form-gps-wrap class="flex items-center gap-2 cursor-pointer select-none" style="' + (D.formRole === 'rep' && !_isSupervisor(Auth.user) ? '' : 'display:none') + '"><input type="checkbox" data-form-gps-required' + (D.formGpsRequired ? ' checked' : '') + ' class="w-4 h-4 rounded border-border-strong text-emerald-500 bg-bg-main focus:ring-emerald-500" /><span class="text-xs font-bold text-text-main">إجبار المندوب على تفعيل GPS لفتح الشحنات</span></label></div>';
       h += '</div>';
       if (D.editingUser) {
         var _isAp = D.editingUser.approved !== false;
@@ -259,7 +259,7 @@
   }
 
   function _openUserModal() {
-    _showDialog(D.editingUser ? 'تعديل حساب: ' + (D.editingUser.username || '') : 'إنشاء حساب جديد', _userModalHtml());
+    _showDialog(D.editingUser ? (_isSupervisor(Auth.user) ? 'تعديل مندوب: ' : 'تعديل حساب: ') + (D.editingUser.username || '') : (_isSupervisor(Auth.user) ? 'إضافة مندوب جديد' : 'إنشاء حساب جديد'), _userModalHtml());
     _bindUserModalEvents();
   }
 
@@ -590,10 +590,11 @@
       { id: 'stats', label: 'الإحصائيات', ico: 'trending' },
       { id: 'calls', label: 'سجل المكالمات', ico: 'phone-call' },
       { id: 'gps', label: 'خريطة GPS', ico: 'compass' },
-      { id: 'users', label: 'الحسابات', ico: 'users' },
+      { id: 'users', label: _isSupervisor(Auth.user) ? 'إدارة الحسابات' : 'الحسابات', ico: 'users' },
       { id: 'shipments', label: 'الشحنات', ico: 'box' },
       { id: 'usage', label: 'الاستهلاك', ico: 'trending' }
     ];
+    if (_isSupervisor(Auth.user)) tabs = tabs.filter(function(t) { return t.id === 'shipments' || t.id === 'users'; }).sort(function(a, b) { return a.id === 'shipments' ? -1 : 1; });
     tabs.forEach(function(t, idx) {
       var active = D.adminTab === t.id;
       var spanCls = '';
@@ -792,12 +793,14 @@
     var h = '<div class="space-y-5">';
     h += '<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-border-subtle pb-3 gap-3">';
     h += '<div><h2 class="text-lg font-bold text-text-main flex items-center gap-2">' + icon('users', 'w-5 h-5 text-primary') + ' إدارة الحسابات</h2></div>';
-    h += '<button type="button" data-show-user-form class="flex items-center justify-center gap-2 bg-primary hover:bg-primary-hover text-white font-bold py-2.5 px-4 rounded-xl text-sm transition-all shadow-sm active:scale-[0.98] cursor-pointer">' + icon('user-plus', 'w-4 h-4') + ' إضافة حساب جديد</button>';
+    h += '<button type="button" data-show-user-form class="flex items-center justify-center gap-2 bg-primary hover:bg-primary-hover text-white font-bold py-2.5 px-4 rounded-xl text-sm transition-all shadow-sm active:scale-[0.98] cursor-pointer">' + icon('user-plus', 'w-4 h-4') + (_isSupervisor(Auth.user) ? ' إضافة مندوب جديد' : ' إضافة حساب جديد') + '</button>';
     h += '</div>';
 
 
     var roleTabMap = { 'مدراء': 'admin', 'مناديب': 'rep', 'متابعة': 'follower', 'راسلين': 'sender', 'مشرفين': 'supervisor' };
+    var _sup = _isSupervisor(Auth.user);
     var filteredUsers = D.usersList
+      .filter(function(u) { return !_sup || u.role === 'rep'; })
       .filter(function(u) { return D.userRoleTab === 'الكل' || u.role === (roleTabMap[D.userRoleTab] || 'rep'); })
       .filter(function(u) {
         if (!D.usersSearchQuery.trim()) return true;
@@ -807,10 +810,11 @@
 
     h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">';
     h += '<div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">';
-    h += '<h3 class="text-sm font-bold text-text-main flex items-center gap-2">' + icon('users', 'w-4 h-4 text-primary') + ' قائمة الحسابات (' + filteredUsers.length + ')</h3>';
+    h += '<h3 class="text-sm font-bold text-text-main flex items-center gap-2">' + icon('users', 'w-4 h-4 text-primary') + (_sup ? ' قائمة المناديب (' : ' قائمة الحسابات (') + filteredUsers.length + ')</h3>';
     h += '<input type="text" data-users-search value="' + escHtml(D.usersSearchQuery) + '" placeholder="البحث باسم أو هاتف أو بريد..." class="w-full sm:w-64 bg-bg-main text-sm text-text-main border border-border-strong rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:border-transparent transition-all" />';
     h += '</div>';
 
+    if (!_sup) {
     h += '<div class="flex flex-wrap gap-1 p-1 bg-bg-main rounded-xl border border-border-subtle w-fit">';
     // عدّاد كل تبويب يحسب من كل الحسابات (بدون البحث)
     var roleCountMap = { 'مدراء': 'admin', 'مناديب': 'rep', 'متابعة': 'follower', 'راسلين': 'sender', 'مشرفين': 'supervisor' };
@@ -820,6 +824,7 @@
       h += '<button type="button" data-role-tab="' + role + '" class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap ' + (D.userRoleTab === role ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + role + ' <span class="tabular-nums opacity-80">(' + enNum(roleCounts[role]) + ')</span></button>';
     });
     h += '</div>';
+    }
 
     if (D.isUsersLoading && D.usersList.length === 0) {
       h += '<div class="text-center py-8"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div><p class="text-xs text-text-muted">جاري تحميل الحسابات...</p></div>';
@@ -838,7 +843,7 @@
         h += '<div class="text-xs text-text-muted flex items-center gap-2 tabular-nums"><span>' + escHtml(u.phone || '') + '</span><span aria-hidden="true">·</span><span>' + new Date(u.created_at).toLocaleDateString('en-GB') + '</span></div>';
         h += '<div class="text-[11px] font-semibold ' + pres.cls + '">' + pres.text + '</div></div>';
         h += '<div class="flex flex-wrap items-center justify-end gap-1.5 border-t pt-3 border-border-subtle">';
-        if (u.role === 'rep') {
+        if (u.role === 'rep' && !_sup) {
           var gpsMandatory = u.tracking_enabled === true;
           h += '<button type="button" data-toggle-user-gps="' + u.id + '" class="flex items-center gap-1 text-[11px] px-2.5 py-1.5 rounded-lg border font-bold transition-all cursor-pointer ' + (gpsMandatory ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 border-emerald-500/35' : 'bg-bg-surface hover:bg-black/5 dark:hover:bg-white/5 text-text-muted border-border-strong') + '" title="' + (gpsMandatory ? 'GPS إجباري الآن — اضغط لتجاهل الإلزام لهذا المندوب' : 'GPS غير إجباري — اضغط لإلزام المندوب بتفعيل GPS') + '">' + icon('compass', 'w-3.5 h-3.5') + (gpsMandatory ? ' GPS إلزامي' : ' تفعيل إجبار GPS') + '</button>';
         }
@@ -858,7 +863,7 @@
 
   async function _fetchArchiveStats() {
     var user = Auth.user;
-    if (!user || user.role !== 'admin') return;
+    if (!user || !_isAdm(user)) return;
     var now = Date.now();
     if (_archiveStatsCache.data && (now - _archiveStatsCache.timestamp) < _ARCHIVE_STATS_CACHE_TTL) {
       D.archiveStats = _archiveStatsCache.data;

@@ -120,7 +120,7 @@
   function _restoreAdminFilters() {
     // المدير: اليومية الموحّدة (المحفوظة) هي نفسها يومية تبويب الشحنات
     // يطبَّق على المدير فقط: يومية المدير المحفوظة لا تُكتب فوق يومية المندوب/الراسل/المتابعة
-    if (Auth.user && Auth.user.role === 'admin') D.filters.daily = D.selectedDailies.length === 1 ? D.selectedDailies[0] : '';
+    if (Auth.user && _isAdm(Auth.user)) D.filters.daily = D.selectedDailies.length === 1 ? D.selectedDailies[0] : '';
     var saved = localStorage.getItem('adminFilters');
     if (saved) {
       try {
@@ -236,10 +236,10 @@
 
       // Admin: never load all shipments without a chosen daily.
       var adminReq = 0;
-      if (user.role === 'admin' || user.role === 'follower') adminReq = D._adminReq = (D._adminReq || 0) + 1;
-      if (user.role === 'admin' && Array.isArray(daily)) daily = daily.length ? daily : 'الكل';
-      if (user.role === 'admin' && !daily) { D.shipments = []; D.isLoading = false; D.isRefreshing = false; return; }
-      if (user.role === 'admin' && daily !== 'الكل') {
+      if (_isAdm(user) || user.role === 'follower') adminReq = D._adminReq = (D._adminReq || 0) + 1;
+      if (_isAdm(user) && Array.isArray(daily)) daily = daily.length ? daily : 'الكل';
+      if (_isAdm(user) && !daily) { D.shipments = []; D.isLoading = false; D.isRefreshing = false; return; }
+      if (_isAdm(user) && daily !== 'الكل') {
         var adminTables = getTableNames();
         var admList = Array.isArray(daily) ? daily : [daily];
         var admParts = await Promise.all(admList.map(function(d) { return _fetchAdminDailyRows(adminTables.invoices, d, D.archiveFilter === 'مؤرشفة' ? 'arch' : 'active'); }));
@@ -271,7 +271,7 @@
         if (user.phone) sOrs.push('الراسل.eq."' + user.phone.trim() + '"');
         if (sOrs.length > 0) query = query.or(sOrs.join(','));
         else query = query.eq('الراسل', 'NOT_FOUND_SECURE_FALLBACK');
-      } else if (user.role !== 'admin' && user.role !== 'follower') {
+      } else if (!_isAdm(user) && user.role !== 'follower') {
         var ors = [];
         if (user.username) ors.push('المندوب.eq."' + user.username.trim() + '"');
         if (user.phone) ors.push('المندوب.eq."' + user.phone.trim() + '"');
@@ -306,7 +306,7 @@
         if (result.data.length < pageSize) break;
       }
       // Follower: only operational statuses are read (blank status is excluded; "قيد" counts as قيد التوصيل).
-      if (isFol || user.role === 'admin') allData = allData.filter(function(x) { return ['قيد التوصيل', 'قيد', 'تم', 'تعديل سعر', 'مؤجل', 'الغاء', 'إلغاء', 'شحن'].indexOf(String(x['الحالة'] || '').trim()) !== -1; });
+      if (isFol || _isAdm(user)) allData = allData.filter(function(x) { return ['قيد التوصيل', 'قيد', 'تم', 'تعديل سعر', 'مؤجل', 'الغاء', 'إلغاء', 'شحن'].indexOf(String(x['الحالة'] || '').trim()) !== -1; });
       if (scope === 'active') {
         D.shipments = D.shipments.filter(function(x) { return _isArchived(x); }).concat(allData);
         try { localStorage.setItem(_followerCacheKey(), JSON.stringify(allData.slice(0, 1500))); } catch(e) {}
@@ -660,10 +660,10 @@
     var mainEl = document.getElementById('dash-main');
     if (!mainEl) return;
     // المدير: زر (نشطة/مؤرشفة) في الشريط العلوي هو المصدر الوحيد، فنزامن الحالة المشتركة معه
-    if (Auth.user && Auth.user.role === 'admin' && D.repArchiveFilter !== D.archiveFilter) D.repArchiveFilter = D.archiveFilter;
+    if (Auth.user && _isAdm(Auth.user) && D.repArchiveFilter !== D.archiveFilter) D.repArchiveFilter = D.archiveFilter;
     _saveUiState();
     var user = Auth.user;
-    var isAdmin = user && user.role === 'admin';
+    var isAdmin = user && _isAdm(user);
     var isFollower = user && user.role === 'follower';
 
     if (D.isLoading) {
@@ -693,6 +693,7 @@
 
   function renderDashboard() {
     var user = Auth.user;
+    if (_isSupervisor(user) && D.adminTab !== 'users' && D.adminTab !== 'shipments') { D.adminTab = 'shipments'; try { localStorage.setItem('adminActiveTab', 'shipments'); } catch(e) {} }
     if (localStorage.getItem('adminArchiveFilter') === 'الكل') localStorage.removeItem('adminArchiveFilter');
 
     _restoreNotifHistory();
@@ -742,8 +743,8 @@
       Toast.info('جاري التحديث...');
       Promise.all([
         Auth.refreshCurrentUser(),
-        (Auth.user && Auth.user.role === "follower") ? _followerRefresh(true) : _fetchShipments(true, (Auth.user && Auth.user.role === 'admin') ? _adminDailyForTab() : (D.filters.daily || 'الكل')),
-        (Auth.user && Auth.user.role === 'admin' && typeof _fetchUsers === 'function') ? _fetchUsers(true) : Promise.resolve()
+        (Auth.user && Auth.user.role === "follower") ? _followerRefresh(true) : _fetchShipments(true, (Auth.user && _isAdm(Auth.user)) ? _adminDailyForTab() : (D.filters.daily || 'الكل')),
+        (Auth.user && _isAdm(Auth.user) && typeof _fetchUsers === 'function') ? _fetchUsers(true) : Promise.resolve()
       ]).then(function() {
         _checkNotifications(D.shipments);
         if (window.GpsTracker && GpsTracker.isMandatory() && !GpsTracker.isVerifiedActive()) {
@@ -809,7 +810,7 @@
       window.addEventListener('beforeunload', function() { localStorage.setItem('repScrollPos', String(window.scrollY)); });
     }
 
-    var hasCachedData = user.role === 'admin'
+    var hasCachedData = _isAdm(user)
       ? (D.dailyOptions.length > 0 || D.usersList.length > 0)
       : (D.shipments.length > 0);
     var folFirstPage = (user.role === 'follower') ? { firstPage: function(rows) {
@@ -823,7 +824,7 @@
         _renderDashboardMain();
         var savedScrollNow = localStorage.getItem('repScrollPos');
         if (savedScrollNow) window.scrollTo(0, parseInt(savedScrollNow, 10));
-        if (user.role === 'admin') {
+        if (_isAdm(user)) {
           await Promise.all([_fetchDailyOptions(), _fetchUsers(), _fetchShipments(true, _adminDailyForTab())]);
           if (!D.archiveStats) _fetchArchiveStats();
         } else {
@@ -834,7 +835,7 @@
         _renderDashboardMain();
       } else {
         D.isLoading = true; _renderDashboardMain();
-        if (user.role === 'admin') {
+        if (_isAdm(user)) {
           await Promise.all([_fetchDailyOptions(), _fetchUsers(), _fetchShipments(false, _adminDailyForTab())]);
           if (!D.archiveStats) _fetchArchiveStats();
         } else {
@@ -851,10 +852,10 @@
       _startPolling();
       if (window.PwaPushManager) PwaPushManager.syncBackgroundConfig();
       if (window.GpsTracker) GpsTracker.initAutoStartIfConsented();
-      if (user.role === 'admin' && D.adminTab === 'calls') {
+      if (_isAdm(user) && D.adminTab === 'calls') {
         D.callLogsLoading = true;
         CallTracker.fetchLogs().then(function(logs) { D.callLogs = logs; D.callLogsLoading = false; _renderAdminTabPanel(); });
-      } else if (user.role === 'admin' && D.adminTab === 'gps') {
+      } else if (_isAdm(user) && D.adminTab === 'gps') {
         D.gpsLoading = true;
         GpsTracker.fetchAllLocations().then(function(locs) { D.gpsLocations = locs; D.gpsLoading = false; _renderAdminTabPanel(); });
       }
@@ -943,7 +944,7 @@
         } else {
           _renderAdminTabPanel();
           // تبويب الشحنات والإحصائيات يستخدمان بيانات محمّلة بيوميتهما: نعيد التحميل عند التبديل
-          if (Auth.user && Auth.user.role === 'admin' && (D.adminTab === 'shipments' || D.adminTab === 'stats')) {
+          if (Auth.user && _isAdm(Auth.user) && (D.adminTab === 'shipments' || D.adminTab === 'stats')) {
             _fetchShipments(true, _adminDailyForTab()).then(function() {
               if (D.adminTab === nextTab) _renderAdminTabPanel();
             });
@@ -955,7 +956,7 @@
 
   function _bindMainEvents() {
     var user = Auth.user;
-    var isAdmin = user && user.role === 'admin';
+    var isAdmin = user && _isAdm(user);
 
     if (isAdmin) {
       _bindAdminTabButtons();
@@ -1180,7 +1181,7 @@
 
   // المدير: تُسجَّل المعالجات فقط، لأن نقرات القوائم تُربط مرة واحدة في _bindAdminPanelEvents (تفادياً للربط المزدوج)
   function _registerOrBindRepSelects(handlers) {
-    if (Auth.user && Auth.user.role === 'admin') Object.assign(D._csHandlers, handlers || {});
+    if (Auth.user && _isAdm(Auth.user)) Object.assign(D._csHandlers, handlers || {});
     else _bindCustomSelects(handlers);
   }
 
