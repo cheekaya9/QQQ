@@ -164,11 +164,11 @@
         var upd = { action: 'update', id: D.editingUser.id, username: D.formUsername.trim(), phone: D.formPhone.trim(), role: D.formRole, approved: D.formApproved };
         if (D.formPassword.trim()) upd.password = D.formPassword.trim();
         await callAdminUsers(upd);
-        if (D.formRole === 'rep') await callAdminUsers({ action: 'gps', id: D.editingUser.id, enabled: gpsReq });
+        if (D.formRole === 'rep' && !_isSupervisor(Auth.user)) await callAdminUsers({ action: 'gps', id: D.editingUser.id, enabled: gpsReq });
         Toast.success('تم تعديل حساب المندوب بنجاح');
       } else {
         var created = await callAdminUsers({ action: 'create', username: D.formUsername.trim(), phone: D.formPhone.trim(), password: D.formPassword.trim(), role: D.formRole, approved: D.formApproved });
-        if (D.formRole === 'rep' && !gpsReq && created && created.id) await callAdminUsers({ action: 'gps', id: created.id, enabled: false });
+        if (D.formRole === 'rep' && !gpsReq && !_isSupervisor(Auth.user) && created && created.id) await callAdminUsers({ action: 'gps', id: created.id, enabled: false });
         Toast.success('تم إنشاء حساب المندوب الجديد بنجاح');
       }
       _resetUserForm();
@@ -244,7 +244,7 @@
           { value: 'admin', label: 'مدير النظام (admin)' }
         ].filter(function(o) { return !_isSupervisor(Auth.user) || o.value === 'rep'; })
       }) + '</div>';
-      h += '<div class="flex flex-col justify-center gap-2 pt-2 sm:pt-5"><label class="flex items-center gap-2 cursor-pointer select-none"><input type="checkbox" data-form-approved' + (D.formApproved ? ' checked' : '') + ' class="w-4 h-4 rounded border-border-strong text-primary bg-bg-main focus:ring-primary" /><span class="text-xs font-bold text-text-main">تفعيل الحساب مباشرة</span></label><label data-form-gps-wrap class="flex items-center gap-2 cursor-pointer select-none" style="' + (D.formRole === 'rep' ? '' : 'display:none') + '"><input type="checkbox" data-form-gps-required' + (D.formGpsRequired ? ' checked' : '') + ' class="w-4 h-4 rounded border-border-strong text-emerald-500 bg-bg-main focus:ring-emerald-500" /><span class="text-xs font-bold text-text-main">إجبار المندوب على تفعيل GPS لفتح الشحنات</span></label></div>';
+      h += '<div class="flex flex-col justify-center gap-2 pt-2 sm:pt-5"><label class="flex items-center gap-2 cursor-pointer select-none"><input type="checkbox" data-form-approved' + (D.formApproved ? ' checked' : '') + ' class="w-4 h-4 rounded border-border-strong text-primary bg-bg-main focus:ring-primary" /><span class="text-xs font-bold text-text-main">تفعيل الحساب مباشرة</span></label><label data-form-gps-wrap class="flex items-center gap-2 cursor-pointer select-none" style="' + (D.formRole === 'rep' && !_isSupervisor(Auth.user) ? '' : 'display:none') + '"><input type="checkbox" data-form-gps-required' + (D.formGpsRequired ? ' checked' : '') + ' class="w-4 h-4 rounded border-border-strong text-emerald-500 bg-bg-main focus:ring-emerald-500" /><span class="text-xs font-bold text-text-main">إجبار المندوب على تفعيل GPS لفتح الشحنات</span></label></div>';
       h += '</div>';
       if (D.editingUser) {
         var _isAp = D.editingUser.approved !== false;
