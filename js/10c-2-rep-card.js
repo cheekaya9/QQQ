@@ -63,7 +63,7 @@
     ids = ids.slice(0, 200);
     try {
       var _rRole = Auth.user && Auth.user.role;
-      var routeFn = _rRole === 'admin' ? 'admin_shipment_route' : (_rRole === 'follower' ? 'follower_shipment_route' : 'sender_shipment_route');
+      var routeFn = (_rRole === 'admin' || _rRole === 'manager' || _rRole === 'supervisor') ? 'admin_shipment_route' : (_rRole === 'follower' ? 'follower_shipment_route' : 'sender_shipment_route');
       var r = await supabaseClient.rpc(routeFn, { p_ids: ids });
       if (r.error) throw r.error;
       var map = {};
