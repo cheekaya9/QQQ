@@ -217,6 +217,12 @@
     return 'follCache_' + (u ? (u.id || u.username || '') : '');
   }
 
+  // بصمة خفيفة للشحنات المحمّلة (المعرّف + الحالة + المندوب + الأرشفة) لتفادي إعادة رسم بلا تغيير
+  function _shipmentsSig() {
+    var l = D.shipments || [], out = [l.length];
+    for (var i = 0; i < l.length; i++) { var x = l[i]; out.push((x.id || x.m || '') + ':' + (x['الحالة'] || '') + ':' + (x['المندوب'] || '') + ':' + (x['ارشيف'] ? 1 : 0) + ':' + (x['المبلغ'] || '')); }
+    return out.join('|');
+  }
   async function _fetchShipments(hideLoading, daily, opts) {
     var user = Auth.user;
     if (!user) return;
@@ -945,8 +951,10 @@
           _renderAdminTabPanel();
           // تبويب الشحنات والإحصائيات يستخدمان بيانات محمّلة بيوميتهما: نعيد التحميل عند التبديل
           if (Auth.user && _isAdm(Auth.user) && (D.adminTab === 'shipments' || D.adminTab === 'stats')) {
+            // إعادة الرسم فقط إذا تغيّرت البيانات فعلاً (وإلا يحدث وميض في بطاقات الإحصائيات)
+            var _sigBefore = _shipmentsSig();
             _fetchShipments(true, _adminDailyForTab()).then(function() {
-              if (D.adminTab === nextTab) _renderAdminTabPanel();
+              if (D.adminTab === nextTab && _shipmentsSig() !== _sigBefore) _renderAdminTabPanel();
             });
           }
         }
