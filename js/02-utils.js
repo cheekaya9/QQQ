@@ -17,6 +17,27 @@
   function _isAdm(u) { return !!(u && (u.role === 'admin' || u.role === 'supervisor')); }
   function _isSupervisor(u) { return !!(u && u.role === 'supervisor'); }
 
+  // قواعد المدفوع الموحدة (نفس قواعد lok):
+  // - إلى «تم»: ينسخ المبلغ الأصلي.  - إلى «تعديل سعر» أو «شحن»: السعر المكتوب إلزامي ويُحفظ في المدفوع.
+  // - من حالة مالية (تم/تعديل سعر/شحن) إلى أي حالة أخرى: يُفرَّغ المدفوع.  - غير ذلك: لا تغيير.
+  // يرجع { needsPrice, paid }: paid === undefined تعني لا تغيّر العمود، و null تعني تفريغه.
+  function resolvePaidForStatus(oldSt, newSt, amount, curPaid, enteredPrice) {
+    var PAID = ['تم', 'تعديل سعر', 'شحن'];
+    var o = String(oldSt == null ? '' : oldSt).trim();
+    var n = String(newSt == null ? '' : newSt).trim();
+    if (n === 'تم') {
+      var a = (amount == null || String(amount).trim() === '') ? '0' : amount;
+      return { needsPrice: false, paid: a };
+    }
+    if (n === 'تعديل سعر' || n === 'شحن') {
+      var e = enteredPrice == null ? '' : enNum(enteredPrice).trim();
+      if (e !== '' && isFinite(Number(e)) && Number(e) >= 0) return { needsPrice: false, paid: e };
+      return { needsPrice: true, paid: undefined };
+    }
+    if (PAID.indexOf(o) !== -1) return { needsPrice: false, paid: null };
+    return { needsPrice: false, paid: undefined };
+  }
+
   function getPanelTitle(role) {
     var r = String(role || '').trim().toLowerCase();
     if (r === 'admin' || r === 'manager') return 'لوحة المدير';

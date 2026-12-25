@@ -309,13 +309,15 @@
   function _showPriceEditDialog(shipment) {
     if (_isArchived(shipment)) { Toast.error('لا يمكن تعديل شحنة مؤرشفة'); return; }
     _peMode = 'تعديل سعر';
+    var _curSt = String(shipment['الحالة'] || '').trim();
+    var _peInitial = ((_curSt === 'تعديل سعر' || _curSt === 'شحن') && shipment['المدفوع'] != null) ? String(shipment['المدفوع']) : '';
     var content = '';
     content += '<div class="flex gap-2 mb-3">';
     content += '<button data-pe-mode="تعديل سعر" class="flex-1 p-3 rounded-xl border-2 cursor-pointer text-center font-bold text-sm transition-colors border-purple-400 bg-purple-500/20 text-purple-600 dark:text-purple-400">💰 تعديل سعر</button>';
     content += '<button data-pe-mode="شحن" class="flex-1 p-3 rounded-xl border-2 cursor-pointer text-center font-bold text-sm transition-colors border-purple-400/30 bg-purple-500/5 text-purple-500/70">🚚 شحن</button>';
     content += '</div>';
     content += '<div class="text-right"><label class="text-sm font-bold text-text-muted mb-1 block">السعر الجديد <span class="text-red-500">*</span></label>';
-    content += '<input type="number" data-pe-price class="w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm font-bold focus:outline-none focus:ring-2 focus:ring-purple-400" placeholder="أدخل السعر الجديد" inputMode="decimal" /></div>';
+    content += '<input type="number" data-pe-price class="w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm font-bold focus:outline-none focus:ring-2 focus:ring-purple-400" placeholder="أدخل السعر الجديد" inputMode="decimal" value="' + escHtml(_peInitial) + '" /></div>';
     content += '<div class="flex gap-2 mt-4">';
     content += '<button data-pe-cancel class="flex-1 bg-bg-main border border-border-strong text-text-muted font-bold py-2.5 rounded-xl text-sm cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors">الغاء</button>';
     content += '<button data-pe-confirm class="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-bold py-2.5 rounded-xl text-sm cursor-pointer transition-colors">تحديث</button>';
@@ -434,6 +436,23 @@
         payload[el.getAttribute('data-asm-field')] = el.value.trim();
       });
       if (!payload['اسم العميل']) { Toast.error('اسم العميل مطلوب'); return; }
+      var _oldSt = String(shipment['الحالة'] || '').trim();
+      var _newSt = String(payload['الحالة'] || '').trim();
+      if (_newSt !== _oldSt) {
+        var _origPaid = shipment['المدفوع'] == null ? '' : String(shipment['المدفوع']);
+        var _typedPaid = payload['المدفوع'] || '';
+        var _keepPrev = (_oldSt === 'تعديل سعر' || _oldSt === 'شحن');
+        var _usable = _typedPaid !== '' && (_typedPaid !== _origPaid || _keepPrev);
+        var _res = resolvePaidForStatus(_oldSt, _newSt, payload['المبلغ'], _origPaid, _usable ? _typedPaid : '');
+        if (_res.needsPrice) {
+          Toast.error('اكتب السعر الجديد في خانة المدفوع');
+          var _pf = document.querySelector('[data-asm-field="المدفوع"]');
+          if (_pf) { _pf.focus(); _pf.select && _pf.select(); }
+          return;
+        }
+        if (_res.paid !== undefined) payload['المدفوع'] = _res.paid;
+      }
+      if (payload['المدفوع'] === '') payload['المدفوع'] = null;
       this.disabled = true;
       try {
         if (Auth.user && Auth.user.id === 'demo-rep') {

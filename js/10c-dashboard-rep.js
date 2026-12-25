@@ -505,7 +505,9 @@
       var sid = String(shipment.id || shipment.m || '');
       if (window.ShipmentAuditTracker && sid) ShipmentAuditTracker.markLocalRepChange(sid);
       var payload = Object.assign({ 'الحالة': status }, extra || {});
-      if (status === 'تم' && !payload['المدفوع']) payload['المدفوع'] = shipment['المبلغ'] || '0';
+      var _pr = resolvePaidForStatus(shipment['الحالة'], status, shipment['المبلغ'], shipment['المدفوع'], payload['المدفوع']);
+      if (_pr.needsPrice) { Toast.error('يرجى إدخال السعر الجديد أولاً'); return; }
+      if (_pr.paid !== undefined) payload['المدفوع'] = _pr.paid;
       if (Auth.user && Auth.user.id === 'demo-rep') {
         var stored = localStorage.getItem('demo_shipments');
         var list = stored ? JSON.parse(stored) : [];
