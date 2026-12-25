@@ -317,7 +317,10 @@
     content += '<button data-pe-mode="شحن" class="flex-1 p-3 rounded-xl border-2 cursor-pointer text-center font-bold text-sm transition-colors border-purple-400/30 bg-purple-500/5 text-purple-500/70">🚚 شحن</button>';
     content += '</div>';
     content += '<div class="text-right"><label class="text-sm font-bold text-text-muted mb-1 block">السعر الجديد <span class="text-red-500">*</span></label>';
-    content += '<input type="number" data-pe-price class="w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm font-bold focus:outline-none focus:ring-2 focus:ring-purple-400" placeholder="أدخل السعر الجديد" inputMode="decimal" value="' + escHtml(_peInitial) + '" /></div>';
+    content += '<input type="number" data-pe-price class="w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm font-bold focus:outline-none focus:ring-2 focus:ring-purple-400" placeholder="أدخل السعر الجديد" inputMode="decimal" value="' + escHtml(_peInitial) + '" />';
+    content += '<p class="text-[11px] text-text-muted mt-1">يمكن كتابة 0 إذا كان العميل قد دفع مسبقًا.</p></div>';
+    content += '<div class="text-right mt-3"><label class="text-sm font-bold text-text-muted mb-1 block">السبب <span class="text-text-muted font-normal">(اختياري)</span></label>';
+    content += '<textarea data-pe-reason rows="2" class="w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm focus:outline-none focus:ring-2 focus:ring-purple-400" placeholder="مثال: العميل دفع مسبقًا"></textarea></div>';
     content += '<div class="flex gap-2 mt-4">';
     content += '<button data-pe-cancel class="flex-1 bg-bg-main border border-border-strong text-text-muted font-bold py-2.5 rounded-xl text-sm cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors">الغاء</button>';
     content += '<button data-pe-confirm class="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-bold py-2.5 rounded-xl text-sm cursor-pointer transition-colors">تحديث</button>';
@@ -339,9 +342,14 @@
     document.querySelector('[data-pe-confirm]') && document.querySelector('[data-pe-confirm]').addEventListener('click', function() {
       var priceEl = document.querySelector('[data-pe-price]');
       var price = priceEl ? priceEl.value : '';
-      if (!price || price === '0' || isNaN(parseFloat(price))) { Toast.error('يرجى إدخال سعر صحيح'); return; }
+      var priceNum = Number(enNum(price));
+      if (String(price).trim() === '' || !isFinite(priceNum) || priceNum < 0) { Toast.error('يرجى إدخال سعر صحيح (يُقبل 0)'); return; }
+      var reasonEl = document.querySelector('[data-pe-reason]');
+      var reasonTxt = reasonEl ? reasonEl.value.trim() : '';
+      var extra = { 'المدفوع': price };
+      if (reasonTxt) extra['سبب الحالة'] = reasonTxt;
       _closeDialog();
-      _updateStatus(shipment, _peMode, { 'المدفوع': price });
+      _updateStatus(shipment, _peMode, extra);
     });
   }
 
