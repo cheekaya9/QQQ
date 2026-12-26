@@ -4,57 +4,56 @@
    SECTION 10c-2: REP / FOLLOWER — SHIPMENT CARDS & LISTS
    ================================================================ */
 
-  // ---- Sender: shipment route (compact stepper inside the card) ----
+  // ---- Shipment route: مخزن ← دراجة نارية ← الحالة النهائية (داخل البطاقة) ----
   // Inline styles on purpose: vendor/tailwind.css is prebuilt and lacks some utilities.
-  var ROUTE_FINAL = { 'تم': ['تم الاستلام', '#f97316'], 'تعديل سعر': ['جزئي', '#f59e0b'], 'شحن': ['شحن', '#3b82f6'], 'الغاء': ['ملغاة', '#ef4444'], 'إلغاء': ['ملغاة', '#ef4444'], 'مؤجل': ['مؤجلة', '#d97706'] };
-  function _routeLineHtml(rec, adminMode) {
-    var ORANGE = '#f97316', GRAY = '#cbd5e1', GRAY_TXT = '#94a3b8', ORANGE_TXT = '#ea580c';
-    var st = String(rec.status || '').trim();
-    var hasRep = !!String(rec.rep || '').trim();
-    var first = hasRep ? 'المندوب' : 'مخزن';
-    var fin = ROUTE_FINAL[st];
-    var stages = [{ label: first }, { label: 'قيد التوصيل' }, { label: fin ? fin[0] : 'تم الاستلام' }];
-    var cur;
-    if (adminMode) {
-      // تبويب الشحنات (المدير): مخزن (أزرق) ← المندوب (البرتقالي) ← حالة الشحنة
-      var YEL = '#3b82f6', YEL_TXT = '#1e40af';
-      var GRN = '#22c55e', RED = '#ef4444', AMB = '#eab308';
-      var ADMIN_FIN = { 'تم': ['تم', GRN], 'تعديل سعر': ['تعديل سعر', GRN], 'شحن': ['شحن', RED], 'الغاء': ['الغاء', RED], 'إلغاء': ['الغاء', RED], 'مؤجل': ['مؤجل', AMB] };
-      var afin = ADMIN_FIN[st];
-      stages = [{ label: 'مخزن', color: YEL, textColor: YEL_TXT, labelColor: YEL }, { label: 'المندوب' }, { label: afin ? afin[0] : 'الحالة' }];
-      if (afin) { stages[0].state = 'done'; stages[1].state = 'done'; stages[2].state = 'done'; stages[2].color = afin[1]; cur = 2; }
-      else if (hasRep) { stages[0].state = 'done'; stages[1].state = 'current'; cur = 1; }
-      else { stages[0].state = 'current'; cur = 0; }
-    } else if (fin) { stages[0].state = 'done'; stages[1].state = 'done'; stages[2].state = 'done'; stages[2].color = fin[1]; cur = 2; }
-    else if (st === 'قيد التوصيل') { stages[0].state = 'done'; stages[1].state = 'current'; cur = 1; }
-    else if (st === '' && !hasRep) { stages[0].state = 'current'; cur = 0; }
-    else { stages[0].state = hasRep ? 'done' : 'current'; if (hasRep) { stages[1].state = 'current'; cur = 1; } else cur = 0; }
-    for (var k = 0; k < stages.length; k++) { if (!stages[k].state) stages[k].state = 'todo'; }
-    var check = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-    var truck = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>';
-    var nodes = '', lbls = '';
-    for (var i = 0; i < stages.length; i++) {
-      var sg = stages[i], color = sg.color || ORANGE, nst, inner;
-      var tc = sg.textColor || '#fff';
-      if (sg.state === 'current') { nst = 'background:transparent;border:2px solid ' + color + ';color:' + (sg.textColor || color) + ';box-shadow:0 0 0 4px rgba(249,115,22,.2);'; inner = (i === 1 && !fin) || (i === 0) ? truck : check; if (fin) inner = check; }
-      else if (sg.state === 'done') { nst = 'background:' + color + ';border:2px solid ' + color + ';color:' + tc + ';'; inner = check; }
-      else { nst = 'background:transparent;border:2px solid ' + GRAY + ';color:' + GRAY_TXT + ';'; inner = check; }
-      var seg = (i < stages.length - 1)
-        ? '<span style="position:absolute;top:50%;right:50%;width:100%;border-top:2px dotted ' + (stages[i + 1].state === 'todo' ? GRAY : (stages[i + 1].color || ORANGE)) + ';"></span>'
-        : '';
-      nodes += '<div style="position:relative;display:flex;align-items:center;justify-content:center;height:30px;">' + seg +
-        '<span style="position:relative;z-index:1;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;' + nst + '">' + inner + '</span></div>';
-      var lst = sg.state === 'current' ? 'color:' + (sg.textColor || (fin ? color : ORANGE_TXT)) + ';font-weight:700;' : (sg.state === 'done' ? 'color:inherit;font-weight:600;' : 'color:' + GRAY_TXT + ';');
-      if (sg.labelColor) lst = 'color:' + sg.labelColor + ';font-weight:700;';
-      lbls += '<div style="text-align:center;font-size:10px;line-height:1.25;margin-top:4px;' + lst + '">' + sg.label + '</div>';
-    }
-    var out = '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));">' + nodes + '</div>' +
-      '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));">' + lbls + '</div>';
-    if (!adminMode && rec.calls && rec.calls.n > 0) {
-      out += '<div style="margin-top:6px;"><span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:rgba(249,115,22,.12);color:' + ORANGE_TXT + ';font-size:10px;font-weight:700;">' + icon('phone', 'w-3 h-3') + enNum(rec.calls.n) + ' محاولات اتصال</span></div>';
-    }
-    return out;
+  // الألوان: أزرق التطبيق للمسار، ولون الحالة النهائية فقط (نفس ألوان بطاقات الإحصائيات).
+  var ROUTE_FINAL = {
+    'تم': ['تم التسليم', '#059669', 'ok'], 'تعديل سعر': ['تعديل سعر', '#2563eb', 'tag'], 'شحن': ['شحن', '#0891b2', 'send'],
+    'الغاء': ['الغاء', '#dc2626', 'x'], 'إلغاء': ['الغاء', '#dc2626', 'x'], 'مؤجل': ['مؤجل', '#ea580c', 'clock']
+  };
+  function _rtSvg(p, size) {
+    return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
   }
+  var ROUTE_ICONS = {
+    wh: '<path d="M3 21V9l9-5 9 5v12"/><path d="M9 21v-6h6v6"/>',
+    moto: '<circle cx="5" cy="16" r="3"/><circle cx="19" cy="16" r="3"/><path d="M7.5 14h5l4-4H6m1.5 4l4-4"/><path d="M13 6h2l1.5 3 2 4"/>',
+    ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>',
+    send: '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>'
+  };
+  function _routeLineHtml(rec, adminMode) {
+    var BLUE = '#0ea5e9';
+    var st = String(rec.status || '').trim();
+    var rep = String(rec.rep || '').trim();
+    var fin = ROUTE_FINAL[st];
+    var cur = fin ? 2 : (rep ? 1 : 0);
+    var col = fin ? fin[1] : BLUE;
+    var T = 34, HALF = T / 2;
+    var tile = 'position:absolute;top:50%;width:' + T + 'px;height:' + T + 'px;border-radius:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;';
+    var whOn = 'background:' + (cur === 0 ? BLUE : col) + ';border:1.5px solid ' + (cur === 0 ? BLUE : col) + ';color:#fff;' + (cur === 0 ? 'box-shadow:0 0 0 4px rgba(14,165,233,.2);' : '');
+    var endOn = fin ? 'background:' + col + ';border:1.5px solid ' + col + ';color:#fff;box-shadow:0 3px 10px ' + col + '55;' : 'background:var(--bg-main);border:1.5px solid var(--border-strong);color:var(--text-muted);';
+    var frac = cur / 2;
+    var inner = 'calc(100% - ' + (T) + 'px)';
+    var html = '<div style="position:relative;height:' + (T + 2) + 'px;">' +
+      '<span style="position:absolute;top:50%;right:' + HALF + 'px;left:' + HALF + 'px;border-top:2px dashed var(--border-strong);"></span>' +
+      (cur > 0 ? '<span style="position:absolute;top:50%;right:' + HALF + 'px;width:calc(' + inner + ' * ' + frac + ');border-top:2px solid ' + col + ';"></span>' : '') +
+      '<span style="' + tile + 'right:0;' + whOn + '">' + _rtSvg(ROUTE_ICONS.wh, 17) + '</span>' +
+      '<span style="' + tile + 'left:0;' + endOn + '">' + _rtSvg(ROUTE_ICONS[fin ? fin[2] : 'ok'], 17) + '</span>' +
+      (cur === 1 ? '<span style="position:absolute;top:50%;right:calc(' + HALF + 'px + ' + inner + ' * 0.5);transform:translate(50%,-50%);width:' + T + 'px;height:' + T + 'px;border-radius:11px;background:' + BLUE + ';color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(14,165,233,.45);"><span style="display:flex;transform:scaleX(-1);">' + _rtSvg(ROUTE_ICONS.moto, 20) + '</span></span>' : '') +
+      '</div>';
+    var mid = fin ? '<span style="color:' + col + ';font-weight:800;">' + fin[0] + '</span>'
+      : (cur === 1 ? '<span style="color:var(--text-main);font-weight:800;">في الطريق' + (rep ? ' · ' + escHtml(rep) : '') + '</span>'
+        : '<span style="color:var(--text-main);font-weight:800;">في المخزن</span>');
+    html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:3px;font-size:10.5px;font-weight:600;color:var(--text-muted);">' +
+      '<span style="flex:none;">مخزن</span><span style="flex:1;min-width:0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + mid + '</span><span style="flex:none;">' + (fin ? '' : 'التسليم') + '</span></div>';
+    if (!adminMode && rec.calls && rec.calls.n > 0) {
+      html += '<div style="margin-top:6px;"><span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:rgba(14,165,233,.12);color:#0284c7;font-size:10px;font-weight:700;">' + icon('phone', 'w-3 h-3') + enNum(rec.calls.n) + ' محاولات اتصال</span></div>';
+    }
+    return html;
+  }
+
   // ذاكرة مؤقتة لخط السير وسجل المكالمات: تُرسم فوراً عند إعادة بناء البطاقات (تنقل/فلتر)
   // ثم تُحدَّث في الخلفية ولا يُعاد الرسم إلا إذا تغيّر المحتوى، فلا يحدث وميض.
   var _routeCache = {}, _callCache = {};
