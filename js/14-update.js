@@ -1,43 +1,168 @@
-// تحديث موحّد للموقع وللتطبيق المغلّف: الصفحة تقارن رقم نسختها برقم version.json على الخادم،
-// وإن اختلف تعرض شريطاً "تحديث الآن". عند الضغط تُنزَّل ملفات النسخة الجديدة مع شريط تقدّم ثم تُعاد تحميل الصفحة.
+// تحديث موحّد للموقع وللتطبيق المغلّف.
+// الصفحة تقارن رقم نسختها برقم version.json على الخادم، وتفحص (داخل APK) وجود نسخة أحدث من التطبيق.
+// عند وجود تحديث تظهر نافذة في منتصف الشاشة: "لاحقًا" / "تحديث الآن".
+// إن اختار المستخدم "لاحقًا" يبقى زر صغير ثابت "تحديث متاح" يفتح النافذة في أي وقت.
 (function () {
   var meta = document.querySelector('meta[name="app-version"]');
   var current = meta ? String(meta.getAttribute('content') || '') : '';
   var checking = false;
-  var shown = false;
 
-  function box(css) { var d = document.createElement('div'); d.style.cssText = css; return d; }
+  var isApk = !!(window.QQQ && typeof window.QQQ.installUpdate === 'function' && typeof window.QQQ.checkApkUpdate === 'function');
 
-  function showBanner() {
-    if (shown) return;
-    shown = true;
-    var bar = box('position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px);z-index:2147483647;padding:12px 14px;border-radius:14px;background:#0f766e;color:#fff;font:700 14px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25);direction:rtl');
-    bar.id = 'app-update-banner';
-    bar.setAttribute('role', 'status');
-    var row = box('display:flex;align-items:center;justify-content:space-between;gap:10px');
-    var txt = document.createElement('span');
-    txt.textContent = 'يوجد تحديث جديد للتطبيق';
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = 'تحديث الآن';
-    btn.style.cssText = 'flex-shrink:0;border:0;border-radius:10px;padding:8px 12px;background:#fff;color:#0f766e;font:700 13px system-ui,sans-serif;cursor:pointer';
-    row.appendChild(txt);
-    row.appendChild(btn);
-    bar.appendChild(row);
-    document.body.appendChild(bar);
-    btn.addEventListener('click', function () { startUpdate(bar, txt, row); });
+  // التحديثات المعلّقة: web (ملفات الموقع) و apk (نسخة التطبيق). تُعرض بالترتيب.
+  var pending = { web: false, apk: false };
+  var autoShown = { web: false, apk: false };
+  var dlg = null;          // عناصر النافذة المفتوحة
+  var busy = false;
+  var busyKind = '';
+  var chip = null;
+
+  var F = 'font-family:inherit;';
+  function el(tag, css, text) {
+    var e = document.createElement(tag);
+    if (css) e.style.cssText = css;
+    if (text != null) e.textContent = text;
+    return e;
   }
 
-  function startUpdate(bar, txt, row) {
-    row.style.display = 'none';
-    txt.textContent = 'جاري تنزيل التحديث...';
-    var track = box('margin-top:10px;height:8px;border-radius:6px;background:rgba(255,255,255,.3);overflow:hidden');
-    var fill = box('height:100%;width:0%;background:#fff;transition:width .2s');
-    track.appendChild(fill);
-    bar.appendChild(track);
-    var label = box('margin-top:6px;font:600 12px system-ui,sans-serif;opacity:.9');
-    bar.appendChild(label);
+  function nextKind() { return pending.web ? 'web' : (pending.apk ? 'apk' : ''); }
 
+  // ---------- الزر الثابت "تحديث متاح" ----------
+  function updateChip() {
+    var need = !!nextKind() && !dlg;
+    if (!need) {
+      if (chip && chip.parentNode) chip.parentNode.removeChild(chip);
+      chip = null;
+      return;
+    }
+    if (chip) return;
+    chip = el('button',
+      'position:fixed;left:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);z-index:2147483000;display:flex;align-items:center;gap:8px;' +
+      'border:0;border-radius:999px;padding:9px 14px;background:#0ea5e9;color:#fff;font-weight:800;font-size:13px;cursor:pointer;' +
+      'box-shadow:0 6px 18px rgba(14,165,233,.45);direction:rtl;' + F);
+    chip.type = 'button';
+    chip.id = 'app-update-chip';
+    chip.setAttribute('aria-label', 'تحديث متاح');
+    var dot = el('span', 'width:9px;height:9px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.35);flex:none');
+    chip.appendChild(dot);
+    chip.appendChild(el('span', '', 'تحديث متاح'));
+    chip.addEventListener('click', function () { openDialog(nextKind()); });
+    document.body.appendChild(chip);
+  }
+
+  // ---------- نافذة التحديث ----------
+  function closeDialog() {
+    if (dlg && dlg.overlay.parentNode) dlg.overlay.parentNode.removeChild(dlg.overlay);
+    document.removeEventListener('keydown', updOnKey, true);
+    dlg = null;
+    updateChip();
+  }
+
+  function updOnKey(e) {
+    if (e.key === 'Escape' && dlg) { e.preventDefault(); e.stopPropagation(); if (!busy) closeDialog(); }
+  }
+
+  function openDialog(kind) {
+    if (!kind || dlg) return;
+    if (chip && chip.parentNode) { chip.parentNode.removeChild(chip); chip = null; }
+
+    var overlay = el('div',
+      'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:20px;' +
+      'background:rgba(15,23,42,.55);direction:rtl;' + F);
+    overlay.id = 'app-update-dialog';
+    overlay.setAttribute('role', 'alertdialog');
+    overlay.setAttribute('aria-modal', 'true');
+    // لا يُغلق بالضغط خارج النافذة (barrierDismissible: false)
+
+    var card = el('div',
+      'width:100%;max-width:380px;border-radius:20px;padding:22px 20px 18px;background:var(--bg-surface,#fff);color:var(--text-main,#0f172a);' +
+      'box-shadow:0 20px 50px rgba(0,0,0,.35);border:1px solid var(--border-subtle,rgba(15,23,42,.07));text-align:right;' + F);
+
+    var head = el('div', 'display:flex;align-items:center;gap:12px;margin-bottom:12px');
+    var ic = el('div', 'width:42px;height:42px;border-radius:14px;flex:none;display:flex;align-items:center;justify-content:center;background:rgba(14,165,233,.14);color:#0ea5e9');
+    ic.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 11l5 5 5-5"/><path d="M5 21h14"/></svg>';
+    var title = el('div', 'font-weight:900;font-size:18px;line-height:1.4', 'تحديث جديد متاح');
+    head.appendChild(ic);
+    head.appendChild(title);
+
+    var body = el('div', 'font-size:14px;line-height:1.8;color:var(--text-muted,#64748b)');
+    body.textContent = kind === 'apk'
+      ? 'نسخة جديدة من التطبيق جاهزة. ستُنزَّل داخل التطبيق وتُثبَّت فوق النسخة الحالية، وكل بياناتك تبقى كما هي.'
+      : 'نسخة جديدة جاهزة. ستُنزَّل داخل التطبيق ويُعاد تشغيله تلقائيًا، وكل بياناتك تبقى كما هي.';
+
+    var prog = el('div', 'display:none;margin-top:16px');
+    var track = el('div', 'height:8px;border-radius:99px;background:var(--border-strong,rgba(15,23,42,.14));overflow:hidden');
+    var fill = el('div', 'height:100%;width:0%;border-radius:99px;background:#0ea5e9;transition:width .2s');
+    track.appendChild(fill);
+    var status = el('div', 'margin-top:8px;font-size:13px;font-weight:600;color:var(--text-muted,#64748b)');
+    prog.appendChild(track);
+    prog.appendChild(status);
+
+    var err = el('div', 'display:none;margin-top:12px;font-size:12.5px;line-height:1.7;font-weight:600;color:#dc2626');
+
+    var actions = el('div', 'display:flex;gap:10px;margin-top:20px');
+    var later = el('button',
+      'flex:1;height:46px;border-radius:14px;border:1px solid var(--border-strong,rgba(15,23,42,.14));background:transparent;color:var(--text-main,#0f172a);font-weight:800;font-size:15px;cursor:pointer;outline:none;' + F, 'لاحقًا');
+    later.type = 'button';
+    var go = el('button',
+      'flex:1.4;height:46px;border-radius:14px;border:0;background:#0ea5e9;color:#fff;font-weight:900;font-size:15px;cursor:pointer;outline:none;box-shadow:0 4px 14px rgba(14,165,233,.4);' + F, 'تحديث الآن');
+    go.type = 'button';
+    actions.appendChild(later);
+    actions.appendChild(go);
+
+    card.appendChild(head);
+    card.appendChild(body);
+    card.appendChild(prog);
+    card.appendChild(err);
+    card.appendChild(actions);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+
+    dlg = { overlay: overlay, kind: kind, body: body, prog: prog, fill: fill, status: status, err: err, later: later, go: go };
+    document.addEventListener('keydown', updOnKey, true);
+
+    later.addEventListener('click', function () { if (!busy) closeDialog(); });
+    go.addEventListener('click', function () { if (!busy) startUpdate(kind); });
+    try { go.focus(); } catch (e) {}
+  }
+
+  function setBusy(on, kind) {
+    busy = on;
+    busyKind = on ? kind : '';
+    if (!dlg) return;
+    dlg.later.disabled = on;
+    dlg.go.disabled = on;
+    dlg.later.style.opacity = on ? '.5' : '1';
+    dlg.go.style.opacity = on ? '.6' : '1';
+    dlg.later.style.cursor = dlg.go.style.cursor = on ? 'default' : 'pointer';
+  }
+
+  function showError(msg) {
+    if (!dlg) return;
+    setBusy(false);
+    dlg.prog.style.display = 'none';
+    dlg.err.style.display = 'block';
+    dlg.err.textContent = msg;
+    dlg.go.textContent = 'حاول تاني';
+  }
+
+  function startUpdate(kind) {
+    if (!dlg) return;
+    dlg.err.style.display = 'none';
+    dlg.prog.style.display = 'block';
+    dlg.fill.style.width = '0%';
+    dlg.status.textContent = 'جاري التحميل... 0%';
+    setBusy(true, kind);
+    if (kind === 'apk') {
+      try { window.QQQ.installUpdate(); }
+      catch (e) { showError('تعذّر التحديث. حاول مرة أخرى.'); }
+    } else {
+      downloadWeb();
+    }
+  }
+
+  // ---------- تحديث الموقع: تنزيل ملفات النسخة الجديدة ثم إعادة التحميل ----------
+  function downloadWeb() {
     fetch('index.html?t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) { return r.text(); })
       .then(function (html) {
@@ -51,8 +176,9 @@
         var done = 0;
         function update() {
           var pct = urls.length ? Math.round((done / urls.length) * 100) : 100;
-          fill.style.width = pct + '%';
-          label.textContent = pct + '%';
+          if (!dlg) return;
+          dlg.fill.style.width = pct + '%';
+          dlg.status.textContent = 'جاري التحميل... ' + pct + '%';
         }
         update();
         return Promise.all(urls.map(function (u) {
@@ -60,16 +186,21 @@
         }));
       })
       .then(function () {
-        txt.textContent = 'اكتمل التنزيل، جاري تطبيق التحديث...';
+        if (dlg) dlg.status.textContent = 'اكتمل التحميل، جاري تطبيق التحديث...';
         setTimeout(function () { window.location.reload(); }, 400);
       })
-      .catch(function () {
-        txt.textContent = 'تعذّر التنزيل، حاول مرة أخرى';
-        row.style.display = 'flex';
-        bar.removeChild(track);
-        bar.removeChild(label);
-        shown = false;
-      });
+      .catch(function () { showError('تعذّر تنزيل التحديث. تأكد من الاتصال بالإنترنت ثم حاول مرة أخرى.'); });
+  }
+
+  // ---------- فحص نسخة الموقع ----------
+  function offer(kind) {
+    pending[kind] = true;
+    // النافذة تظهر تلقائيًا مرة واحدة لكل نوع؛ بعد "لاحقًا" يبقى الزر الثابت فقط
+    if (!autoShown[kind] && !dlg) {
+      autoShown[kind] = true;
+      openDialog(nextKind());
+    }
+    updateChip();
   }
 
   function check() {
@@ -79,8 +210,7 @@
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) {
         if (!j || !j.v || String(j.v) === current) return;
-        // الرسالة لا تُغلق: إن اختفت من الصفحة لأي سبب تُعاد إضافتها
-        if (!document.getElementById('app-update-banner')) { shown = false; showBanner(); }
+        offer('web');
       })
       .catch(function () {})
       .then(function () { checking = false; });
@@ -90,63 +220,30 @@
   setInterval(check, 5 * 60 * 1000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
 
-  // ---- تحديث تطبيق APK من داخل التطبيق (يعمل فقط داخل غلاف الأندرويد) ----
-  var isApk = !!(window.QQQ && typeof window.QQQ.installUpdate === 'function' && typeof window.QQQ.checkApkUpdate === 'function');
-  var apkUi = null;
-  var apkShown = false;
-
-  function showApkBanner(remoteCode) {
-    if (apkUi) return;
-    var bar = box('position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;padding:12px 14px;border-radius:14px;background:#0f766e;color:#fff;font:700 14px system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25);direction:rtl');
-    bar.id = 'apk-update-banner';
-    var row = box('display:flex;align-items:center;justify-content:space-between;gap:10px');
-    var txt = document.createElement('span');
-    txt.textContent = 'يوجد تحديث جديد لتطبيق الهاتف';
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = 'تحديث التطبيق';
-    btn.style.cssText = 'flex-shrink:0;border:0;border-radius:10px;padding:8px 12px;background:#fff;color:#0f766e;font:700 13px system-ui,sans-serif;cursor:pointer';
-    row.appendChild(txt);
-    row.appendChild(btn);
-    bar.appendChild(row);
-    var track = box('margin-top:10px;height:8px;border-radius:6px;background:rgba(255,255,255,.3);overflow:hidden;display:none');
-    var fill = box('height:100%;width:0%;background:#fff;transition:width .2s');
-    track.appendChild(fill);
-    bar.appendChild(track);
-    var label = box('margin-top:6px;font:600 12px system-ui,sans-serif;opacity:.9');
-    bar.appendChild(label);
-    document.body.appendChild(bar);
-    apkUi = { bar: bar, txt: txt, row: row, track: track, fill: fill, label: label, remoteCode: remoteCode };
-    btn.addEventListener('click', function () {
-      row.style.display = 'none';
-      track.style.display = 'block';
-      txt.textContent = 'جاري تنزيل التحديث...';
-      fill.style.width = '0%';
-      label.textContent = '0%';
-      window.QQQ.installUpdate();
-    });
-  }
-
-  window.__apkUpdateAvailable = function (code) { showApkBanner(code); };
+  // ---------- تحديث تطبيق APK من داخل التطبيق (يعمل فقط داخل غلاف الأندرويد) ----------
+  window.__apkUpdateAvailable = function () { offer('apk'); };
 
   window.__apkProgress = function (pct) {
-    if (!apkUi) return;
+    if (!dlg || dlg.kind !== 'apk') return;
     if (pct < 0) {
-      apkUi.txt.textContent = pct === -2
-        ? 'فعّل "التثبيت من مصادر غير معروفة" لهذا التطبيق ثم اضغط تحديث مرة أخرى'
-        : 'تعذّر تنزيل التحديث، حاول مرة أخرى';
-      apkUi.row.style.display = 'flex';
-      apkUi.track.style.display = 'none';
-      apkUi.label.textContent = '';
+      showError(pct === -2
+        ? 'تعذّر التحديث. فعّل «التثبيت من مصادر غير معروفة» لهذا التطبيق من الإعدادات، ثم اضغط «حاول تاني».'
+        : 'تعذّر تنزيل التحديث. حاول مرة أخرى.');
       return;
     }
-    apkUi.fill.style.width = pct + '%';
-    apkUi.label.textContent = pct + '%';
-    if (pct >= 100) apkUi.txt.textContent = 'اكتمل التنزيل، افتح مُثبّت الأندرويد للتحديث...';
+    dlg.fill.style.width = pct + '%';
+    dlg.status.textContent = pct >= 100
+      ? 'جاري فتح شاشة التثبيت... اضغط «تحديث» في شاشة التثبيت، وبعدها افتح التطبيق.'
+      : 'جاري التحميل... ' + pct + '%';
+    if (pct >= 100) {
+      setBusy(false);
+      dlg.go.style.display = 'none';
+      dlg.later.textContent = 'إغلاق';
+    }
   };
 
   function checkApk() {
-    if (!isApk || apkUi) return;
+    if (!isApk || pending.apk) return;
     try { window.QQQ.checkApkUpdate(); } catch (e) {}
   }
 
