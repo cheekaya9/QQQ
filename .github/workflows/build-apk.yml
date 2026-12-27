@@ -21,7 +21,7 @@ jobs:
         run: cp android/app/build/outputs/apk/release/app-release.apk QQQ.apk
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: apk-latest
-          name: QQQ APK (latest)
+          tag_name: ${{ github.ref_name == 'main' && 'apk-latest' || 'apk-test' }}
+          name: ${{ github.ref_name == 'main' && 'QQQ APK (latest)' || 'QQQ APK (test)' }}
           files: QQQ.apk
           body: code=${{ github.run_number }}

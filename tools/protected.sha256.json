@@ -15,7 +15,7 @@
   "android/app/release.jks": "a0b5e14415b8dbb2d0d2bd06334fb5ab3c713639905e9c9b2fa8e76805b8588b",
   "android/app/src/main/AndroidManifest.xml": "55498f1f6e27db1b580ebb46b00f6c3c9abb230487aaff376ba01d1868da9aa5",
   "android/app/src/main/java/com/cheekaya/qqq/BootReceiver.java": "d94766e5012da0e051e4f631fc5a3c80344b8029542e92ff290fab5e32f70541",
-  "android/app/src/main/java/com/cheekaya/qqq/MainActivity.java": "78e8e7e7a4c934b2cb8fdfdc7a013e26b9079fe10c26a2b11b31a2aeed81c31e",
+  "android/app/src/main/java/com/cheekaya/qqq/MainActivity.java": "367b09d28d529ed3f3ef3d4b67282cb841f84dc7b10de3e207b4941877b87f1d",
   "android/app/src/main/java/com/cheekaya/qqq/NotifyService.java": "65cb57a119f58dda68c9a76bc8fe2827511386593c7802fe8f7ec3ae9968f479",
   "android/app/src/main/res/mipmap-hdpi/ic_launcher.png": "792ed67f43474c2fff8accb5968356027795004ec14920258995b870352301f4",
   "android/app/src/main/res/mipmap-mdpi/ic_launcher.png": "150a0e9de71c214ad3768188689dda7f191123f69f2766a9baab3c356a75bbef",

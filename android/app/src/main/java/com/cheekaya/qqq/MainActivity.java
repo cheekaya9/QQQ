@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
     static volatile boolean foreground = false;
 
     WebView web;
+    android.widget.TextView backBtn;
     SharedPreferences prefs;
 
     static final String POLYFILL =
@@ -55,7 +56,26 @@ public class MainActivity extends Activity {
         createChannel();
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#0f131a"));
-        setContentView(web);
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        backBtn = new android.widget.TextView(this);
+        backBtn.setText("رجوع للتطبيق  ✕");
+        backBtn.setTextColor(Color.WHITE);
+        backBtn.setTextSize(15);
+        backBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+        float dp = getResources().getDisplayMetrics().density;
+        backBtn.setPadding((int)(18*dp), (int)(11*dp), (int)(18*dp), (int)(11*dp));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(Color.parseColor("#E60EA5E9"));
+        bg.setCornerRadius(40*dp);
+        backBtn.setBackground(bg);
+        backBtn.setElevation(12*dp);
+        backBtn.setVisibility(android.view.View.GONE);
+        backBtn.setOnClickListener(new android.view.View.OnClickListener() { public void onClick(android.view.View v) { returnToApp(); } });
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+        lp.bottomMargin = (int)(28*dp);
+        root.addView(backBtn, lp);
+        setContentView(root);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -67,8 +87,8 @@ public class MainActivity extends Activity {
 
         web.addJavascriptInterface(new Bridge(), "QQQ");
         web.setWebViewClient(new WebViewClient() {
-            @Override public void onPageStarted(WebView v, String u, android.graphics.Bitmap f) { v.evaluateJavascript(POLYFILL, null); }
-            @Override public void onPageFinished(WebView v, String u) { v.evaluateJavascript(POLYFILL, null); }
+            @Override public void onPageStarted(WebView v, String u, android.graphics.Bitmap f) { v.evaluateJavascript(POLYFILL, null); updateBackBtn(u); }
+            @Override public void onPageFinished(WebView v, String u) { v.evaluateJavascript(POLYFILL, null); updateBackBtn(u); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) {
                 Uri u = r.getUrl();
                 String us = u.toString();
@@ -102,6 +122,24 @@ public class MainActivity extends Activity {
             if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.ACCESS_FINE_LOCATION);
             if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), 1);
         }
+    }
+
+    static boolean isAppUrl(String u) {
+        if (u == null) return true;
+        try { String h = Uri.parse(u).getHost(); return h == null || "cheekaya9.github.io".equals(h); } catch (Exception e) { return true; }
+    }
+
+    void updateBackBtn(String u) {
+        if (backBtn != null) backBtn.setVisibility(isAppUrl(u) || u.startsWith("about:") ? android.view.View.GONE : android.view.View.VISIBLE);
+    }
+
+    // يرجع لآخر صفحة من التطبيق في السجل، وإلا يحمّل رابط التطبيق
+    void returnToApp() {
+        android.webkit.WebBackForwardList l = web.copyBackForwardList();
+        for (int i = l.getCurrentIndex() - 1; i >= 0; i--) {
+            if (isAppUrl(l.getItemAtIndex(i).getUrl())) { web.goBackOrForward(i - l.getCurrentIndex()); return; }
+        }
+        web.loadUrl(APP_URL);
     }
 
     boolean online() {
