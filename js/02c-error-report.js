@@ -34,6 +34,7 @@
     var msg = err.message || String(err);
     if (err.code) msg = '[' + err.code + '] ' + msg;
     if (err.details) msg += '\nالتفاصيل: ' + err.details;
+    if (err.hint) msg += '\nتلميح: ' + err.hint;
     return { message: msg, stack: err.stack || '' };
   }
 
@@ -49,6 +50,7 @@
       'المتصفح: ' + safe(function () { return navigator.userAgent; }, ''),
       'الرسالة: ' + d.message
     ];
+    if (where && where.op) lines.push('العملية: ' + where.op);
     if (where && where.file) lines.push('الملف: ' + where.file + ':' + (where.line || 0) + ':' + (where.col || 0));
     if (d.stack) lines.push('التتبع:\n' + String(d.stack).slice(0, 1500));
     return lines.join('\n');
@@ -153,6 +155,47 @@
   });
 
   window.QQQErrorReport = { show: report };
+
+  // أخطاء قاعدة البيانات: نعترض نتيجة أي طلب Supabase فيه error ونعرض نفس النافذة بتفاصيل العملية.
+  // لا نعرضها عند: عدم تسجيل الدخول، انتهاء الجلسة (42501)، انقطاع الشبكة، أو "لا صفوف" (PGRST116).
+  function dbOp(b) {
+    return safe(function () {
+      var u = new URL(String(b.url));
+      var path = u.pathname.replace(/^.*\/rest\/v1\//, '');
+      var kind = path.indexOf('rpc/') === 0 ? 'دالة (RPC): ' + path.slice(4) : 'جدول: ' + path;
+      return (b.method || '') + ' | ' + kind + (u.search ? ' | شروط: ' + decodeURIComponent(u.search).slice(0, 300) : '');
+    }, '');
+  }
+
+  function reportDb(b, err) {
+    var code = String(err.code || '');
+    var msg = String(err.message || '');
+    if (code === '42501' || code === 'PGRST116') return;
+    if (/abort/i.test(err.name || '') || /AbortError|Failed to fetch|NetworkError|Load failed|network request failed/i.test(msg)) return;
+    if (!navigator.onLine) return;
+    if (currentUser() === 'غير مسجّل الدخول') return;
+    var op = dbOp(b);
+    if (/rpc\/.*(login|sign_?in)/i.test(op)) return;
+    var e = { message: msg, code: code, details: err.details || '', hint: err.hint || '', stack: '' };
+    report('خطأ قاعدة بيانات', e, { op: op });
+  }
+
+  safe(function () {
+    if (!window.supabase || !window.supabase.createClient) return;
+    var probe = window.supabase.createClient('http://localhost', 'x').from('t').select();
+    var proto = Object.getPrototypeOf(probe);
+    while (proto && !Object.prototype.hasOwnProperty.call(proto, 'then')) proto = Object.getPrototypeOf(proto);
+    if (!proto || proto.__qqqDbWrapped) return;
+    var origThen = proto.then;
+    proto.then = function (onF, onR) {
+      var self = this;
+      return origThen.call(this, function (res) {
+        try { if (res && res.error) reportDb(self, res.error); } catch (e) {}
+        return onF ? onF(res) : res;
+      }, onR);
+    };
+    proto.__qqqDbWrapped = true;
+  });
 
   // خطأ 42501 = لا توجد جلسة دخول صالحة على الخادم: نطلب تسجيل الدخول من جديد (مرة واحدة)
   window.QQQSessionExpired = function (err) {
