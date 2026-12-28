@@ -36,14 +36,6 @@
       _clearDashIntervals();
       window.scrollTo(0, 0);
       renderLogin();
-    } else if (hash === '#/dev') {
-      _clearDashIntervals();
-      if (Auth.user && Auth.user.id === 'dev-account') {
-        window.scrollTo(0, 0);
-        renderDevSettings();
-      } else {
-        navigate('/');
-      }
     } else {
       if (Auth.user) {
         renderDashboard();

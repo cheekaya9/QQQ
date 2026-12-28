@@ -1,8 +1,8 @@
 {
-  "js/05-auth.js": "455f63bbc91c301d45954b16140749584d39e6a59788bc471b285a7debfffb84",
-  "js/09-page-login.js": "7817534890c6d9a44d61d9744d031b5086d3a37bffa6195d8ce6727216256223",
-  "js/01-config.js": "67f7549403e3843eb9f6d7259da67c0e518693514f610f4613c16b7d5beba3fe",
-  "js/04-supabase-service.js": "f5f14f64522363a27a080ab70ca7dd4cade717df610e320174d366813c1b8b2d",
+  "js/05-auth.js": "f8b95e343942cc12e1593c22cabf99d5f10fa20b8f6d3a163f0333b98fdb612c",
+  "js/09-page-login.js": "1a65e14c505039faf38ce425c634a45ab6338e648aa4ac05d03117d8518982b6",
+  "js/01-config.js": "6c1161fcc657a6ea1d745589dbc5ed308ca53df36667c43a4843285449118a5b",
+  "js/04-supabase-service.js": "d89f78fa136aca45cdf72cc371e388ca3262934a45ac5e32f9a9a7896bac4a29",
   "supabase/00_full_setup.sql": "69ffc326918f725ea0d4d68f03a84ce9f1e4e24fb37ad9625e028d66cbb9be96",
   "supabase/admin_audit_cleanup.sql": "e893bba3c80530375ec5c367e7b702b60706be7afd0bd7ebc253b5ba055a8b35",
   "supabase/all_rpc_functions.sql": "5ee9fe5297c10f96a4ddb6523de87ec0b8ffb2cbc4da78059221d03c12a17389",

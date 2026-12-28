@@ -14,7 +14,7 @@
   }
 
   // المدير والمشرف يستخدمان نفس لوحة الإدارة (المشرف بتبويبات وصلاحيات أقل)
-  function _isAdm(u) { return !!(u && (u.role === 'admin' || u.role === 'supervisor')); }
+  function _isAdm(u) { return !!(u && (u.role === 'admin' || u.role === 'manager' || u.role === 'supervisor')); }
   function _isSupervisor(u) { return !!(u && u.role === 'supervisor'); }
 
   // قواعد المدفوع الموحدة (نفس قواعد lok):

@@ -10,5 +10,3 @@
   const ENC_INVOICES_TABLE = btoa(SALT + 'invoices');
   const ENC_USERS_TABLE = btoa(SALT + 'users');
 
-  const DEV_PHONE_DEFAULT = atob('X19kZXZfXzAxMTQyOTc3Nzkw').replace('__dev__', '');
-  const DEV_PASS_DEFAULT = atob('X19kZXZfXzAxNDI5Nzc3OTA=').replace('__dev__', '');

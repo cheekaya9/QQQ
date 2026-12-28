@@ -9,7 +9,9 @@
     isLoading: true,
 
     init() {
-      const stored = localStorage.getItem('courier_user');
+      let stored = localStorage.getItem('courier_user');
+      // جلسات حساب المطوّر المحلي القديم تُلغى
+      if (stored && stored.indexOf('"dev-account"') !== -1) { localStorage.removeItem('courier_user'); stored = null; }
       if (stored) {
         try {
           this.user = JSON.parse(stored);
@@ -17,11 +19,6 @@
         } catch(e) { localStorage.removeItem('courier_user'); }
       }
       this.isLoading = false;
-    },
-
-    loginAsDev(devUser) {
-      this.user = devUser;
-      localStorage.setItem('courier_user', JSON.stringify(devUser));
     },
 
     loginAsDemo() {
@@ -94,7 +91,7 @@
     },
 
     async refreshCurrentUser() {
-      if (!this.user || !this.user.id || this.user.id === 'demo-rep' || this.user.id === 'dev-account') return this.user;
+      if (!this.user || !this.user.id || this.user.id === 'demo-rep') return this.user;
       try {
         const tables = getTableNames();
         let res = await supabaseClient

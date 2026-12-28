@@ -203,29 +203,6 @@
       // Paint loading state immediately before running auth work
       await new Promise(function(resolve) { requestAnimationFrame(resolve); });
 
-      // Check dev credentials
-      const storedDevPhone = localStorage.getItem('dev_phone');
-      const storedDevPass = localStorage.getItem('dev_pass');
-      const expectedPhone = storedDevPhone ? atob(storedDevPhone).replace('__dev__', '') : DEV_PHONE_DEFAULT;
-      const expectedPass = storedDevPass ? atob(storedDevPass).replace('__dev__', '') : DEV_PASS_DEFAULT;
-
-      if (phone === expectedPhone && password === expectedPass) {
-        const devUser = {
-          id: 'dev-account',
-          username: 'المطور',
-          email: 'dev@system.local',
-          phone: expectedPhone,
-          role: 'admin',
-          approved: true,
-          parent_id: null,
-          created_at: new Date().toISOString(),
-        };
-        Auth.loginAsDev(devUser);
-        Toast.success('مرحباً أيها المطور');
-        navigate('/dev');
-        return;
-      }
-
       const res = await Auth.login(phone, password, rememberCheck.checked);
 
       if (res.success) {

@@ -25,8 +25,8 @@
       if (s.startsWith('http://') || s.startsWith('https://') || s.startsWith('eyJ') || s.startsWith('sb_')) return s;
       return decode(s);
     };
-    const storedUrl = typeof localStorage !== 'undefined' ? localStorage.getItem('dev_supabase_url') : null;
-    const storedKey = typeof localStorage !== 'undefined' ? localStorage.getItem('dev_supabase_key') : null;
+    const storedUrl = null;
+    const storedKey = null;
     const runtimeEnv = (typeof window !== 'undefined' && window.__ENV_SUPABASE__) ? window.__ENV_SUPABASE__ : null;
     const defaultUrl = decode(ENC_URL) || 'https://ezplykexaagissypwltx.supabase.co';
     const defaultKey = decode(ENC_KEY) || 'sb_publishable__vHtWmCiLe3r93plldKS2A_hHwsY7_r';
@@ -57,8 +57,8 @@
 
   function getTableNames() {
     return {
-      invoices: decode(localStorage.getItem('dev_invoices_table') || ENC_INVOICES_TABLE),
-      users: decode(localStorage.getItem('dev_users_table') || ENC_USERS_TABLE),
+      invoices: decode(ENC_INVOICES_TABLE),
+      users: decode(ENC_USERS_TABLE),
     };
   }
 

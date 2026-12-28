@@ -720,10 +720,6 @@
     root_html += '<button id="dash-theme" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-border-subtle bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer" title="' + (Theme.isDark ? 'الوضع العادي' : 'الوضع الليلي') + '">' + (Theme.isDark ? icon('sun', 'w-4 h-4 text-amber-400') : icon('moon', 'w-4 h-4 text-slate-700')) + '</button>';
     root_html += '<div class="relative user-menu-container"><button id="menu-btn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-border-subtle bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer" title="القائمة">' + icon('menu', 'w-4 h-4') + '</button>';
     root_html += '<div id="user-menu" class="hidden absolute left-0 top-full mt-2 w-56 bg-bg-surface border border-border-strong rounded-2xl shadow-xl z-50 overflow-hidden">';
-    if (user.id === 'dev-account') {
-      root_html += '<div data-menu-dev class="flex items-center gap-3 px-4 py-3 text-amber-500 hover:bg-amber-500/10 cursor-pointer transition-colors text-sm font-bold">' + icon('settings', 'w-5 h-5') + ' لوحة المطور</div><div class="h-px bg-border-subtle mx-3"></div>';
-    }
-    if (user.id === 'dev-account') { root_html += '<div class="h-px bg-border-subtle mx-3"></div>'; }
     root_html += '<div data-menu-edit-account class="flex items-center gap-3 px-4 py-3 text-text-main hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors text-sm font-bold">' + icon('user', 'w-5 h-5 text-primary') + ' تعديل الحساب</div>';
     root_html += '<div class="h-px bg-border-subtle mx-3"></div>';
     root_html += '<div data-menu-logout class="flex items-center gap-3 px-4 py-3 text-red-500 hover:bg-red-500/10 cursor-pointer transition-colors text-sm font-bold">' + icon('log-out', 'w-5 h-5') + ' تسجيل الخروج</div>';
@@ -773,8 +769,6 @@
       D.menuOpen = !D.menuOpen;
       document.getElementById('user-menu').classList.toggle('hidden', !D.menuOpen);
     });
-    var menuDev = document.querySelector('[data-menu-dev]');
-    if (menuDev) menuDev.addEventListener('click', function() { D.menuOpen = false; document.getElementById('user-menu').classList.add('hidden'); window.location.hash = '#/dev'; });
     var menuNotif = document.querySelector('[data-menu-notif]');
     if (menuNotif) menuNotif.addEventListener('click', function() {
       D.menuOpen = false; document.getElementById('user-menu').classList.add('hidden');
@@ -1523,19 +1517,6 @@
         if (pass === oldPass) { Toast.error('كلمة المرور الجديدة يجب أن تختلف عن القديمة'); return; }
       }
       try {
-        if (Auth.user.id === 'dev-account') {
-          if (wantsPassChange) {
-            var storedDevPass = localStorage.getItem('dev_pass');
-            var expectedDevPass = storedDevPass ? atob(storedDevPass).replace('__dev__', '') : DEV_PASS_DEFAULT;
-            if (oldPass !== expectedDevPass) { Toast.error('كلمة المرور القديمة غير صحيحة'); return; }
-            localStorage.setItem('dev_pass', btoa('__dev__' + pass));
-          }
-          localStorage.setItem('courier_user', JSON.stringify(Auth.user));
-          Toast.success('تم تحديث الحساب بنجاح');
-          D.showEditAccount = false;
-          _closeDialog();
-          return;
-        }
         var tables = getTableNames();
         if (wantsPassChange) {
           // التحقق من كلمة المرور القديمة عبر Supabase Auth (جلسة منفصلة لا تمس الجلسة الحالية)

@@ -241,8 +241,9 @@
           { value: 'rep', label: 'مندوب توصيل (rep)' },
           { value: 'follower', label: 'متابعة (follower)' },
           { value: 'sender', label: 'راسل / عميل (sender)' },
-          { value: 'admin', label: 'مدير النظام (admin)' }
-        ].filter(function(o) { return !_isSupervisor(Auth.user) || o.value === 'rep'; })
+          { value: 'manager', label: 'مدير المشروع (manager)' },
+          { value: 'admin', label: 'المدير العام (admin)' }
+        ].filter(function(o) { return (!_isSupervisor(Auth.user) || o.value === 'rep') && (o.value !== 'admin' || Auth.user.role === 'admin'); })
       }) + '</div>';
       h += '<div class="flex flex-col justify-center gap-2 pt-2 sm:pt-5"><label class="flex items-center gap-2 cursor-pointer select-none"><input type="checkbox" data-form-approved' + (D.formApproved ? ' checked' : '') + ' class="w-4 h-4 rounded border-border-strong text-primary bg-bg-main focus:ring-primary" /><span class="text-xs font-bold text-text-main">تفعيل الحساب مباشرة</span></label><label data-form-gps-wrap class="flex items-center gap-2 cursor-pointer select-none" style="' + (D.formRole === 'rep' && !_isSupervisor(Auth.user) ? '' : 'display:none') + '"><input type="checkbox" data-form-gps-required' + (D.formGpsRequired ? ' checked' : '') + ' class="w-4 h-4 rounded border-border-strong text-emerald-500 bg-bg-main focus:ring-emerald-500" /><span class="text-xs font-bold text-text-main">إجبار المندوب على تفعيل GPS لفتح الشحنات</span></label></div>';
       h += '</div>';
@@ -594,6 +595,7 @@
       { id: 'shipments', label: 'الشحنات', ico: 'box' },
       { id: 'usage', label: 'الاستهلاك', ico: 'trending' }
     ];
+    if (Auth.user.role !== 'admin') tabs = tabs.filter(function(t) { return t.id !== 'usage'; });
     if (_isSupervisor(Auth.user)) tabs = tabs.filter(function(t) { return t.id === 'shipments' || t.id === 'users'; }).sort(function(a, b) { return a.id === 'shipments' ? -1 : 1; });
     tabs.forEach(function(t, idx) {
       var active = D.adminTab === t.id;
@@ -801,7 +803,7 @@
     var _sup = _isSupervisor(Auth.user);
     var filteredUsers = D.usersList
       .filter(function(u) { return !_sup || u.role === 'rep'; })
-      .filter(function(u) { return D.userRoleTab === 'الكل' || u.role === (roleTabMap[D.userRoleTab] || 'rep'); })
+      .filter(function(u) { return D.userRoleTab === 'الكل' || u.role === (roleTabMap[D.userRoleTab] || 'rep') || (D.userRoleTab === 'مدراء' && u.role === 'manager'); })
       .filter(function(u) {
         if (!D.usersSearchQuery.trim()) return true;
         var q = D.usersSearchQuery.toLowerCase();
@@ -819,7 +821,7 @@
     // عدّاد كل تبويب يحسب من كل الحسابات (بدون البحث)
     var roleCountMap = { 'مدراء': 'admin', 'مناديب': 'rep', 'متابعة': 'follower', 'راسلين': 'sender', 'مشرفين': 'supervisor' };
     var roleCounts = { 'الكل': D.usersList.length };
-    Object.keys(roleCountMap).forEach(function(k) { roleCounts[k] = D.usersList.filter(function(u) { return u.role === roleCountMap[k]; }).length; });
+    Object.keys(roleCountMap).forEach(function(k) { roleCounts[k] = D.usersList.filter(function(u) { return u.role === roleCountMap[k] || (k === 'مدراء' && u.role === 'manager'); }).length; });
     ['الكل', 'مدراء', 'مناديب', 'متابعة', 'راسلين', 'مشرفين'].forEach(function(role) {
       h += '<button type="button" data-role-tab="' + role + '" class="px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer whitespace-nowrap ' + (D.userRoleTab === role ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">' + role + ' <span class="tabular-nums opacity-80">(' + enNum(roleCounts[role]) + ')</span></button>';
     });
@@ -836,8 +838,8 @@
         var borderCls = !u.approved ? 'opacity-75 border-dashed border-red-500/35 bg-red-500/5' : 'border-border-subtle bg-bg-main';
         h += '<div class="border rounded-xl p-4 flex flex-col justify-between gap-3 transition-all hover:border-border-strong ' + borderCls + '">';
         h += '<div class="space-y-1"><div class="flex items-center justify-between gap-2"><h4 class="font-bold text-text-main text-sm truncate">' + escHtml(u.username) + (isSelf ? ' <span class="text-[11px] text-primary font-bold">(أنت)</span>' : '') + '</h4>';
-        var roleColor = u.role === 'admin' ? 'text-amber-600 dark:text-amber-400' : u.role === 'follower' ? 'text-emerald-600 dark:text-emerald-400' : u.role === 'sender' ? 'text-purple-600 dark:text-purple-400' : u.role === 'supervisor' ? 'text-rose-600 dark:text-rose-400' : 'text-blue-600 dark:text-blue-400';
-        var roleLabel = u.role === 'admin' ? 'مدير' : u.role === 'follower' ? 'متابعة' : u.role === 'sender' ? 'راسل' : u.role === 'supervisor' ? 'مشرف' : 'مندوب';
+        var roleColor = (u.role === 'admin' || u.role === 'manager') ? 'text-amber-600 dark:text-amber-400' : u.role === 'follower' ? 'text-emerald-600 dark:text-emerald-400' : u.role === 'sender' ? 'text-purple-600 dark:text-purple-400' : u.role === 'supervisor' ? 'text-rose-600 dark:text-rose-400' : 'text-blue-600 dark:text-blue-400';
+        var roleLabel = u.role === 'admin' ? 'مدير عام' : u.role === 'manager' ? 'مدير المشروع' : u.role === 'follower' ? 'متابعة' : u.role === 'sender' ? 'راسل' : u.role === 'supervisor' ? 'مشرف' : 'مندوب';
         h += '<span class="text-xs font-bold shrink-0 ' + roleColor + '">' + roleLabel + '</span></div>';
         var pres = _qqqPresence(u);
         h += '<div class="text-xs text-text-muted flex items-center gap-2 tabular-nums"><span>' + escHtml(u.phone || '') + '</span><span aria-hidden="true">·</span><span>' + new Date(u.created_at).toLocaleDateString('en-GB') + '</span></div>';
