@@ -573,7 +573,7 @@
 
     var content = '<div class="text-right space-y-2.5 max-h-[75vh] overflow-y-auto pr-0.5 text-xs">';
     content += '<div class="p-2 rounded-xl bg-bg-main border border-border-subtle flex items-center justify-between gap-2">';
-    content += '<div class="min-w-0"><span class="font-bold text-text-main block truncate">' + escHtml(shipment['اسم العميل'] || 'عميل') + '</span><span class="text-[10px] text-text-muted">الحالة: ' + escHtml(shipment['الحالة'] || '—') + '</span></div>';
+    content += '<div class="min-w-0"><span class="font-bold text-text-main block truncate adm-c-name">' + escHtml(shipment['اسم العميل'] || 'عميل') + '</span><span class="text-[10px] text-text-muted">الحالة: ' + escHtml(shipment['الحالة'] || '—') + '</span></div>';
     if (alreadySent) content += '<span class="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-500 text-[10px] font-bold shrink-0">تم التأكيد سابقاً ✓</span>';
     content += '</div>';
 

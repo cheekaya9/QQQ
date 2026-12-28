@@ -113,7 +113,7 @@
     :root.light ::-webkit-scrollbar-thumb:hover { background: #64748b; }
     .cs-scroll-lock { overflow: hidden !important; overscroll-behavior: none !important; }
     [data-cs-list], [data-dialog="content"] { overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
-    /* ألوان نصوص بطاقة الشحنة في لوحة المدير (تبويب الشحنات) */
+    /* ألوان نصوص بطاقة الشحنة (موحّدة لكل الأدوار) */
     .adm-c-name { color: #60a5fa !important; }
     .adm-c-addr { color: #a3e635 !important; }
     .adm-c-zone { color: #f472b6 !important; }
