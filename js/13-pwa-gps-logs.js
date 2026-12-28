@@ -752,14 +752,14 @@
           h += '<div class="space-y-1 min-w-0">';
           h += '<div class="flex flex-wrap items-center gap-1.5">';
           h += '<span class="px-2 py-0.5 rounded-lg text-[10px] font-bold ' + badgeCls + '">' + badgeTxt + '</span>';
-          h += '<span class="text-xs font-bold text-text-main truncate">' + escHtml(l.customer_name || 'عميل') + '</span>';
+          h += '<span class="text-xs font-bold text-text-main truncate adm-c-name">' + escHtml(l.customer_name || 'عميل') + '</span>';
           if (l.shipment_code) h += '<span class="text-[10px] font-mono text-primary bg-primary/10 px-1.5 py-0.5 rounded">' + escHtml(l.shipment_code) + '</span>';
           h += '</div>';
           h += '<div class="flex flex-wrap items-center gap-2 text-[11px] text-text-muted">';
           h += '<span dir="ltr" class="font-mono font-bold text-text-main">' + escHtml(l.phone) + '</span>';
           h += '<span>·</span><span>بواسطة: <b class="text-text-main">' + escHtml(_actorLabels[_callActorGroup(l)] || '—') + (l.actor_username && String(l.actor_username).trim() !== String(l.rep_name || '').trim() ? ' (' + escHtml(l.actor_username) + ')' : '') + '</b></span>';
-          h += '<span>·</span><span>المندوب: <b class="text-text-main">' + escHtml(l.rep_name) + '</b></span>';
-          if (l.sender_name && l.sender_name !== 'غير محدد') h += '<span>·</span><span>الراسل: ' + escHtml(l.sender_name) + '</span>';
+          h += '<span>·</span><span>المندوب: <b class="text-text-main adm-c-rep">' + escHtml(l.rep_name) + '</b></span>';
+          if (l.sender_name && l.sender_name !== 'غير محدد') h += '<span>·</span><span>الراسل: <b class="adm-c-send">' + escHtml(l.sender_name) + '</b></span>';
           h += '</div></div>';
           h += '<div class="flex sm:flex-col items-center sm:items-end justify-between gap-1 shrink-0 text-[11px]">';
           h += '<span class="font-bold ' + (isSusp ? 'text-red-500' : 'text-text-main') + '">' + escHtml(l.outcome || '—') + (l.duration_sec != null ? (' (' + enNum(l.duration_sec) + 'ث)') : '') + '</span>';
@@ -2181,7 +2181,7 @@
           h += '<div class="flex items-center justify-between gap-2">';
           h += '<div class="flex flex-wrap items-center gap-1.5 min-w-0">';
           h += '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ' + tagCls + '">' + tagTxt + '</span>';
-          h += '<span class="text-xs font-bold text-text-main truncate">' + escHtml(it.customer_name || 'عميل') + '</span>';
+          h += '<span class="text-xs font-bold text-text-main truncate adm-c-name">' + escHtml(it.customer_name || 'عميل') + '</span>';
           if (it.shipment_code) h += '<span class="text-[10px] font-mono text-primary bg-primary/10 px-1.5 py-0.5 rounded shrink-0">' + escHtml(it.shipment_code) + '</span>';
           h += '</div>';
           var copyKey = String(it.id ? ('db_' + it.id) : (it.local_id || (it.shipment_id + '_' + it.action_type + '_' + String(it.created_at || '').slice(0, 16))));
@@ -2194,7 +2194,7 @@
 
           h += '<div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-text-muted">';
           h += '<span>بواسطة: <b class="text-text-main">' + escHtml(it.actor_name || 'الإدارة') + '</b></span>';
-          if (det.amount) h += '<span>· <b class="text-primary tabular-nums">' + enNum(det.amount) + '</b></span>';
+          if (det.amount) h += '<span>· <b class="text-primary tabular-nums adm-c-amt">' + enNum(det.amount) + '</b></span>';
           h += '</div>';
 
           if (det.phone) {
