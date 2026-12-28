@@ -114,13 +114,15 @@
     .cs-scroll-lock { overflow: hidden !important; overscroll-behavior: none !important; }
     [data-cs-list], [data-dialog="content"] { overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
     /* ألوان نصوص بطاقة الشحنة في لوحة المدير (تبويب الشحنات) */
-    .adm-c-name { color: #a5b4fc !important; }
-    .adm-c-addr { color: #fdba74 !important; }
-    .adm-c-zone { color: #5eead4 !important; }
-    .adm-c-rep  { color: #d8b4fe !important; }
-    .adm-c-amt  { color: #34d399 !important; }
-    :root.light .adm-c-name { color: #4338ca !important; }
-    :root.light .adm-c-addr { color: #c2410c !important; }
-    :root.light .adm-c-zone { color: #0f766e !important; }
-    :root.light .adm-c-rep  { color: #7e22ce !important; }
-    :root.light .adm-c-amt  { color: #047857 !important; }
+    .adm-c-name { color: #60a5fa !important; }
+    .adm-c-addr { color: #a3e635 !important; }
+    .adm-c-zone { color: #f472b6 !important; }
+    .adm-c-rep  { color: #a78bfa !important; }
+    .adm-c-send { color: #2dd4bf !important; }
+    .adm-c-amt  { color: #4ade80 !important; }
+    :root.light .adm-c-name { color: #1d4ed8 !important; }
+    :root.light .adm-c-addr { color: #4d7c0f !important; }
+    :root.light .adm-c-zone { color: #be185d !important; }
+    :root.light .adm-c-rep  { color: #6d28d9 !important; }
+    :root.light .adm-c-send { color: #0f766e !important; }
+    :root.light .adm-c-amt  { color: #15803d !important; }
