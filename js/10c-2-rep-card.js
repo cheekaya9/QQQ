@@ -226,15 +226,15 @@
 
     html += '<div class="space-y-1.5">';
     html += '<div class="flex items-center justify-between gap-2">';
-    html += '<div class="flex items-center gap-1.5 min-w-0 flex-1"><div class="bg-black/5 dark:bg-white/5 p-1 rounded-md text-text-muted shrink-0">' + icon('user', 'w-3.5 h-3.5') + '</div><span class="font-bold text-xs sm:text-sm text-text-main truncate">' + enNum(s['اسم العميل'] || '-') + '</span></div>';
-    html += '<span class="font-black text-primary text-sm tabular-nums shrink-0">' + enNum(dispAmt) + '</span>';
+    html += '<div class="flex items-center gap-1.5 min-w-0 flex-1"><div class="bg-black/5 dark:bg-white/5 p-1 rounded-md text-text-muted shrink-0">' + icon('user', 'w-3.5 h-3.5') + '</div><span class="font-bold text-xs sm:text-sm text-text-main truncate' + (isAdminShipTab ? ' adm-c-name' : '') + '">' + enNum(s['اسم العميل'] || '-') + '</span></div>';
+    html += '<span class="font-black text-primary text-sm tabular-nums shrink-0' + (isAdminShipTab ? ' adm-c-amt' : '') + '">' + enNum(dispAmt) + '</span>';
     html += '</div>';
 
     var parsedMap = _parseEgyptianAddress(s['الزون'], s['العنوان']);
     if (parsedMap.primaryUrl) {
       html += '<div class="flex items-stretch gap-1">';
       html += '<a href="' + escHtml(parsedMap.primaryUrl) + '" target="_blank" rel="noopener noreferrer" data-action="map" class="flex-1 min-w-0 group flex items-center justify-between gap-1.5 p-1.5 rounded-lg border border-border-subtle bg-bg-main/60 hover:border-primary/40 hover:bg-primary/5 active:bg-primary/10 transition-all cursor-pointer" title="فتح العنوان في خرائط جوجل">';
-      html += '<div class="flex items-start gap-1.5 min-w-0 flex-1"><div class="bg-primary/10 text-primary p-1 rounded-md shrink-0 mt-0.5">' + icon('map-pin', 'w-3 h-3') + '</div><span class="text-[11px] font-medium text-text-main leading-snug break-words"><span class="text-primary font-bold">' + enNum(s['الزون']) + '</span>' + (s['العنوان'] ? ' - ' + enNum(s['العنوان']) : '') + '</span></div>';
+      html += '<div class="flex items-start gap-1.5 min-w-0 flex-1"><div class="bg-primary/10 text-primary p-1 rounded-md shrink-0 mt-0.5">' + icon('map-pin', 'w-3 h-3') + '</div><span class="text-[11px] font-medium text-text-main leading-snug break-words' + (isAdminShipTab ? ' adm-c-addr' : '') + '"><span class="text-primary font-bold' + (isAdminShipTab ? ' adm-c-zone' : '') + '">' + enNum(s['الزون']) + '</span>' + (s['العنوان'] ? ' - ' + enNum(s['العنوان']) : '') + '</span></div>';
       html += '<span class="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-1 rounded-md bg-primary/10 text-primary text-[10px] font-bold group-hover:bg-primary group-hover:text-white transition-colors">' + icon('navigation', 'w-3 h-3') + '<span>خريطة</span></span>';
       html += '</a>';
       html += '<button type="button" data-action="map-options" class="shrink-0 px-2 rounded-lg border border-border-subtle bg-bg-main/60 hover:border-primary/40 hover:bg-primary/5 text-text-muted hover:text-primary flex items-center justify-center gap-0.5 text-[10px] font-bold transition-all cursor-pointer" title="بدائل الخريطة وتحويل العنوان إلى إحداثيات">' + icon('sliders', 'w-3 h-3') + '</button>';
@@ -251,14 +251,14 @@
       html += '<div class="flex items-center gap-1.5 min-w-0 pt-1"><span class="text-primary shrink-0">' + icon('box', 'w-3.5 h-3.5') + '</span><span class="font-extrabold text-sm text-text-main truncate" title="المنتج">' + enNum(s['المنتج'] || '-') + '</span></div>';
       html += '<div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 pt-1.5 border-t border-border-subtle text-[11px]">';
       html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('file-text', 'w-2.5 h-2.5') + ' الراسل</span><span class="font-medium text-text-main line-clamp-1">' + enNum(s['الراسل'] || 'غير محدد') + '</span></div>';
-      html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('user', 'w-2.5 h-2.5') + ' المندوب</span><span class="font-medium text-text-main line-clamp-1">' + enNum((s['المندوب'] || '').trim() || 'غير محدد') + '</span></div>';
+      html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('user', 'w-2.5 h-2.5') + ' المندوب</span><span class="font-medium text-text-main line-clamp-1' + (isAdminShipTab ? ' adm-c-rep' : '') + '">' + enNum((s['المندوب'] || '').trim() || 'غير محدد') + '</span></div>';
       html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('message-square', 'w-2.5 h-2.5') + ' ملاحظات</span><span class="font-medium line-clamp-1 ' + (s['ملاحظات'] ? 'text-amber-500 dark:text-amber-400' : 'text-text-muted opacity-50') + '">' + (s['ملاحظات'] || '—') + '</span></div>';
       html += '</div></div>';
     } else {
       html += '<div class="flex items-center gap-1.5 min-w-0 pt-1"><span class="text-primary shrink-0">' + icon('box', 'w-3.5 h-3.5') + '</span><span class="font-extrabold text-sm text-text-main truncate" title="المنتج">' + enNum(s['المنتج'] || '-') + '</span></div>';
       html += '<div class="grid ' + (isAdminShipTab ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2') + ' gap-1.5 pt-1.5 border-t border-border-subtle text-[11px]">';
       html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('file-text', 'w-2.5 h-2.5') + ' الراسل</span><span class="font-medium text-text-main line-clamp-1">' + enNum(s['الراسل'] || 'غير محدد') + '</span></div>';
-      if (isAdminShipTab) html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('user', 'w-2.5 h-2.5') + ' المندوب</span><span class="font-medium text-text-main line-clamp-1">' + enNum((s['المندوب'] || '').trim() || 'غير محدد') + '</span></div>';
+      if (isAdminShipTab) html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('user', 'w-2.5 h-2.5') + ' المندوب</span><span class="font-medium text-text-main line-clamp-1' + (isAdminShipTab ? ' adm-c-rep' : '') + '">' + enNum((s['المندوب'] || '').trim() || 'غير محدد') + '</span></div>';
       html += '<div class="min-w-0"><span class="text-[9px] text-text-muted flex items-center gap-0.5">' + icon('message-square', 'w-2.5 h-2.5') + ' ملاحظات</span><span class="font-medium line-clamp-1 ' + (s['ملاحظات'] ? 'text-amber-500 dark:text-amber-400' : 'text-text-muted opacity-50') + '">' + (s['ملاحظات'] || '—') + '</span></div>';
       html += '</div></div>';
     }
