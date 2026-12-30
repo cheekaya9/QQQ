@@ -29,7 +29,7 @@
 
         <form id="login-form" class="space-y-5">
           <div>
-            <label class="block text-sm font-medium text-text-muted mb-1.5" for="login-phone">رقم الموبايل أو البريد الإلكتروني</label>
+            <label class="block text-sm font-medium text-text-muted mb-1.5" for="login-phone">رقم الموبايل</label>
             <input id="login-phone" type="text" dir="auto" value="${escHtml(savedPhone)}" class="w-full bg-bg-main text-text-main border border-border-strong rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all" placeholder="">
           </div>
           <div>
@@ -66,13 +66,6 @@
             <div class="relative">
               <span class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted pointer-events-none">${icon('phone', 'w-5 h-5')}</span>
               <input id="reg-phone" type="tel" dir="ltr" class="w-full bg-bg-main text-text-main border border-border-strong rounded-xl pr-10 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all" placeholder="">
-            </div>
-          </div>
-          <div>
-            <label class="block text-sm font-medium text-text-muted mb-1.5" for="reg-email">البريد الإلكتروني <span class="text-xs opacity-75">(اختياري)</span></label>
-            <div class="relative">
-              <span class="absolute inset-y-0 right-0 flex items-center pr-3 text-text-muted pointer-events-none">${icon('mail', 'w-5 h-5')}</span>
-              <input id="reg-email" type="email" dir="ltr" class="w-full bg-bg-main text-text-main border border-border-strong rounded-xl pr-10 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition-all" placeholder="اختياري">
             </div>
           </div>
           <div>
@@ -190,7 +183,7 @@
       const password = passwordInput.value.trim();
 
       if (!phone || !password) {
-        Toast.error('الرجاء إدخال رقم الهاتف أو البريد الإلكتروني وكلمة المرور');
+        Toast.error('الرجاء إدخال رقم الموبايل وكلمة المرور');
         return;
       }
 
@@ -221,7 +214,7 @@
       e.preventDefault();
       const name = document.getElementById('reg-name').value.trim();
       const phone = document.getElementById('reg-phone').value.trim();
-      const email = document.getElementById('reg-email').value.trim();
+      const email = '';
       const pw = document.getElementById('reg-password').value.trim();
       const confirm = document.getElementById('reg-confirm').value.trim();
 

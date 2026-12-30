@@ -1,6 +1,6 @@
 {
   "js/05-auth.js": "f8b95e343942cc12e1593c22cabf99d5f10fa20b8f6d3a163f0333b98fdb612c",
-  "js/09-page-login.js": "1a65e14c505039faf38ce425c634a45ab6338e648aa4ac05d03117d8518982b6",
+  "js/09-page-login.js": "30c9d239a8dc515123ee2a903cbbbd56f7dfc9ce9f215eb66a8adba2f9e5a474",
   "js/01-config.js": "6c1161fcc657a6ea1d745589dbc5ed308ca53df36667c43a4843285449118a5b",
   "js/04-supabase-service.js": "d89f78fa136aca45cdf72cc371e388ca3262934a45ac5e32f9a9a7896bac4a29",
   "supabase/00_full_setup.sql": "69ffc326918f725ea0d4d68f03a84ce9f1e4e24fb37ad9625e028d66cbb9be96",
