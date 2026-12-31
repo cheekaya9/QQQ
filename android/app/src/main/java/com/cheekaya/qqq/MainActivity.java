@@ -22,6 +22,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -37,6 +39,10 @@ public class MainActivity extends Activity {
 
     WebView web;
     SharedPreferences prefs;
+    // طلب الكاميرا المعلّق من الصفحة (ماسح QR) واختيار صورة من الجهاز
+    private PermissionRequest pendingCamera;
+    private ValueCallback<Uri[]> pendingFile;
+    private static final int REQ_CAMERA = 3, REQ_FILE = 4;
 
     static final String POLYFILL =
         "(function(){if(window.__qqqN)return;window.__qqqN=1;" +
@@ -90,6 +96,34 @@ public class MainActivity extends Activity {
                     requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, 2);
                 }
                 cb.invoke(origin, true, false);
+            }
+            // الكاميرا لصفحة التطبيق فقط، وبدون ميكروفون
+            @Override public void onPermissionRequest(final PermissionRequest request) {
+                boolean wantsCamera = false;
+                for (String res : request.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) wantsCamera = true;
+                Uri origin = request.getOrigin();
+                if (!wantsCamera || !"https".equals(origin.getScheme()) || !"cheekaya9.github.io".equals(origin.getHost())) { request.deny(); return; }
+                if (Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                    return;
+                }
+                if (pendingCamera != null) pendingCamera.deny();
+                pendingCamera = request;
+                requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (pendingCamera == request) pendingCamera = null;
+            }
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (pendingFile != null) pendingFile.onReceiveValue(null);
+                pendingFile = callback;
+                try {
+                    startActivityForResult(params.createIntent(), REQ_FILE);
+                } catch (Exception e) {
+                    pendingFile = null;
+                    return false;
+                }
+                return true;
             }
         });
         web.loadUrl(APP_URL);
@@ -263,6 +297,24 @@ public class MainActivity extends Activity {
               .setStyle(new Notification.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true);
             ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).notify((int) (System.currentTimeMillis() % 100000), nb.build());
         }
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code != REQ_CAMERA || pendingCamera == null) return;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+            pendingCamera.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+        } else {
+            pendingCamera.deny();
+        }
+        pendingCamera = null;
+    }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != REQ_FILE || pendingFile == null) return;
+        pendingFile.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+        pendingFile = null;
     }
 
     @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
