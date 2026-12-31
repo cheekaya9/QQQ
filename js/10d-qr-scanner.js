@@ -361,6 +361,7 @@
 
     S.busy = true;
     S.scannedCount++;
+    S.lastShipment = null;
     _updatePartialUi();
 
     try {
@@ -375,6 +376,7 @@
         return;
       }
 
+      S.lastShipment = shipment;
       var k = _shipmentKey(shipment);
       var displayCode = String(shipment['كود الشحنة'] || code).trim();
       var customer = String(shipment['اسم العميل'] || 'بدون اسم').trim();
@@ -671,6 +673,29 @@
     return h;
   }
 
+  // بيانات آخر شحنة تم مسحها (تتحدّث بعد الحفظ لأن الكائن نفسه يُعدَّل)
+  function _renderShipmentCardHtml() {
+    var s = S.lastShipment;
+    if (!s) return '';
+    var row = function(label, value) {
+      return '<div class="flex items-start justify-between gap-3 py-1.5 border-b last:border-0" style="border-color:rgba(128,128,128,.22)">' +
+        '<span class="text-[11px] font-bold text-text-muted shrink-0">' + label + '</span>' +
+        '<span class="text-xs sm:text-sm font-extrabold text-text-main text-left break-words min-w-0">' + escHtml(value) + '</span>' +
+      '</div>';
+    };
+    var st = normalizeStatusName(String(s['الحالة'] || '').trim());
+    var has = function(v) { return v !== undefined && v !== null && String(v).trim() !== ''; };
+    var h = '<div id="qr-shipment-card" class="bg-bg-surface border rounded-2xl px-3.5 py-2 mt-2 shadow-sm" style="border-color:rgba(128,128,128,.28)">';
+    h += row('كود الشحنة', String(s['كود الشحنة'] || s.m || s.id || '—'));
+    h += row('اسم العميل', String(s['اسم العميل'] || '—'));
+    h += row('المنتج', String(s['المنتج'] || '—'));
+    h += row('المندوب', String(s['المندوب'] || 'بدون مندوب'));
+    h += row('السعر', has(s['المبلغ']) ? String(enNum(s['المبلغ'])) : '—');
+    if (has(s['المدفوع'])) h += row('المدفوع', String(enNum(s['المدفوع'])));
+    h += row('حالة الشحنة', st ? getStatusLabel(st) : 'غير محدد');
+    return h + '</div>';
+  }
+
   function _renderBannerHtml() {
     if (!S.lastBanner) return '';
     var b = S.lastBanner;
@@ -687,7 +712,7 @@
         '<span class="text-[10px] font-bold opacity-80 shrink-0 tabular-nums">' + escHtml(b.time) + '</span>' +
       '</div>' +
       (b.detail ? '<div class="text-[11px] font-bold opacity-90 mt-0.5 leading-relaxed">' + escHtml(b.detail) + '</div>' : '') +
-    '</div>';
+    '</div>' + _renderShipmentCardHtml();
   }
 
   function _renderPendingHtml() {
