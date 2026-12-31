@@ -9,6 +9,7 @@
     "lint": "node --check server.js"
   },
   "dependencies": {
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "jsqr": "^1.4.0"
   }
 }

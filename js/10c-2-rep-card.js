@@ -8,8 +8,8 @@
   // Inline styles on purpose: vendor/tailwind.css is prebuilt and lacks some utilities.
   // الألوان: أزرق التطبيق للمسار، ولون الحالة النهائية فقط (نفس ألوان بطاقات الإحصائيات).
   var ROUTE_FINAL = {
-    'تم': ['تم التسليم', '#059669', 'ok'], 'تعديل سعر': ['تعديل سعر', '#2563eb', 'tag'], 'شحن': ['شحن', '#0891b2', 'send'],
-    'الغاء': ['الغاء', '#dc2626', 'x'], 'إلغاء': ['الغاء', '#dc2626', 'x'], 'مؤجل': ['مؤجل', '#ea580c', 'clock']
+    'تم': ['تم التسليم', '#059669', 'ok'], 'تعديل سعر': ['تعديل سعر', '#2563eb', 'tag'], 'شحن': ['دفع شحن', '#0891b2', 'send'],
+    'الغاء': ['الغاء', '#dc2626', 'x'], 'مؤجل': ['مؤجل', '#ea580c', 'clock']
   };
   function _rtSvg(p, size) {
     return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
@@ -25,29 +25,47 @@
   };
   function _routeLineHtml(rec, adminMode) {
     var BLUE = '#0ea5e9';
-    var st = String(rec.status || '').trim();
+    var st = normalizeStatusName(rec.status || '');
     var rep = String(rec.rep || '').trim();
     var fin = ROUTE_FINAL[st];
-    var cur = fin ? 2 : (rep ? 1 : 0);
+    var cur = fin ? 2 : (rep ? 1 : 0); // 0=warehouse, 1=in-transit, 2=final
     var col = fin ? fin[1] : BLUE;
-    var T = 34, HALF = T / 2;
-    var tile = 'position:absolute;top:50%;width:' + T + 'px;height:' + T + 'px;border-radius:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;';
-    var whOn = 'background:' + (cur === 0 ? BLUE : col) + ';border:1.5px solid ' + (cur === 0 ? BLUE : col) + ';color:#fff;' + (cur === 0 ? 'box-shadow:0 0 0 4px rgba(14,165,233,.2);' : '');
-    var endOn = fin ? 'background:' + col + ';border:1.5px solid ' + col + ';color:#fff;box-shadow:0 3px 10px ' + col + '55;' : 'background:var(--bg-main);border:1.5px solid var(--border-strong);color:var(--text-muted);';
-    var frac = cur / 2;
-    var inner = 'calc(100% - ' + (T) + 'px)';
-    var html = '<div style="position:relative;height:' + (T + 2) + 'px;">' +
-      '<span style="position:absolute;top:50%;right:' + HALF + 'px;left:' + HALF + 'px;border-top:2px dashed var(--border-strong);"></span>' +
-      (cur > 0 ? '<span style="position:absolute;top:50%;right:' + HALF + 'px;width:calc(' + inner + ' * ' + frac + ');border-top:2px solid ' + col + ';"></span>' : '') +
-      '<span style="' + tile + 'right:0;' + whOn + '">' + _rtSvg(ROUTE_ICONS.wh, 17) + '</span>' +
-      '<span style="' + tile + 'left:0;' + endOn + '">' + _rtSvg(ROUTE_ICONS[fin ? fin[2] : 'ok'], 17) + '</span>' +
-      (cur === 1 ? '<span style="position:absolute;top:50%;right:calc(' + HALF + 'px + ' + inner + ' * 0.5);transform:translate(50%,-50%);width:' + T + 'px;height:' + T + 'px;border-radius:11px;background:' + BLUE + ';color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(14,165,233,.45);"><span style="display:flex;transform:scaleX(-1);">' + _rtSvg(ROUTE_ICONS.moto, 20) + '</span></span>' : '') +
-      '</div>';
-    var mid = fin ? '<span style="color:' + col + ';font-weight:800;">' + fin[0] + '</span>'
-      : (cur === 1 ? '<span style="color:var(--text-main);font-weight:800;">في الطريق' + (rep ? ' · ' + escHtml(rep) : '') + '</span>'
-        : '<span style="color:var(--text-main);font-weight:800;">في المخزن</span>');
-    html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:3px;font-size:10.5px;font-weight:600;color:var(--text-muted);">' +
-      '<span style="flex:none;">مخزن</span><span style="flex:1;min-width:0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + mid + '</span><span style="flex:none;">' + (fin ? '' : 'التسليم') + '</span></div>';
+    var headline = fin ? fin[0] : (cur === 1 ? 'قيد التوصيل' : 'في المخزن');
+    var subText = cur === 1 ? (rep ? escHtml(rep) : 'مع المندوب') : (cur === 0 ? 'في انتظار التوزيع' : (rep ? escHtml(rep) : ''));
+    var badgeText = fin ? '3/3' : (cur === 1 ? '2/3' : '1/3');
+    var wrap = 'background:var(--bg-main);border:1px solid var(--border-subtle);border-radius:10px;padding:8px 10px;';
+    var dot = '<span style="width:7px;height:7px;border-radius:50%;background:' + col + ';flex:none;"' + (cur === 1 ? ' class="qqq-route-pulse"' : '') + '></span>';
+    var badge = '<span style="font-size:10px;font-weight:800;padding:1px 7px;border-radius:999px;background:' + col + '1a;color:' + col + ';font-variant-numeric:tabular-nums;flex:none;">' + enNum(badgeText) + '</span>';
+
+    var pct = cur === 2 ? 100 : (cur === 1 ? 50 : 0);
+    var N = 22, H = N / 2;
+    var mkNode = function(posStyle, done, active, iconKey) {
+      var bg = done || active ? col : 'var(--bg-surface)';
+      var bdr = done || active ? col : 'var(--border-strong)';
+      var fg = done || active ? '#fff' : 'var(--text-muted)';
+      return '<span style="position:absolute;top:50%;' + posStyle + 'width:' + N + 'px;height:' + N + 'px;border-radius:50%;background:' + bg + ';border:1.5px solid ' + bdr + ';color:' + fg + ';display:flex;align-items:center;justify-content:center;z-index:1;"' + (active ? ' class="qqq-route-pulse"' : '') + '>' + _rtSvg(ROUTE_ICONS[iconKey], 12) + '</span>';
+    };
+    var html = '<div style="' + wrap + '">';
+    // Header line
+    html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px;">';
+    html += '<div style="display:flex;align-items:center;gap:6px;min-width:0;">' + dot;
+    html += '<span style="font-size:11px;font-weight:800;color:' + (fin ? col : 'var(--text-main)') + ';white-space:nowrap;">' + escHtml(headline) + '</span>';
+    if (subText) html += '<span style="font-size:10px;font-weight:600;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">· ' + subText + '</span>';
+    html += '</div>' + badge + '</div>';
+    // Progress track + 3 nodes
+    html += '<div style="position:relative;height:' + (N + 2) + 'px;">';
+    html += '<span style="position:absolute;top:50%;right:' + H + 'px;left:' + H + 'px;height:3px;transform:translateY(-50%);border-radius:999px;background:var(--border-strong);"></span>';
+    if (pct > 0) html += '<span style="position:absolute;top:50%;right:' + H + 'px;width:calc((100% - ' + N + 'px) * ' + (pct / 100) + ');height:3px;transform:translateY(-50%);border-radius:999px;background:' + col + ';"></span>';
+    html += mkNode('right:0;transform:translateY(-50%);', cur >= 1, cur === 0, cur >= 1 ? 'ok' : 'wh');
+    html += mkNode('right:50%;transform:translate(50%,-50%);', cur >= 2, cur === 1, cur >= 2 ? 'ok' : 'moto');
+    html += mkNode('left:0;transform:translateY(-50%);', cur >= 2, false, fin ? fin[2] : 'ok');
+    html += '</div>';
+    // Labels under nodes
+    html += '<div style="display:flex;align-items:center;justify-content:space-between;margin-top:4px;font-size:9.5px;font-weight:700;">';
+    html += '<span style="color:var(--text-main);">المخزن</span>';
+    html += '<span style="color:' + (cur >= 1 ? (cur === 1 ? BLUE : 'var(--text-main)') : 'var(--text-muted)') + ';">في الطريق</span>';
+    html += '<span style="color:' + (fin ? col : 'var(--text-muted)') + ';">' + escHtml(fin ? fin[0] : 'التسليم') + '</span>';
+    html += '</div></div>';
     if (!adminMode && rec.calls && rec.calls.n > 0) {
       html += '<div style="margin-top:6px;"><span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:rgba(14,165,233,.12);color:#0284c7;font-size:10px;font-weight:700;">' + icon('phone', 'w-3 h-3') + enNum(rec.calls.n) + ' محاولات اتصال</span></div>';
     }
@@ -193,7 +211,7 @@
     var followupSent = !!_followupsSent[sid];
     var phones = _extractPhones(s);
     var hasMulti = phones.length > 1;
-    var showAmt = ['تم', 'تم التسليم', 'تعديل سعر', 'شحن', 'استلم جزئي'].includes(st) && s['المدفوع'] != null && s['المدفوع'] !== '';
+    var showAmt = PAID_STATUSES.indexOf(normalizeStatusName(st)) !== -1 && s['المدفوع'] != null && s['المدفوع'] !== '';
     var dispAmt = showAmt ? s['المدفوع'] : (s['المبلغ'] || '0');
     var borderStyle = bdrColor ? 'border-t-2 ' + bdrColor : '';
     var statusStyle = '';
@@ -206,22 +224,22 @@
     var html = '<div class="bg-bg-surface rounded-xl p-2.5 sm:p-3 border border-border-subtle shadow-sm flex flex-col gap-1.5 relative overflow-hidden transition-all hover:border-border-strong duration-200 ' + borderStyle + '" data-shipment-id="' + sid + '">';
 
     html += '<div class="flex justify-between items-center gap-2"><div class="flex items-center gap-1 min-w-0">';
-    html += '<span class="flex items-center gap-0.5 shrink-0">';
-    // Admin shipments tab: copy lives only in the ⋮ menu (avoid the duplicate); other roles keep this button.
+    html += '<span class="flex items-center gap-1 shrink-0">';
+    // Admin shipments tab: copy lives only in the menu button (avoid duplicate); other roles keep this button.
     if (!isAdminShipTab) html += '<button data-action="copy" class="text-text-muted hover:text-text-main transition-colors p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer" title="نسخ التفاصيل">' + icon('copy', 'w-4 h-4') + '</button>';
-    if (Auth.user && _isAdm(Auth.user) && D.adminTab === 'shipments') html += '<button data-action="admin-menu" class="text-text-muted hover:text-text-main transition-colors p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer font-extrabold text-base leading-none" title="المزيد">⋮</button>';
+    if (Auth.user && _isAdm(Auth.user) && D.adminTab === 'shipments') html += '<button type="button" data-action="admin-menu" class="w-7 h-7 flex items-center justify-center rounded-lg border border-border-strong bg-bg-main text-text-muted hover:text-primary hover:border-primary/40 hover:bg-primary/10 transition-colors cursor-pointer shrink-0" title="خيارات الشحنة">' + icon('more-vertical', 'w-3.5 h-3.5') + '</button>';
     if (canFav) {
       var fav = !!_favs[sid];
       html += '<button data-action="fav" class="transition-colors p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer ' + (fav ? 'text-red-500' : 'text-text-muted hover:text-red-400') + '" title="' + (fav ? 'إزالة من المفضلة' : 'إضافة للمفضلة') + '">' + icon('heart', 'w-4 h-4') + '</button>';
     }
     html += '</span>';
     if (showFollowupBtn && !followupSent) {
-      html += '<button type="button" data-action="followup" class="bg-red-500/10 hover:bg-red-500/20 text-red-500 text-[11px] font-bold px-2 py-1 rounded-lg border border-red-500/25 cursor-pointer transition-colors">متابعة</button>';
+      html += '<button type="button" data-action="followup" class="bg-red-500/10 hover:bg-red-500/20 text-red-500 text-[11px] font-bold px-2 py-1 rounded-lg border border-red-500/25 cursor-pointer transition-colors">بحاجة الي متابعة</button>';
     } else if (showFollowupBtn && followupSent) {
       html += '<button type="button" data-action="' + (isFollowupFilter ? 'dismiss-followup' : 'followup') + '" class="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-500 text-[11px] font-bold px-2 py-1 rounded-lg border border-emerald-500/25 cursor-pointer transition-colors flex items-center gap-1" title="تم تأكيد إرسال رسالة المتابعة">' + icon('check', 'w-3 h-3') + ' تمت المتابعة</button>';
     }
     html += '</div>';
-    html += '<div class="text-left shrink-0 flex items-center gap-1.5"><span class="text-xs font-extrabold ' + txtColor + '" style="' + statusStyle + '">' + enNum(s['الحالة'] || '-') + '</span></div></div>';
+    html += '<div class="text-left shrink-0 flex items-center gap-1.5"><span class="text-xs font-extrabold ' + txtColor + '" style="' + statusStyle + '">' + enNum(getStatusLabel(s['الحالة']) || '-') + '</span></div></div>';
     if (String(s['سبب الحالة'] || '').trim()) html += '<div class="text-[11px] font-bold text-text-muted text-left -mt-1 mb-1.5 break-words" title="سبب الحالة">' + escHtml(String(s['سبب الحالة']).trim()) + '</div>';
 
     html += '<div class="space-y-1.5">';
@@ -244,9 +262,9 @@
     }
 
     if (canRoute) {
-      html += '<div class="pt-1.5 border-t border-border-subtle/70"><div data-route-line data-sid="' + escHtml(sid) + '"' + ((isAdminShipTab || isFollowerUser || (Auth.user && Auth.user.role === 'sender')) ? ' data-admin-route="1"' : '') + '></div></div>';
+      html += '<div class="pt-1.5 border-t border-border-subtle/70' + (D.actionsHidden ? ' hidden-actions' : '') + '"><div data-route-line data-sid="' + escHtml(sid) + '"' + ((isAdminShipTab || isFollowerUser || (Auth.user && Auth.user.role === 'sender')) ? ' data-admin-route="1"' : '') + '></div></div>';
     }
-    if (!canRoute || isAdminShipTab || isFollowerUser) html += '<div class="pt-1" data-call-line data-sid="' + escHtml(sid) + '"></div>';
+    if (!canRoute || isAdminShipTab || isFollowerUser) html += '<div class="pt-1' + (D.actionsHidden ? ' hidden-actions' : '') + '" data-call-line data-sid="' + escHtml(sid) + '"></div>';
     if (isMonitorRole) {
       html += '<div class="flex items-center gap-1.5 min-w-0 pt-1"><span class="text-primary shrink-0">' + icon('box', 'w-3.5 h-3.5') + '</span><span class="font-extrabold text-[10px] text-text-main truncate" title="المنتج">' + enNum(s['المنتج'] || '-') + '</span></div>';
       html += '<div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 pt-1.5 border-t border-border-subtle text-[11px]">';
@@ -264,11 +282,11 @@
     }
 
     if (!hideActs) {
-      html += '<div class="action-btns grid grid-cols-2 gap-1 pt-0.5">';
-      html += '<button data-action="done" class="min-h-[34px] bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-lg py-1.5 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors active:scale-95 cursor-pointer">' + icon('check', 'w-3.5 h-3.5') + ' تم</button>';
-      html += '<button data-action="price-edit" class="min-h-[34px] bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/20 text-purple-600 dark:text-purple-400 rounded-lg py-1.5 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors active:scale-95 cursor-pointer">' + icon('tag', 'w-3.5 h-3.5') + ' تعديل سعر</button>';
-      html += '<button data-action="postpone" class="min-h-[34px] bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/20 text-orange-600 dark:text-orange-400 rounded-lg py-1.5 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors active:scale-95 cursor-pointer">' + icon('clock', 'w-3.5 h-3.5') + ' مؤجل</button>';
-      html += '<button data-action="reject" class="min-h-[34px] bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-600 dark:text-red-400 rounded-lg py-1.5 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors active:scale-95 cursor-pointer">' + icon('x-circle', 'w-3.5 h-3.5') + ' الغاء</button>';
+      html += '<div class="action-btns grid grid-cols-2 gap-1 pt-0.5' + (D.actionsHidden ? ' hidden-actions' : '') + '">';
+      html += '<button data-action="done" class="min-h-[34px] bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-lg py-1.5 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors active:scale-95 cursor-pointer">' + icon('check', 'w-3.5 h-3.5') + ' ' + getStatusLabel('تم') + '</button>';
+      html += '<button data-action="price-edit" class="min-h-[34px] bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/20 text-purple-600 dark:text-purple-400 rounded-lg py-1.5 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors active:scale-95 cursor-pointer">' + icon('tag', 'w-3.5 h-3.5') + ' ' + getStatusLabel('تعديل سعر') + '</button>';
+      html += '<button data-action="postpone" class="min-h-[34px] bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/20 text-orange-600 dark:text-orange-400 rounded-lg py-1.5 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors active:scale-95 cursor-pointer">' + icon('clock', 'w-3.5 h-3.5') + ' ' + getStatusLabel('مؤجل') + '</button>';
+      html += '<button data-action="reject" class="min-h-[34px] bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-600 dark:text-red-400 rounded-lg py-1.5 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors active:scale-95 cursor-pointer">' + icon('x-circle', 'w-3.5 h-3.5') + ' ' + getStatusLabel('الغاء') + '</button>';
       html += '</div>';
     }
 
@@ -374,13 +392,20 @@
         var callArchBtnCls = callWantArch ? 'bg-red-500/10 border-red-500/40 text-red-500' : 'bg-primary/10 border-primary text-primary';
         h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 sm:p-4 shadow-sm mb-2.5">';
         h += '<div class="grid grid-cols-1 gap-1.5">';
-        h += _msHtml({ id: 'call-status-multi', icon: 'filter', allLabel: 'كل الحالات', plural: 'حالة', selected: _getCallStatuses(), options: ['قيد التوصيل', 'تم', 'تعديل سعر', 'شحن', 'مؤجل', 'الغاء', 'بحاجة لمتابعة'].map(function(v) { return { value: v, label: v }; }) });
+        h += _msHtml({ id: 'call-status-multi', icon: 'filter', allLabel: 'كل الحالات', plural: 'حالة', selected: _getCallStatuses(), options: ['قيد التوصيل', 'تم', 'تعديل سعر', 'شحن', 'مؤجل', 'الغاء', 'بحاجة لمتابعة'].map(function(v) { return { value: v, label: getStatusLabel(v) }; }) });
         h += '</div></div>';
-        if (!D.callDaily) {
+        var callSelDailies = _selectedDailyList();
+        if (!callSelDailies.length) {
+          if (window.CallTracker && typeof CallTracker.renderKpiStripHtml === 'function') {
+            h += '<div class="mb-2.5">' + CallTracker.renderKpiStripHtml([]) + '</div>';
+          }
           h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-8 text-center text-xs text-text-muted font-bold shadow-sm">اختر اليومية لعرض سجل المكالمات</div>';
           return h;
         }
         if (D.callLogsLoading) {
+          if (window.CallTracker && typeof CallTracker.renderKpiStripHtml === 'function') {
+            h += '<div class="mb-2.5">' + CallTracker.renderKpiStripHtml([]) + '</div>';
+          }
           h += '<div class="text-center py-8"><div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div><p class="text-xs text-text-muted">جاري تحميل سجل المكالمات...</p></div>';
           return h;
         }
@@ -389,7 +414,7 @@
           var sid = String(l.shipment_id || '').trim();
           var code = String(l.shipment_code || '').trim();
           var day = String(l.daily || '').trim() || idToDaily[sid] || codeToDaily[code] || '';
-          if (day !== D.callDaily) return false;
+          if (callSelDailies.indexOf(day) === -1) return false;
           var st = idToStatus[sid] || codeToStatus[code] || '';
           var _cs = _getCallStatuses();
           if (_cs.length && _cs.indexOf(st) === -1) return false;
@@ -411,7 +436,7 @@
     if (isFollower) Object.keys(D.followerSummary || {}).forEach(function(dn) { var sm = D.followerSummary[dn]; if (sm.active > 0) dailyActiveSet.add(dn); if (sm.archived > 0) dailyArchSet.add(dn); });
     var archivedDailiesSet = new Set();
     dailyArchSet.forEach(function(d) { if (!dailyActiveSet.has(d)) archivedDailiesSet.add(d); });
-    var allowedStatuses = new Set(['قيد التوصيل', 'تم', 'تعديل سعر', 'شحن', 'الغاء', 'مؤجل']);
+    var allowedStatuses = new Set(['قيد التوصيل'].concat(UNIFIED_STATUSES));
     var allDailySet = new Set();
     D.shipments.forEach(function(s) { var d = (s['اليومية'] || '').trim(); if (d) allDailySet.add(d); });
     if (isFollower) Object.keys(D.followerSummary || {}).forEach(function(dn) { allDailySet.add(dn); });
@@ -565,7 +590,7 @@
 
       var fsActive2 = D.filters.status === 'بحاجة لمتابعة';
       h += '<div data-follower-stat="followup" class="stat-card' + (fsActive2 ? ' stat-filter-active' : (animCls + ' border-border-subtle hover:border-amber-500/40')) + ' bg-bg-surface border rounded-xl px-2 py-1.5 shadow-sm cursor-pointer transition-all" style="' + (fsActive2 ? '--pulse-rgb:245,158,11;' : 'animation-delay:30ms;') + '">';
-      h += '<div class="flex items-center justify-between gap-1"><span class="text-[10px] font-bold text-text-muted truncate">متابعة</span><span class="text-sm font-black text-amber-600 dark:text-amber-400 tabular-nums">' + enNum(followerNeedsFollowup) + '</span></div></div>';
+      h += '<div class="flex items-center justify-between gap-1"><span class="text-[10px] font-bold text-text-muted truncate">' + getStatusLabel('بحاجة لمتابعة') + '</span><span class="text-sm font-black text-amber-600 dark:text-amber-400 tabular-nums">' + enNum(followerNeedsFollowup) + '</span></div></div>';
       h += '</div>';
 
       var gridStatuses = [
@@ -585,7 +610,7 @@
         var gsCls = 'stat-card' + (isAct ? ' stat-filter-active' : (animCls + ' hover:border-border-strong'));
         h += '<div data-grid-status="' + (gs.noRep ? 'noRep' : gs.key) + '" class="' + gsCls + ' bg-bg-surface border border-border-subtle rounded-lg px-1.5 py-1 text-center shadow-sm cursor-pointer transition-all" style="' + activeInline + '">';
         h += '<div class="flex items-center justify-center gap-1"><span class="stat-icon ' + gs.tc + '">' + icon(gs.iconName, 'w-3 h-3') + '</span><span class="text-xs font-black tabular-nums ' + gs.tc + '">' + (statusCounts[gs.key] || 0) + '</span></div>';
-        h += '<div class="text-[9px] font-bold text-text-muted truncate">' + gs.key + '</div></div>';
+        h += '<div class="text-[9px] font-bold text-text-muted truncate">' + (gs.noRep ? gs.key : getStatusLabel(gs.key)) + '</div></div>';
       });
       h += '</div>';
     } else {
@@ -593,14 +618,14 @@
       var statsItems = [
         { label: 'المدفوع', iconName: 'banknote', value: enNum(repPaid), tc: 'text-emerald-600 dark:text-emerald-400', ibg: 'bg-emerald-500/15' },
         { label: 'العمولة', iconName: 'coins', value: enNum(repComm), sub: enNum((statusCounts['تم'] || 0) + (statusCounts['تعديل سعر'] || 0) + (statusCounts['شحن'] || 0)), tc: 'text-amber-600 dark:text-amber-400', ibg: 'bg-amber-500/15' },
-        { label: 'التوريد', iconName: 'landmark', value: enNum(repRemittance), sub: enNum((statusCounts['قيد التوصيل'] || 0) + (statusCounts['الغاء'] || 0) + (statusCounts['مؤجل'] || 0) + (statusCounts['تعديل سعر'] || 0) + (statusCounts['شحن'] || 0)), subTitle: 'قيد التوصيل + الغاء + مؤجل + تعديل سعر + شحن', tc: 'text-sky-600 dark:text-sky-400', ibg: 'bg-sky-500/15' },
+        { label: 'التوريد', iconName: 'landmark', value: enNum(repRemittance), sub: enNum((statusCounts['قيد التوصيل'] || 0) + (statusCounts['الغاء'] || 0) + (statusCounts['مؤجل'] || 0) + (statusCounts['تعديل سعر'] || 0) + (statusCounts['شحن'] || 0)), subTitle: getStatusLabel('قيد التوصيل') + ' + ' + getStatusLabel('الغاء') + ' + ' + getStatusLabel('مؤجل') + ' + ' + getStatusLabel('تعديل سعر') + ' + ' + getStatusLabel('شحن'), tc: 'text-sky-600 dark:text-sky-400', ibg: 'bg-sky-500/15' },
         { label: 'الشحنات', iconName: 'package', value: enNum(dailyBase.length), tc: 'text-primary', ibg: 'bg-primary/15' },
       ];
       statsItems.forEach(function(item, stIdx) {
         h += '<div class="stat-card' + animCls + ' bg-bg-surface border border-border-subtle rounded-xl px-1.5 sm:px-2 py-1.5 shadow-sm hover:border-border-strong flex flex-col justify-between gap-0.5" style="animation-delay:' + (stIdx * 20) + 'ms">';
         h += '<div class="flex items-center justify-between gap-1"><span class="text-[10px] font-bold text-text-muted truncate">' + item.label + '</span><span class="w-5 h-5 rounded-md ' + item.ibg + ' flex items-center justify-center shrink-0"><span class="stat-icon ' + item.tc + '">' + icon(item.iconName, 'w-3 h-3') + '</span></span></div>';
         h += '<div class="text-xs sm:text-sm font-black tracking-tight tabular-nums leading-tight ' + item.tc + '">' + item.value + '</div>';
-        if (item.sub) h += '<div class="text-[10px] font-extrabold tabular-nums leading-tight ' + (item.subCls || 'text-emerald-600 dark:text-emerald-400') + '" title="' + (item.subTitle || 'تم + تعديل سعر + شحن') + '">' + item.sub + '</div>';
+        if (item.sub) h += '<div class="text-[10px] font-extrabold tabular-nums leading-tight ' + (item.subCls || 'text-emerald-600 dark:text-emerald-400') + '" title="' + (item.subTitle || (getStatusLabel('تم') + ' + ' + getStatusLabel('تعديل سعر') + ' + ' + getStatusLabel('شحن'))) + '">' + item.sub + '</div>';
         h += '</div>';
       });
       h += '</div>';
@@ -622,7 +647,7 @@
         var actStyle = isAct ? ('--pulse-rgb:' + sc.active + ';') : ('animation-delay:' + (60 + scIdx * 15) + 'ms;');
         var scCls = 'stat-card' + (isAct ? ' stat-filter-active' : (animCls + ' hover:border-border-strong'));
         h += '<div data-grid-status="' + sc.key + '" class="' + scCls + ' bg-bg-surface border border-border-subtle rounded-xl px-1.5 sm:px-2 py-1.5 shadow-sm cursor-pointer flex flex-col justify-between gap-0.5 transition-all" style="' + actStyle + '">';
-        h += '<div class="flex items-center justify-between gap-1"><span class="text-[10px] font-bold text-text-muted truncate">' + sc.key + '</span><span class="w-5 h-5 rounded-md ' + sc.ibg + ' flex items-center justify-center shrink-0"><span class="stat-icon ' + sc.tc + '">' + icon(sc.iconName, 'w-3 h-3') + '</span></span></div>';
+        h += '<div class="flex items-center justify-between gap-1"><span class="text-[10px] font-bold text-text-muted truncate">' + getStatusLabel(sc.key) + '</span><span class="w-5 h-5 rounded-md ' + sc.ibg + ' flex items-center justify-center shrink-0"><span class="stat-icon ' + sc.tc + '">' + icon(sc.iconName, 'w-3 h-3') + '</span></span></div>';
         h += '<div class="text-xs sm:text-sm font-black tracking-tight tabular-nums leading-tight ' + sc.tc + '">' + (statusCounts[sc.key] || 0) + '</div>';
         if (['تم', 'تعديل سعر', 'شحن'].indexOf(sc.key) >= 0) h += '<div class="text-[10px] font-extrabold tabular-nums leading-tight ' + sc.tc + '">' + enNum(paidByStatus[sc.key] || 0) + '</div>';
         h += '</div>';
@@ -657,7 +682,7 @@
     h += '<input type="text" data-filter-search value="' + escHtml(D.filters.search) + '" class="w-full bg-bg-main text-text-main border border-border-strong rounded-lg pr-8 pl-2.5 py-1.5 text-xs focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors text-right" placeholder="بحث بالاسم، الهاتف، الكود..." />';
     h += '</div>';
     h += (D.actionsHidden ? '<style>@keyframes qqqEyeBlink{0%,100%{background:transparent;color:inherit;transform:scale(1)}50%{background:#f59e0b;color:#fff;transform:scale(1.18)}}.qqq-eye-blink{animation:qqqEyeBlink .7s ease-in-out infinite;border-color:#f59e0b !important}</style>' : '');
-h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-main border border-border-strong rounded-lg hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer' + (D.actionsHidden ? ' qqq-eye-blink' : '') + '" title="' + (D.actionsHidden ? 'إظهار الأزرار' : 'إخفاء الأزرار') + '">' + (D.actionsHidden ? icon('eye', 'w-4 h-4') : icon('eye-off', 'w-4 h-4')) + '</button>';
+h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-main border border-border-strong rounded-lg hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer' + (D.actionsHidden ? ' qqq-eye-blink' : '') + '" title="' + (D.actionsHidden ? 'إظهار خط السير والأزرار وسجل المكالمات' : 'إخفاء خط السير والأزرار وسجل المكالمات') + '">' + (D.actionsHidden ? icon('eye', 'w-4 h-4') : icon('eye-off', 'w-4 h-4')) + '</button>';
     h += '</div>';
 
     h += '<div class="grid ' + (isFollower ? 'grid-cols-3' : 'grid-cols-2') + ' gap-1 sm:gap-1.5">';
@@ -753,31 +778,146 @@ h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-ma
     } catch (e) {}
   }
 
+  function _notifMeta(n) {
+    var id = n && n.id ? String(n.id) : '';
+    var title = n && n.title ? String(n.title) : '';
+    if (id.indexOf('pending-user-') === 0 || (n && n.adminTab === 'users')) {
+      return { icon: 'user-plus', label: 'طلب حساب', color: '#f59e0b', bg: 'rgba(245,158,11,0.14)', border: 'rgba(245,158,11,0.28)', actionLabel: 'مراجعة الطلب' };
+    }
+    if (title.indexOf('شحنة جديدة') !== -1) {
+      return { icon: 'package', label: 'شحنة جديدة', color: '#10b981', bg: 'rgba(16,185,129,0.14)', border: 'rgba(16,185,129,0.28)', actionLabel: '' };
+    }
+    if (title.indexOf('تم سحب') !== -1) {
+      return { icon: 'trash', label: 'سحب شحنة', color: '#ef4444', bg: 'rgba(239,68,68,0.14)', border: 'rgba(239,68,68,0.28)', actionLabel: '' };
+    }
+    if (title.indexOf('تحديث حالة') !== -1) {
+      return { icon: 'arrow-left-right', label: 'تحديث حالة', color: '#0ea5e9', bg: 'rgba(14,165,233,0.14)', border: 'rgba(14,165,233,0.28)', actionLabel: '' };
+    }
+    return { icon: 'bell', label: 'إشعار', color: '#64748b', bg: 'rgba(100,116,139,0.14)', border: 'rgba(100,116,139,0.28)', actionLabel: (n && n.adminTab) ? 'فتح القسم' : '' };
+  }
+
+  function _splitNotifDesc(desc) {
+    var s = desc ? String(desc) : '';
+    var idx = s.lastIndexOf(' • ');
+    if (idx !== -1) {
+      var tail = s.slice(idx + 3).trim();
+      if (/[0-9\u0660-\u0669]{1,2}:[0-9\u0660-\u0669]{2}/.test(tail)) {
+        return { text: enNum(s.slice(0, idx).trim()), time: enNum(tail) };
+      }
+    }
+    return { text: enNum(s), time: '' };
+  }
+
   function _renderNotifPanel() {
     var panel = document.getElementById('notif-panel');
     var badge = document.getElementById('notif-badge');
+    var bellBtn = document.getElementById('notif-btn');
     if (!panel) return;
-    var permOk = ('Notification' in window) && Notification.permission === 'granted';
-    var topBar = !permOk
-      ? '<div class="px-3 py-2 bg-primary/10 border-b border-border-subtle flex items-center justify-between gap-2"><span class="text-[11px] font-bold text-text-main">إشعارات خارج التطبيق</span><button type="button" id="notif-enable-os" class="px-2.5 py-1 rounded-lg bg-primary text-white text-[11px] font-bold cursor-pointer">تفعيل</button></div>'
-      : '';
     if (!D.notifSeen) D.notifSeen = {};
     var _nKey = function(n) { return n ? String(n.id || ((n.title || '') + '|' + (n.desc || ''))) : ''; };
-    if (D.notifications.length === 0) {
-      panel.innerHTML = topBar + '<div class="text-center py-6 text-text-muted text-sm">لا توجد إشعارات</div>';
+
+    // Calculate unread count before marking as seen
+    var unreadBefore = D.notifications.filter(function(n) { return !D.notifSeen[_nKey(n)]; }).length;
+    var permOk = ('Notification' in window) && Notification.permission === 'granted';
+    var isAdmin = !!(Auth.user && _isAdm(Auth.user));
+    var desktopWidth = (typeof window !== 'undefined' && window.innerWidth >= 640);
+    if (desktopWidth) {
+      panel.style.width = '380px';
+      panel.style.maxWidth = 'calc(100vw - 24px)';
     } else {
-      var h = topBar;
+      panel.style.width = 'auto';
+      panel.style.maxWidth = 'calc(100vw - 20px)';
+    }
+
+    var headerHtml = '<div class="px-3 py-2 border-b border-border-subtle flex items-center justify-between gap-2 shrink-0" style="background:var(--bg-surface);padding:10px 14px;">'
+      + '<div class="flex items-center gap-2 min-w-0">'
+      + '<span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style="background:rgba(14,165,233,0.12);color:#0ea5e9;border:1px solid rgba(14,165,233,0.22);">' + icon('bell', 'w-3.5 h-3.5') + '</span>'
+      + '<span class="text-sm font-extrabold text-text-main truncate">الإشعارات</span>'
+      + (unreadBefore > 0
+        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums shrink-0" style="background:rgba(14,165,233,0.15);color:#0ea5e9;">' + enNum(unreadBefore) + ' جديد</span>'
+        : '')
+      + '</div>'
+      + '<button type="button" id="notif-close-btn" class="w-7 h-7 rounded-lg flex items-center justify-center text-text-muted hover:text-text-main hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer shrink-0" title="إغلاق">' + icon('x', 'w-4 h-4') + '</button>'
+      + '</div>';
+
+    var osBanner = !permOk
+      ? '<div class="mx-3 mt-2 mb-1 p-2.5 rounded-xl flex items-center justify-between gap-2 shrink-0" style="background:rgba(14,165,233,0.09);border:1px solid rgba(14,165,233,0.22);">'
+        + '<div class="flex items-center gap-2 min-w-0">'
+        + '<span class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style="background:rgba(14,165,233,0.16);color:#0ea5e9;">' + icon('bell-ring', 'w-4 h-4') + '</span>'
+        + '<div class="min-w-0"><div class="text-[11px] font-extrabold text-text-main leading-tight">تفعيل تنبيهات الجهاز</div><div class="text-[10px] text-text-muted leading-tight mt-0.5">استلم التحديثات فور وصولها</div></div>'
+        + '</div>'
+        + '<button type="button" id="notif-enable-os" class="px-3 py-1.5 rounded-lg bg-primary text-white text-[11px] font-bold cursor-pointer shrink-0 shadow-sm hover:opacity-90 transition-opacity">تفعيل</button>'
+        + '</div>'
+      : '';
+
+    var bodyHtml = '';
+    if (D.notifications.length === 0) {
+      bodyHtml = '<div class="px-6 py-8 text-center flex flex-col items-center justify-center gap-2">'
+        + '<div class="w-12 h-12 rounded-2xl flex items-center justify-center mb-1" style="background:rgba(148,163,184,0.12);color:var(--text-muted);border:1px solid var(--border-subtle);">' + icon('bell', 'w-5 h-5') + '</div>'
+        + '<div class="text-sm font-extrabold text-text-main">لا توجد إشعارات جديدة</div>'
+        + '<div class="text-[11px] text-text-muted leading-relaxed" style="max-width:230px;">ستظهر هنا تحديثات الشحنات والتنبيهات المهمة فور حدوثها.</div>'
+        + '</div>';
+    } else {
+      bodyHtml = '<div class="qqq-notif-list">';
       D.notifications.forEach(function(n) {
-        var clickable = n && n.adminTab;
+        if (!n) return;
+        var clickable = !!n.adminTab;
         var isUnread = !D.notifSeen[_nKey(n)];
-        var stateCls = isUnread
-          ? ' bg-primary/10 dark:bg-primary/20 border-s-4 border-s-primary'
-          : ' bg-white dark:bg-bg-surface border-s-4 border-s-transparent';
-        var dot = isUnread ? '<span class="inline-block w-2 h-2 rounded-full bg-primary align-middle ms-1.5"></span>' : '';
-        var titleCls = isUnread ? 'text-sm font-bold text-text-main' : 'text-sm font-semibold text-text-main opacity-80';
-        h += '<div' + (clickable ? ' data-notif-admin-tab="' + escHtml(n.adminTab) + '"' : '') + ' class="px-4 py-3 border-b border-border-subtle last:border-b-0 transition-colors' + stateCls + (clickable ? ' cursor-pointer hover:brightness-95 dark:hover:brightness-110' : '') + '"><div class="' + titleCls + ' break-words">' + escHtml(n.title) + dot + '</div><div class="text-xs text-text-muted mt-0.5 break-words">' + escHtml(n.desc) + '</div></div>';
+        var meta = _notifMeta(n);
+        var parts = _splitNotifDesc(n.desc);
+        var itemCls = 'qqq-notif-item' + (isUnread ? ' qqq-notif-item--unread' : '') + (clickable ? ' qqq-notif-item--clickable' : '');
+        var titleCls = isUnread ? 'text-xs font-extrabold text-text-main' : 'text-xs font-bold text-text-main opacity-85';
+        bodyHtml += '<div' + (clickable ? ' data-notif-admin-tab="' + escHtml(n.adminTab) + '"' : '') + ' class="' + itemCls + '">';
+        bodyHtml += '<span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5" style="background:' + meta.bg + ';color:' + meta.color + ';border:1px solid ' + meta.border + ';">' + icon(meta.icon, 'w-4 h-4') + '</span>';
+        bodyHtml += '<div class="flex-1 min-w-0">';
+        bodyHtml += '<div class="flex items-center justify-between gap-2 mb-0.5">';
+        bodyHtml += '<span class="text-[10px] font-extrabold" style="color:' + meta.color + ';">' + escHtml(meta.label) + (isUnread ? '<span class="inline-block w-1.5 h-1.5 rounded-full ms-1.5 align-middle" style="background:#0ea5e9;"></span>' : '') + '</span>';
+        if (parts.time) {
+          bodyHtml += '<span class="inline-flex items-center gap-1 text-[10px] text-text-muted tabular-nums shrink-0">' + icon('clock', 'w-2.5 h-2.5') + escHtml(parts.time) + '</span>';
+        }
+        bodyHtml += '</div>';
+        bodyHtml += '<div class="' + titleCls + ' leading-snug break-words" style="font-size:12.5px;">' + escHtml(enNum(n.title || '')) + '</div>';
+        if (parts.text) {
+          bodyHtml += '<div class="text-[11px] text-text-muted leading-relaxed mt-0.5 break-words">' + escHtml(parts.text) + '</div>';
+        }
+        if (clickable && meta.actionLabel) {
+          bodyHtml += '<div class="inline-flex items-center gap-1 text-[10px] font-bold mt-1.5" style="color:#0ea5e9;"><span>' + escHtml(meta.actionLabel) + '</span>' + icon('chevron-left', 'w-3 h-3') + '</div>';
+        }
+        bodyHtml += '</div>';
+        bodyHtml += '</div>';
       });
-      panel.innerHTML = h;
+      bodyHtml += '</div>';
+    }
+
+    var footerHtml = '';
+    if (D.notifications.length > 0) {
+      footerHtml = '<div class="px-3 py-2 border-t border-border-subtle flex items-center justify-between gap-2 shrink-0" style="background:var(--bg-main);padding:8px 14px;">'
+        + '<span class="text-[10px] font-bold text-text-muted tabular-nums">الإجمالي: ' + enNum(D.notifications.length) + '</span>'
+        + (!isAdmin
+          ? '<button type="button" id="notif-clear-all" class="inline-flex items-center gap-1 text-[10px] font-bold text-red-500 hover:bg-red-500/10 px-2 py-1 rounded-lg transition-colors cursor-pointer">' + icon('trash', 'w-3 h-3') + '<span>مسح السجل</span></button>'
+          : '<span class="text-[10px] text-text-muted">آخر التنبيهات</span>')
+        + '</div>';
+    }
+
+    panel.innerHTML = headerHtml + osBanner + bodyHtml + footerHtml;
+
+    var closeBtn = document.getElementById('notif-close-btn');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        D.notifOpen = false;
+        _renderNotifPanel();
+      });
+    }
+    var clearBtn = document.getElementById('notif-clear-all');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        D.notifications = [];
+        D.notifSeen = {};
+        _saveNotifHistory();
+        _renderNotifPanel();
+      });
     }
     panel.querySelectorAll('[data-notif-admin-tab]').forEach(function(el) {
       el.addEventListener('click', function(e) {
@@ -804,13 +944,17 @@ h += '<button type="button" data-toggle-actions class="w-8 h-8 shrink-0 bg-bg-ma
     var unread = D.notifications.filter(function(n) { return !D.notifSeen[_nKey(n)]; }).length;
     if (badge) {
       if (unread > 0) {
-        badge.textContent = unread > 99 ? '99+' : unread;
+        badge.textContent = unread > 99 ? '99+' : enNum(unread);
         badge.classList.remove('hidden');
         badge.classList.add('flex');
       } else {
         badge.classList.add('hidden');
         badge.classList.remove('flex');
       }
+    }
+    if (bellBtn) {
+      var bellSvg = bellBtn.querySelector('svg');
+      if (bellSvg) bellSvg.classList.toggle('qqq-bell-swing', unread > 0);
     }
   }
 

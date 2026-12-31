@@ -645,6 +645,28 @@
       return l.status_flag;
     },
 
+    renderKpiStripHtml: function (logs) {
+      var allLogs = Array.isArray(logs) ? logs : [];
+      var thr = CallTracker.getAnswerThreshold();
+      var totalCalls = allLogs.filter(function (l) { return l.channel === 'call'; }).length;
+      var verifiedCalls = allLogs.filter(function (l) { return CallTracker.flagOf(l, thr) === 'verified'; }).length;
+      var suspiciousCalls = allLogs.filter(function (l) { return CallTracker.flagOf(l, thr) === 'suspicious'; }).length;
+      var waCount = allLogs.filter(function (l) { return l.channel === 'whatsapp'; }).length;
+      var curFlag = (CallTracker.filters && CallTracker.filters.flag) || 'all';
+      var kpiCard = function (label, key, val, tc, ibg, ic, accentHex) {
+        var act = curFlag === key;
+        var st = act ? ' style="border-color:' + accentHex + ';box-shadow:0 0 0 2px rgba(14,165,233,0.28);"' : '';
+        return '<button type="button" data-calllog-kpi="' + key + '" class="bg-bg-surface border border-border-subtle rounded-xl p-2.5 flex items-center justify-between gap-2 text-start cursor-pointer transition-all hover:brightness-95 dark:hover:brightness-110"' + st + '><div class="min-w-0"><span class="text-[11px] text-text-muted font-bold block leading-tight">' + label + '</span><span class="text-base font-black ' + tc + ' tabular-nums">' + enNum(val) + '</span></div><span class="w-7 h-7 rounded-lg ' + ibg + ' ' + tc + ' flex items-center justify-center shrink-0">' + icon(ic, 'w-3.5 h-3.5') + '</span></button>';
+      };
+      var s = '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">';
+      s += kpiCard('إجمالي الاتصالات', 'all', totalCalls, 'text-primary', 'bg-primary/15', 'phone', '#0ea5e9');
+      s += kpiCard('مكالمات فعلية', 'verified', verifiedCalls, 'text-emerald-500', 'bg-emerald-500/15', 'check-circle', '#10b981');
+      s += kpiCard('ارتداد سريع (مشبوه)', 'suspicious', suspiciousCalls, 'text-red-500', 'bg-red-500/15', 'alert-triangle', '#ef4444');
+      s += kpiCard('واتساب', 'whatsapp_opened', waCount, 'text-green-500', 'bg-green-500/15', 'message-circle', '#22c55e');
+      s += '</div>';
+      return s;
+    },
+
     renderLogsPanelHtml: function (logs, opts) {
       opts = opts || {};
       var allLogs = Array.isArray(logs) ? logs : [];
@@ -669,11 +691,6 @@
         return true;
       });
 
-      var totalCalls = allLogs.filter(function (l) { return l.channel === 'call'; }).length;
-      var verifiedCalls = allLogs.filter(function (l) { return CallTracker.flagOf(l, thr) === 'verified'; }).length;
-      var suspiciousCalls = allLogs.filter(function (l) { return CallTracker.flagOf(l, thr) === 'suspicious'; }).length;
-      var waCount = allLogs.filter(function (l) { return l.channel === 'whatsapp'; }).length;
-
       var h = '<div class="space-y-3">';
       if (this.tableMissing && Auth.user && Auth.user.role === 'admin') {
         h += '<div class="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300 text-xs flex items-start gap-2">' + icon('alert-triangle', 'w-4 h-4 shrink-0 mt-0.5') + '<div><b>ملاحظة الإعداد:</b> يتم الحفظ محلياً الآن. لتخزين سجل المكالمات ومواقع المناديب مركزياً في Supabase، شغّل ملف <code class="font-mono">supabase/tracking_and_logs.sql</code> في SQL Editor.</div></div>';
@@ -690,13 +707,7 @@
       }
 
       // Compact KPI strip
-      var kpiCard = function (label, key, val, tc, ibg, ic) { var act = CallTracker.filters.flag === key; return '<button type="button" data-calllog-kpi="' + key + '" class="bg-bg-surface border ' + (act ? 'border-primary ring-2 ring-primary/40' : 'border-border-subtle') + ' rounded-xl p-2.5 flex items-center justify-between text-start cursor-pointer transition-all"><div><span class="text-[11px] text-text-muted font-bold block">' + label + '</span><span class="text-base font-black ' + tc + ' tabular-nums">' + val + '</span></div><span class="w-7 h-7 rounded-lg ' + ibg + ' ' + tc + ' flex items-center justify-center">' + icon(ic, 'w-3.5 h-3.5') + '</span></button>'; };
-      h += '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">';
-      h += '<div class="bg-bg-surface border border-border-subtle rounded-xl p-2.5 flex items-center justify-between"><div><span class="text-[11px] text-text-muted font-bold block">إجمالي الاتصالات</span><span class="text-base font-black text-primary tabular-nums">' + enNum(totalCalls) + '</span></div><span class="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">' + icon('phone', 'w-3.5 h-3.5') + '</span></div>';
-      h += kpiCard('مكالمات فعلية', 'verified', enNum(verifiedCalls), 'text-emerald-500', 'bg-emerald-500/15', 'check-circle');
-      h += kpiCard('ارتداد سريع (مشبوه)', 'suspicious', enNum(suspiciousCalls), 'text-red-500', 'bg-red-500/15', 'alert-triangle');
-      h += kpiCard('واتساب', 'whatsapp_opened', enNum(waCount), 'text-green-500', 'bg-green-500/15', 'message-circle');
-      h += '</div>';
+      h += CallTracker.renderKpiStripHtml(allLogs);
 
       // Filters
       h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 space-y-2">';
@@ -1200,11 +1211,117 @@
     _map: null,
     _markers: [],
     _polyline: null,
+    _polylineGlow: null,
+    _lastBounds: null,
+    _statusFilter: 'all',
+    _searchQuery: '',
+    _layerMode: (function () { try { return localStorage.getItem('gps_layer_mode') === 'sat' ? 'sat' : 'auto'; } catch (e) { return 'auto'; } })(),
+    _expanded: false,
     selectedRep: 'الكل',
     selectedDay: '',
     _calMonth: '',
     _calOpen: false,
     locationsCache: [],
+
+    _repStatusOf: function (latest) {
+      var ageMin = Math.max(0, Math.floor((Date.now() - new Date((latest && latest.recorded_at) || 0).getTime()) / 60000));
+      if (ageMin < 10) return { key: 'live', label: 'نشط الآن', color: '#10b981', softBg: 'rgba(16,185,129,0.14)', border: 'rgba(16,185,129,0.35)', ageMin: ageMin };
+      if (ageMin < 60) return { key: 'recent', label: 'منذ ' + enNum(ageMin) + ' د', color: '#f59e0b', softBg: 'rgba(245,158,11,0.14)', border: 'rgba(245,158,11,0.35)', ageMin: ageMin };
+      return { key: 'offline', label: 'غير متصل', color: '#64748b', softBg: 'rgba(100,116,139,0.14)', border: 'rgba(100,116,139,0.3)', ageMin: ageMin };
+    },
+
+    _haversineKm: function (lat1, lng1, lat2, lng2) {
+      var R = 6371;
+      var toRad = function (d) { return (d * Math.PI) / 180; };
+      var dLat = toRad(lat2 - lat1);
+      var dLng = toRad(lng2 - lng1);
+      var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    },
+
+    _fmtClockTime: function (isoStr) {
+      if (!isoStr) return '';
+      var d = new Date(isoStr);
+      if (isNaN(d.getTime())) return '';
+      try {
+        return enNum(d.toLocaleTimeString('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit' }));
+      } catch (e) {
+        return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      }
+    },
+
+    _calcRouteStats: function (pts) {
+      var list = (pts || []).slice().reverse();
+      var valid = list.filter(function (p) { return !isNaN(Number(p.lat)) && !isNaN(Number(p.lng)); });
+      var dist = 0;
+      for (var i = 1; i < valid.length; i++) {
+        dist += this._haversineKm(Number(valid[i - 1].lat), Number(valid[i - 1].lng), Number(valid[i].lat), Number(valid[i].lng));
+      }
+      var startAt = valid.length ? valid[0].recorded_at : null;
+      var endAt = valid.length ? valid[valid.length - 1].recorded_at : null;
+      var durText = '';
+      if (startAt && endAt) {
+        var mins = Math.max(0, Math.round((new Date(endAt).getTime() - new Date(startAt).getTime()) / 60000));
+        if (mins >= 60) durText = enNum(Math.floor(mins / 60)) + 'س ' + enNum(mins % 60) + 'د';
+        else durText = enNum(mins) + 'د';
+      }
+      return {
+        distanceKm: dist,
+        count: valid.length,
+        startTime: this._fmtClockTime(startAt),
+        endTime: this._fmtClockTime(endAt),
+        durationText: durText
+      };
+    },
+
+    _setExpanded: function (flag) {
+      this._expanded = !!flag;
+      var card = document.getElementById('admin-gps-map-card');
+      if (card) card.classList.toggle('qqq-gps-expanded', this._expanded);
+      var btn = document.querySelector('[data-gps-expand]');
+      if (btn) {
+        btn.title = this._expanded ? 'تصغير الخريطة' : 'توسيع الخريطة';
+        btn.setAttribute('aria-pressed', this._expanded ? 'true' : 'false');
+        btn.innerHTML = this._expanded ? icon('x', 'w-4 h-4') : icon('external-link', 'w-4 h-4');
+      }
+      document.body.style.overflow = this._expanded ? 'hidden' : '';
+      var self = this;
+      setTimeout(function () { if (self._map) self._map.invalidateSize(); }, 90);
+    },
+
+    _applyTileLayer: function () {
+      if (!this._map || !window.L) return;
+      var L = window.L;
+      var isDark = document.documentElement.classList.contains('dark');
+      this._darkNow = isDark;
+      try { if (this._tileLayer) this._map.removeLayer(this._tileLayer); } catch (e) {}
+      if (this._layerMode === 'sat') {
+        this._tileLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+          maxZoom: 19,
+          attribution: 'Tiles &copy; Esri'
+        }).addTo(this._map);
+      } else if (isDark) {
+        this._tileLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+          subdomains: 'abcd',
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap &copy; CARTO'
+        }).addTo(this._map);
+      } else {
+        this._tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap'
+        }).addTo(this._map);
+      }
+      var layerBtn = document.querySelector('[data-gps-layer-toggle]');
+      if (layerBtn) {
+        layerBtn.title = this._layerMode === 'sat' ? 'عرض الخريطة العادية' : 'عرض القمر الصناعي';
+        layerBtn.innerHTML = this._layerMode === 'sat' ? icon('map', 'w-4 h-4') : icon('compass', 'w-4 h-4');
+        layerBtn.style.background = this._layerMode === 'sat' ? '#0ea5e9' : 'var(--bg-surface)';
+        layerBtn.style.color = this._layerMode === 'sat' ? '#fff' : 'var(--text-main)';
+      }
+    },
 
     _getRepDayGroups: function (pts) {
       var daysMap = {};
@@ -1414,11 +1531,94 @@
         });
       }
       this._bindCalendarInnerEvents(rerenderFn);
+
       var delBtn = document.querySelector('[data-gps-delete-rep]');
       if (delBtn) {
         delBtn.addEventListener('click', function () {
           self.deleteRepLocations(self.selectedRep, rerenderFn);
         });
+      }
+
+      var allBtn = document.querySelector('[data-gps-show-all]');
+      if (allBtn) {
+        allBtn.addEventListener('click', function () {
+          if (self._expanded) self._setExpanded(false);
+          self.selectedRep = 'الكل';
+          self.selectedDay = '';
+          self._calMonth = '';
+          self._calOpen = false;
+          if (typeof rerenderFn === 'function') rerenderFn();
+        });
+      }
+
+      document.querySelectorAll('[data-gps-status-filter]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var key = this.getAttribute('data-gps-status-filter') || 'all';
+          self._statusFilter = (self._statusFilter === key && key !== 'all') ? 'all' : key;
+          self.selectedRep = 'الكل';
+          if (typeof rerenderFn === 'function') rerenderFn();
+        });
+      });
+
+      document.querySelectorAll('[data-gps-day-step]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var dir = Number(this.getAttribute('data-gps-day-step')) || 0;
+          var repPts = (self.locationsCache || []).filter(function (pt) { return (pt.rep_name || 'مندوب') === self.selectedRep; });
+          var grouped = self._getRepDayGroups(repPts);
+          var desc = grouped.daysDesc || [];
+          var idx = desc.indexOf(self.selectedDay);
+          if (idx === -1) return;
+          // desc is newest-first: -1 (older) => idx + 1, +1 (newer) => idx - 1
+          var nextIdx = dir < 0 ? idx + 1 : idx - 1;
+          if (nextIdx >= 0 && nextIdx < desc.length) {
+            self.selectedDay = desc[nextIdx];
+            self._calMonth = self.selectedDay.slice(0, 7);
+            self._calOpen = false;
+            if (typeof rerenderFn === 'function') rerenderFn();
+          }
+        });
+      });
+
+      var searchInp = document.querySelector('[data-gps-search]');
+      if (searchInp) {
+        searchInp.addEventListener('input', function () {
+          self._searchQuery = String(this.value || '');
+          var q = self._searchQuery.trim().toLowerCase();
+          document.querySelectorAll('[data-gps-rep-card]').forEach(function (card) {
+            var nm = String(card.getAttribute('data-gps-rep-card') || '').toLowerCase();
+            card.style.display = (!q || nm.indexOf(q) !== -1) ? '' : 'none';
+          });
+        });
+      }
+
+      var fitBtn = document.querySelector('[data-gps-fit]');
+      if (fitBtn) {
+        fitBtn.addEventListener('click', function () {
+          if (!self._map || !self._lastBounds || !self._lastBounds.length || !window.L) return;
+          if (self._lastBounds.length === 1) self._map.setView(self._lastBounds[0], 15, { animate: true });
+          else self._map.fitBounds(window.L.latLngBounds(self._lastBounds), { padding: [44, 44], maxZoom: 16, animate: true });
+        });
+      }
+
+      var layerBtn = document.querySelector('[data-gps-layer-toggle]');
+      if (layerBtn) {
+        layerBtn.addEventListener('click', function () {
+          self._layerMode = self._layerMode === 'sat' ? 'auto' : 'sat';
+          try { localStorage.setItem('gps_layer_mode', self._layerMode); } catch (e) {}
+          self._applyTileLayer();
+        });
+      }
+
+      var expandBtn = document.querySelector('[data-gps-expand]');
+      if (expandBtn) {
+        expandBtn.addEventListener('click', function () {
+          self._setExpanded(!self._expanded);
+        });
+      }
+      if (this._expanded) {
+        this._setExpanded(true);
+      } else {
+        document.body.style.overflow = '';
       }
     },
 
@@ -1461,6 +1661,7 @@
     },
 
     renderAdminGpsSectionHtml: function (locations) {
+      var self = this;
       var locs = Array.isArray(locations) ? locations : this.locationsCache;
       var byRep = {};
       locs.forEach(function (pt) {
@@ -1468,86 +1669,197 @@
         if (!byRep[rn]) byRep[rn] = [];
         byRep[rn].push(pt);
       });
-      var repNames = Object.keys(byRep).sort();
+      var allRepNames = Object.keys(byRep);
+
+      var counts = { all: allRepNames.length, live: 0, recent: 0, offline: 0 };
+      var repMeta = {};
+      allRepNames.forEach(function (rn) {
+        var st = self._repStatusOf(byRep[rn][0]);
+        repMeta[rn] = st;
+        counts[st.key]++;
+      });
+
+      // Sort: live first, then recent, then offline, then by most recent update
+      allRepNames.sort(function (a, b) {
+        var rank = { live: 0, recent: 1, offline: 2 };
+        var ra = rank[repMeta[a].key], rb = rank[repMeta[b].key];
+        if (ra !== rb) return ra - rb;
+        return new Date(byRep[b][0].recorded_at || 0).getTime() - new Date(byRep[a][0].recorded_at || 0).getTime();
+      });
+
+      var filterKey = this._statusFilter || 'all';
+      var visibleReps = filterKey === 'all' ? allRepNames : allRepNames.filter(function (rn) { return repMeta[rn].key === filterKey; });
+      if (this.selectedRep !== 'الكل' && !byRep[this.selectedRep]) this.selectedRep = 'الكل';
 
       var selectedGrouped = null;
+      var selectedStats = null;
       if (this.selectedRep !== 'الكل') {
         selectedGrouped = this._getRepDayGroups(byRep[this.selectedRep] || []);
         this._resolveSelectedDay(selectedGrouped.daysDesc);
+        var dayPts = this.selectedDay ? (selectedGrouped.daysMap[this.selectedDay] || []) : [];
+        selectedStats = this._calcRouteStats(dayPts);
       }
 
-      var h = '<div class="space-y-4">';
-      h += '<div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-border-subtle pb-3 gap-2">';
-      h += '<div><h2 class="text-lg font-bold text-text-main flex items-center gap-2">' + icon('compass', 'w-5 h-5 text-primary') + ' تتبع تحركات المناديب (GPS)</h2></div>';
-      h += '<div class="flex items-center gap-2">';
+      var h = '<div class="space-y-3">';
+
+      // Top Header Bar
+      h += '<div class="flex items-center justify-between gap-2">';
+      h += '<h2 class="text-base sm:text-lg font-extrabold text-text-main flex items-center gap-2 min-w-0">' + icon('compass', 'w-5 h-5 text-primary shrink-0') + '<span class="truncate">تتبع المناديب (GPS)</span></h2>';
+      h += '<div class="flex items-center gap-1.5 shrink-0">';
+      if (this.selectedRep !== 'الكل') {
+        h += '<button type="button" data-gps-show-all class="px-2.5 py-1.5 rounded-xl bg-bg-surface border border-border-strong text-text-main text-xs font-bold cursor-pointer hover:border-primary/40 transition-colors">عرض الكل</button>';
+      }
+      h += '<button type="button" data-gps-refresh class="px-2.5 py-1.5 rounded-xl bg-primary/10 hover:bg-primary/20 border border-primary/30 text-primary text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors">' + icon('refresh-cw', 'w-3.5 h-3.5') + '<span>تحديث</span></button>';
+      h += '</div></div>';
+
+      // KPI Status Filter Cards (2x2 mobile, 4 cols desktop)
+      var kpis = [
+        { key: 'all', label: 'الكل', val: counts.all, col: '#0ea5e9', bg: 'rgba(14,165,233,0.12)', bdr: 'rgba(14,165,233,0.45)', ic: 'users' },
+        { key: 'live', label: 'نشط الآن', val: counts.live, col: '#10b981', bg: 'rgba(16,185,129,0.12)', bdr: 'rgba(16,185,129,0.45)', ic: 'radio' },
+        { key: 'recent', label: 'منذ فترة', val: counts.recent, col: '#f59e0b', bg: 'rgba(245,158,11,0.12)', bdr: 'rgba(245,158,11,0.45)', ic: 'clock' },
+        { key: 'offline', label: 'غير متصل', val: counts.offline, col: '#64748b', bg: 'rgba(100,116,139,0.12)', bdr: 'rgba(100,116,139,0.45)', ic: 'map-pin' }
+      ];
+      h += '<div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2">';
+      kpis.forEach(function (k) {
+        var isAct = (self.selectedRep === 'الكل' && filterKey === k.key);
+        h += '<button type="button" data-gps-status-filter="' + k.key + '" class="stat-card text-right rounded-xl px-2.5 py-2 border cursor-pointer transition-all flex items-center justify-between gap-2" style="background:' + (isAct ? k.bg : 'var(--bg-surface)') + ';border-color:' + (isAct ? k.bdr : 'var(--border-subtle)') + ';">';
+        h += '<div class="min-w-0">';
+        h += '<div class="text-[10px] font-bold text-text-muted flex items-center gap-1">' + (k.key === 'live' && k.val > 0 ? '<span style="width:6px;height:6px;border-radius:50%;background:#10b981;display:inline-block;"></span>' : '') + '<span>' + k.label + '</span></div>';
+        h += '<div class="text-base font-black tabular-nums leading-tight" style="color:' + k.col + ';">' + enNum(k.val) + '</div>';
+        h += '</div>';
+        h += '<span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style="background:' + k.bg + ';color:' + k.col + ';">' + icon(k.ic, 'w-3.5 h-3.5') + '</span>';
+        h += '</button>';
+      });
+      h += '</div>';
+
+      // Courier Selector + Selected Rep Day Stepper Bar
+      h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-2.5 space-y-2.5 shadow-sm">';
+      h += '<div class="flex flex-col sm:flex-row sm:items-center gap-2">';
+      h += '<div class="flex-1 min-w-0">';
       h += _renderCustomSelect({
         id: 'gps-rep',
         label: 'المندوب',
         placeholder: 'جميع المناديب',
         iconName: 'user',
         value: this.selectedRep || 'الكل',
-        variant: 'filter',
+        variant: 'field',
         compact: true,
-        emptyOption: { value: 'الكل', label: 'جميع المناديب (' + repNames.length + ')' },
-        options: repNames.map(function (rn) { return { value: rn, label: rn, count: byRep[rn].length }; }),
+        emptyOption: { value: 'الكل', label: 'جميع المناديب (' + enNum(allRepNames.length) + ')' },
+        options: allRepNames.map(function (rn) { return { value: rn, label: rn + (repMeta[rn].key === 'live' ? ' • نشط' : ''), count: byRep[rn].length }; }),
         searchPlaceholder: 'ابحث عن المندوب...'
       });
-      h += '</div></div>';
-
+      h += '</div>';
 
       if (this.selectedRep !== 'الكل' && selectedGrouped) {
-        var dayPtsCount = this.selectedDay ? ((selectedGrouped.daysMap[this.selectedDay] || []).length) : 0;
-        h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 space-y-2.5">';
-        h += '<div class="flex flex-wrap items-center justify-between gap-2">';
-        h += '<button type="button" data-gps-date-toggle class="bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 border border-border-strong rounded-xl px-3 py-2 text-xs font-bold text-text-main flex items-center gap-2 cursor-pointer">';
-        h += icon('calendar', 'w-4 h-4 text-primary shrink-0');
-        h += '<span class="tabular-nums">' + (this.selectedDay ? ('مسار يوم: ' + escHtml(this.selectedDay) + ' (' + enNum(dayPtsCount) + ' نقطة)') : 'لا توجد مسارات مسجلة لهذا المندوب') + '</span>';
-        h += '<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">' + enNum(selectedGrouped.daysDesc.length) + ' يوم</span>';
-        h += icon('chevron-down', 'w-3.5 h-3.5 text-text-muted shrink-0');
+        var dIdx = selectedGrouped.daysDesc.indexOf(this.selectedDay);
+        var hasOlder = dIdx !== -1 && dIdx < selectedGrouped.daysDesc.length - 1;
+        var hasNewer = dIdx > 0;
+        h += '<div class="flex items-center gap-1 shrink-0">';
+        h += '<button type="button" data-gps-day-step="-1" ' + (hasOlder ? '' : 'disabled') + ' class="h-9 px-2 rounded-xl border border-border-strong bg-bg-main text-text-main flex items-center justify-center cursor-pointer' + (hasOlder ? '' : ' opacity-35 cursor-not-allowed') + '" title="اليوم السابق">' + icon('arrow-right', 'w-4 h-4') + '</button>';
+        h += '<button type="button" data-gps-date-toggle class="flex-1 sm:flex-none h-9 bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 border border-border-strong rounded-xl px-2.5 text-xs font-bold text-text-main flex items-center justify-center gap-1.5 cursor-pointer">';
+        h += icon('calendar', 'w-3.5 h-3.5 text-primary shrink-0');
+        h += '<span class="tabular-nums">' + (this.selectedDay ? escHtml(this.selectedDay) : 'بدون أيام') + '</span>';
+        h += '<span class="text-[10px] px-1.5 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 tabular-nums">' + enNum(selectedGrouped.daysDesc.length) + '</span>';
         h += '</button>';
+        h += '<button type="button" data-gps-day-step="1" ' + (hasNewer ? '' : 'disabled') + ' class="h-9 px-2 rounded-xl border border-border-strong bg-bg-main text-text-main flex items-center justify-center cursor-pointer' + (hasNewer ? '' : ' opacity-35 cursor-not-allowed') + '" title="اليوم التالي" style="transform:scaleX(-1);">' + icon('arrow-right', 'w-4 h-4') + '</button>';
         if (_isAdminOnlyDelete()) {
-          h += '<button type="button" data-gps-delete-rep class="px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-500 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0">' + icon('trash', 'w-3.5 h-3.5') + '<span>حذف سجل مسارات المندوب</span></button>';
+          h += '<button type="button" data-gps-delete-rep class="h-9 px-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-500 text-xs font-bold flex items-center justify-center cursor-pointer shrink-0" title="حذف سجل مسارات المندوب">' + icon('trash', 'w-4 h-4') + '</button>';
         }
         h += '</div>';
+      }
+      h += '</div>';
+
+      if (this.selectedRep !== 'الكل' && selectedStats) {
+        h += '<div class="grid grid-cols-3 gap-1.5 pt-2 border-t border-border-subtle text-center">';
+        h += '<div class="rounded-xl py-1.5 px-2 bg-bg-main border border-border-subtle"><div class="text-[9.5px] font-bold text-text-muted">المسافة</div><div class="text-xs font-black text-primary tabular-nums">' + enNum(selectedStats.distanceKm.toFixed(1)) + ' km</div></div>';
+        h += '<div class="rounded-xl py-1.5 px-2 bg-bg-main border border-border-subtle"><div class="text-[9.5px] font-bold text-text-muted">النقاط</div><div class="text-xs font-black text-emerald-500 tabular-nums">' + enNum(selectedStats.count) + '</div></div>';
+        h += '<div class="rounded-xl py-1.5 px-2 bg-bg-main border border-border-subtle"><div class="text-[9.5px] font-bold text-text-muted">مدة التتبع</div><div class="text-xs font-black text-text-main tabular-nums">' + (selectedStats.durationText ? escHtml(selectedStats.durationText) : '-') + '</div></div>';
+        h += '</div>';
+      }
+
+      if (this.selectedRep !== 'الكل' && selectedGrouped) {
         h += '<div id="gps-date-cal-wrap">';
         if (this._calOpen) {
           h += this._renderCalendarHtml(selectedGrouped.daysMap, selectedGrouped.daysDesc);
         }
         h += '</div>';
-        h += '</div>';
       }
+      h += '</div>';
 
       if (GpsTracker.tableMissing) {
         h += '<div class="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300 text-xs flex items-start gap-2">' + icon('alert-triangle', 'w-4 h-4 shrink-0 mt-0.5') + '<div><b>تنبيه قاعدة البيانات:</b> لعرض مواقع المناديب الحقيقية من جميع الأجهزة، نفّذ ملف <code class="font-mono">supabase/tracking_and_logs.sql</code> في Supabase.</div></div>';
       }
 
-      // OpenStreetMap / Leaflet Map container
-      h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl overflow-hidden shadow-sm">';
-      h += '<div id="admin-gps-map-status" class="px-3 py-2 border-b border-border-subtle text-[11px] text-text-muted flex items-center justify-between gap-2"><span>جاري تهيئة الخريطة...</span><span class="tabular-nums">' + enNum(repNames.length) + ' مندوب متاح</span></div>';
-      h += '<div id="admin-gps-map" dir="ltr" class="w-full h-[380px] sm:h-[460px] bg-bg-main relative z-0"></div>';
+      // Interactive Map Card with Floating Mobile Controls
+      h += '<div id="admin-gps-map-card" class="bg-bg-surface border border-border-subtle rounded-2xl overflow-hidden shadow-sm">';
+      h += '<div id="admin-gps-map-status" class="px-3 py-2 border-b border-border-subtle text-[11px] text-text-muted flex items-center justify-between gap-2"><span>جاري تهيئة الخريطة...</span><span class="tabular-nums">' + enNum(visibleReps.length) + ' مندوب</span></div>';
+      h += '<div class="relative">';
+      h += '<div id="admin-gps-map" dir="ltr" class="w-full bg-bg-main relative z-0" style="height:56vh;min-height:360px;max-height:600px;"></div>';
+      // Floating controls toolbar (top-right inside map so it never collides with Leaflet zoom on left)
+      h += '<div style="position:absolute;top:10px;right:10px;z-index:450;display:flex;flex-direction:column;gap:6px;">';
+      h += '<button type="button" data-gps-expand title="' + (this._expanded ? 'تصغير الخريطة' : 'توسيع الخريطة') + '" style="width:36px;height:36px;border-radius:11px;border:1px solid var(--border-strong);background:var(--bg-surface);color:var(--text-main);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 16px rgba(0,0,0,0.2);">' + (this._expanded ? icon('x', 'w-4 h-4') : icon('external-link', 'w-4 h-4')) + '</button>';
+      h += '<button type="button" data-gps-fit title="تركيز على النقاط" style="width:36px;height:36px;border-radius:11px;border:1px solid var(--border-strong);background:var(--bg-surface);color:var(--text-main);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 16px rgba(0,0,0,0.2);">' + icon('target', 'w-4 h-4') + '</button>';
+      h += '<button type="button" data-gps-layer-toggle title="' + (this._layerMode === 'sat' ? 'عرض الخريطة العادية' : 'عرض القمر الصناعي') + '" style="width:36px;height:36px;border-radius:11px;border:1px solid var(--border-strong);background:' + (this._layerMode === 'sat' ? '#0ea5e9' : 'var(--bg-surface)') + ';color:' + (this._layerMode === 'sat' ? '#fff' : 'var(--text-main)') + ';display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 16px rgba(0,0,0,0.2);">' + (this._layerMode === 'sat' ? icon('map', 'w-4 h-4') : icon('compass', 'w-4 h-4')) + '</button>';
+      h += '</div>';
+      // Compact Route Legend / Overlay at bottom of map when inspecting a rep
+      if (this.selectedRep !== 'الكل' && selectedStats && selectedStats.count >= 2) {
+        h += '<div dir="rtl" style="position:absolute;bottom:10px;left:10px;right:10px;z-index:450;pointer-events:none;display:flex;justify-content:center;">';
+        h += '<div style="pointer-events:auto;background:var(--bg-surface);border:1px solid var(--border-strong);border-radius:999px;padding:5px 12px;display:inline-flex;align-items:center;gap:10px;font-size:10.5px;font-weight:800;color:var(--text-main);box-shadow:0 8px 22px rgba(0,0,0,0.24);">';
+        h += '<span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:7px;height:7px;border-radius:50%;background:#10b981;"></span>' + escHtml(selectedStats.startTime) + '</span>';
+        h += '<span style="color:var(--text-muted);">←</span>';
+        h += '<span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:7px;height:7px;border-radius:50%;background:#0ea5e9;"></span>' + escHtml(selectedStats.endTime) + '</span>';
+        h += '<span style="color:var(--border-strong);">|</span>';
+        h += '<span style="color:#0ea5e9;font-variant-numeric:tabular-nums;">' + enNum(selectedStats.distanceKm.toFixed(1)) + ' km</span>';
+        h += '</div></div>';
+      }
+      h += '</div></div>';
+
+      // Actionable Mobile Courier Cards List
+      h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 sm:p-4 space-y-2.5 shadow-sm">';
+      h += '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">';
+      h += '<h3 class="text-xs font-extrabold text-text-main flex items-center gap-1.5">' + icon('map-pin', 'w-4 h-4 text-primary') + '<span>قائمة المناديب (' + enNum(visibleReps.length) + ')</span></h3>';
+      if (allRepNames.length > 0) {
+        h += '<div class="relative w-full sm:w-56"><span class="absolute inset-y-0 right-0 flex items-center pr-2.5 pointer-events-none text-text-muted">' + icon('search', 'w-3.5 h-3.5') + '</span>';
+        h += '<input type="text" data-gps-search value="' + escHtml(this._searchQuery || '') + '" placeholder="ابحث باسم المندوب..." class="w-full bg-bg-main text-text-main border border-border-strong rounded-xl pr-8 pl-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-primary" /></div>';
+      }
       h += '</div>';
 
-      // Rep latest locations list
-      h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-4 space-y-2.5">';
-      h += '<h3 class="text-xs font-bold text-text-main flex items-center gap-1.5">' + icon('map-pin', 'w-4 h-4 text-primary') + ' آخر مواقع المناديب المسجلة</h3>';
-      if (repNames.length === 0) {
-        h += '<p class="text-xs text-text-muted text-center py-6">لا توجد إحداثيات GPS مسجلة بعد. عند تفعيل المندوب لزر «تفعيل GPS» من صفحته سيظهر هنا وعلى الخريطة فوراً.</p>';
+      if (visibleReps.length === 0) {
+        h += '<p class="text-xs text-text-muted text-center py-6">' + (allRepNames.length === 0 ? 'لا توجد إحداثيات GPS مسجلة بعد. عند تفعيل المندوب لزر «تفعيل GPS» من صفحته سيظهر هنا وعلى الخريطة فوراً.' : 'لا يوجد مناديب مطابقون لهذا الفلتر حالياً.') + '</p>';
       } else {
+        var q = String(this._searchQuery || '').trim().toLowerCase();
         h += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">';
-        repNames.forEach(function (rn) {
+        visibleReps.forEach(function (rn) {
           var latest = byRep[rn][0];
-          var ageMin = Math.floor((Date.now() - new Date(latest.recorded_at || 0).getTime()) / 60000);
-          var isLive = ageMin < 10;
+          var meta = repMeta[rn];
+          var isSelected = self.selectedRep === rn;
           var gLink = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(latest.lat + ',' + latest.lng);
-          h += '<div class="p-3 rounded-xl border border-border-subtle bg-bg-main flex items-center justify-between gap-2">';
-          h += '<div class="min-w-0 space-y-0.5">';
-          h += '<div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full ' + (isLive ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400') + '"></span><span class="text-xs font-bold text-text-main truncate">' + escHtml(rn) + '</span></div>';
-          h += '<div class="text-[11px] text-text-muted tabular-nums" dir="ltr">' + Number(latest.lat).toFixed(5) + ', ' + Number(latest.lng).toFixed(5) + (latest.speed ? (' · ' + latest.speed + ' km/h') : '') + '</div>';
-          h += '<div class="text-[10px] text-text-muted">' + _formatTimeAgo(latest.recorded_at) + ' · ' + enNum(byRep[rn].length) + ' نقطة مسار</div>';
+          var hideStyle = (q && rn.toLowerCase().indexOf(q) === -1) ? 'display:none;' : '';
+          var phoneDigits = String(latest.rep_phone || '').replace(/[^\d+]/g, '');
+
+          h += '<div data-gps-rep-card="' + escHtml(rn) + '" class="rounded-xl p-3 border transition-all space-y-2" style="' + hideStyle + 'background:var(--bg-main);border-color:' + (isSelected ? '#0ea5e9' : 'var(--border-subtle)') + ';">';
+          // Card header
+          h += '<div class="flex items-center justify-between gap-2">';
+          h += '<div class="flex items-center gap-2 min-w-0">';
+          h += '<span style="width:9px;height:9px;border-radius:50%;background:' + meta.color + ';flex:none;box-shadow:' + (meta.key === 'live' ? '0 0 0 3px rgba(16,185,129,0.22)' : 'none') + ';"></span>';
+          h += '<span class="text-xs font-extrabold text-text-main truncate">' + escHtml(rn) + '</span>';
           h += '</div>';
-          h += '<div class="flex items-center gap-1 shrink-0">';
-          h += '<button type="button" data-gps-focus-rep="' + escHtml(rn) + '" class="px-2.5 py-1.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-[11px] font-bold cursor-pointer">المسار</button>';
-          h += '<a href="' + escHtml(gLink) + '" target="_blank" rel="noopener noreferrer" class="p-1.5 rounded-lg border border-border-strong text-text-muted hover:text-primary no-underline" title="فتح في خرائط جوجل">' + icon('external-link', 'w-3.5 h-3.5') + '</a>';
+          h += '<span style="font-size:10px;font-weight:800;padding:2px 8px;border-radius:999px;background:' + meta.softBg + ';color:' + meta.color + ';border:1px solid ' + meta.border + ';flex:none;">' + escHtml(meta.label) + '</span>';
+          h += '</div>';
+          // Meta line
+          h += '<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-text-muted tabular-nums">';
+          h += '<span>' + escHtml(_formatTimeAgo(latest.recorded_at)) + '</span>';
+          h += '<span>' + enNum(byRep[rn].length) + ' نقطة</span>';
+          if (latest.speed) h += '<span>' + enNum(latest.speed) + ' km/h</span>';
+          if (latest.accuracy) h += '<span>±' + enNum(latest.accuracy) + 'm</span>';
+          h += '</div>';
+          // Actions row (mobile-friendly tap targets)
+          h += '<div class="flex items-center gap-1.5 pt-1">';
+          h += '<button type="button" data-gps-focus-rep="' + escHtml(rn) + '" class="flex-1 py-2 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ' + (isSelected ? 'bg-primary text-white' : 'bg-primary/10 hover:bg-primary/20 text-primary') + '">' + icon('navigation', 'w-3.5 h-3.5') + '<span>' + (isSelected ? 'المسار معروض' : 'عرض المسار') + '</span></button>';
+          if (phoneDigits) {
+            h += '<a href="tel:' + escHtml(phoneDigits) + '" class="py-2 px-2.5 rounded-lg border border-border-strong bg-bg-surface text-blue-500 hover:bg-blue-500/10 flex items-center justify-center no-underline" title="اتصال بالمندوب">' + icon('phone', 'w-3.5 h-3.5') + '</a>';
+          }
+          h += '<a href="' + escHtml(gLink) + '" target="_blank" rel="noopener noreferrer" class="py-2 px-2.5 rounded-lg border border-border-strong bg-bg-surface text-text-muted hover:text-primary flex items-center justify-center no-underline" title="فتح في خرائط جوجل">' + icon('external-link', 'w-3.5 h-3.5') + '</a>';
           h += '</div></div>';
         });
         h += '</div>';
@@ -1575,6 +1887,7 @@
         this._markers.forEach(function (m) { try { m.remove(); } catch (e) {} });
         this._markers = [];
         if (this._polyline) { try { this._polyline.remove(); } catch (e) {} this._polyline = null; }
+        if (this._polylineGlow) { try { this._polylineGlow.remove(); } catch (e) {} this._polylineGlow = null; }
         if (this._themeObs) { try { this._themeObs.disconnect(); } catch (e) {} this._themeObs = null; }
         if (this._map) { try { this._map.remove(); } catch (e) {} this._map = null; }
 
@@ -1585,22 +1898,12 @@
           zoomControl: true
         });
 
-        // خريطة فاتحة/داكنة حسب الوضع الليلي، وتتبدل فوراً عند تغيير الوضع
-        var _tileFor = function (dark) {
-          return dark
-            ? L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener noreferrer">CARTO</a>' })
-            : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>' });
-        };
-        var _isDarkNow = function () { return document.documentElement.classList.contains('dark'); };
         var _mapRef = this;
-        this._darkNow = _isDarkNow();
-        this._tileLayer = _tileFor(this._darkNow).addTo(this._map);
+        this._applyTileLayer();
         this._themeObs = new MutationObserver(function () {
-          var d = _isDarkNow();
-          if (d === _mapRef._darkNow || !_mapRef._map) return;
-          _mapRef._darkNow = d;
-          try { if (_mapRef._tileLayer) _mapRef._map.removeLayer(_mapRef._tileLayer); } catch (e) {}
-          _mapRef._tileLayer = _tileFor(d).addTo(_mapRef._map);
+          var d = document.documentElement.classList.contains('dark');
+          if (d === _mapRef._darkNow || !_mapRef._map || _mapRef._layerMode === 'sat') return;
+          _mapRef._applyTileLayer();
         });
         this._themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
@@ -1614,8 +1917,17 @@
         var boundsPts = [];
         var hasPoints = false;
         var selected = this.selectedRep;
-        var repNames = selected === 'الكل' ? Object.keys(byRep) : (byRep[selected] ? [selected] : []);
+        var filterKey = this._statusFilter || 'all';
         var self = this;
+        var repNames;
+        if (selected !== 'الكل') {
+          repNames = byRep[selected] ? [selected] : [];
+        } else {
+          repNames = Object.keys(byRep).filter(function (rn) {
+            if (filterKey === 'all') return true;
+            return self._repStatusOf(byRep[rn][0]).key === filterKey;
+          });
+        }
         var activeDayPtsCount = 0;
 
         if (selected !== 'الكل') {
@@ -1639,35 +1951,10 @@
           boundsPts.push(pos);
           hasPoints = true;
 
-          var ageMin = Math.floor((Date.now() - new Date(latest.recorded_at || 0).getTime()) / 60000);
-          var badgeBg = ageMin < 10 ? '#10b981' : (ageMin < 60 ? '#f59e0b' : '#64748b');
+          var meta = self._repStatusOf(latest);
+          var badgeBg = meta.color;
 
-          var pinHtml = '<div dir="rtl" style="transform:translate(-50%,-50%);display:inline-block;background:' + badgeBg + ';color:#fff;padding:4px 9px;border-radius:999px;font-family:Cairo,sans-serif;font-size:11px;font-weight:800;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.35);white-space:nowrap;cursor:pointer;">' + escHtml(rn) + '</div>';
-          var pinIcon = L.divIcon({
-            className: 'courier-map-pin',
-            html: pinHtml,
-            iconSize: [0, 0],
-            iconAnchor: [0, 0],
-            popupAnchor: [0, -14]
-          });
-
-          var marker = L.marker(pos, { icon: pinIcon, title: rn }).addTo(self._map);
-
-          var dirHref = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(latest.lat + ',' + latest.lng);
-          var infoDiv = document.createElement('div');
-          infoDiv.setAttribute('dir', 'rtl');
-          infoDiv.style.cssText = 'font-family:Cairo,sans-serif;min-width:170px;color:#0f172a;text-align:right;font-size:12px;';
-          infoDiv.innerHTML =
-            '<div style="font-weight:800;font-size:13px;margin-bottom:4px">' + escHtml(rn) + '</div>' +
-            (latest.rep_phone ? ('<div style="color:#475569;margin-bottom:2px" dir="ltr">' + escHtml(latest.rep_phone) + '</div>') : '') +
-            '<div style="color:#475569;margin-bottom:4px">آخر تحديث: ' + escHtml(_formatTimeAgo(latest.recorded_at)) + '</div>' +
-            (latest.accuracy ? ('<div style="color:#64748b;font-size:11px;margin-bottom:6px">الدقة: ±' + enNum(latest.accuracy) + 'م' + (latest.speed ? (' | ' + latest.speed + ' km/h') : '') + '</div>') : '') +
-            '<a href="' + escHtml(dirHref) + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;color:#0284c7;font-weight:700;text-decoration:underline">فتح في خرائط جوجل</a>';
-          marker.bindPopup(infoDiv);
-
-          self._markers.push(marker);
-
-          // Draw movement polyline ONLY for the selected day when inspecting a specific rep with >= 2 points
+          // Draw movement polyline + Start marker when inspecting a single rep's day
           if (selected !== 'الكل' && pts.length >= 2) {
             var pathCoords = [];
             pts.slice().reverse().forEach(function (p) {
@@ -1680,20 +1967,72 @@
               }
             });
             if (pathCoords.length >= 2) {
+              self._polylineGlow = L.polyline(pathCoords, {
+                color: '#0ea5e9',
+                opacity: 0.25,
+                weight: 9,
+                lineCap: 'round',
+                lineJoin: 'round'
+              }).addTo(self._map);
               self._polyline = L.polyline(pathCoords, {
                 color: '#0ea5e9',
-                opacity: 0.9,
-                weight: 4
+                opacity: 0.95,
+                weight: 4,
+                lineCap: 'round',
+                lineJoin: 'round'
               }).addTo(self._map);
+              // Start point pin
+              var startPin = L.divIcon({
+                className: 'courier-start-pin',
+                html: '<div dir="rtl" style="transform:translate(-50%,-50%);background:#10b981;color:#fff;padding:2px 7px;border-radius:999px;font-family:Cairo,sans-serif;font-size:10px;font-weight:800;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,0.3);white-space:nowrap;">بداية</div>',
+                iconSize: [0, 0],
+                iconAnchor: [0, 0]
+              });
+              self._markers.push(L.marker(pathCoords[0], { icon: startPin }).addTo(self._map));
             }
           }
+
+          var pingHtml = meta.key === 'live' ? '<span class="qqq-gps-ping"></span>' : '';
+          var pinHtml = '<div dir="rtl" style="position:relative;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:5px;background:' + badgeBg + ';color:#fff;padding:4px 10px;border-radius:999px;font-family:Cairo,sans-serif;font-size:11px;font-weight:800;border:2px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,0.35);white-space:nowrap;cursor:pointer;">' + pingHtml + '<span style="position:relative;z-index:1;">' + escHtml(rn) + '</span></div>';
+          var pinIcon = L.divIcon({
+            className: 'courier-map-pin',
+            html: pinHtml,
+            iconSize: [0, 0],
+            iconAnchor: [0, 0],
+            popupAnchor: [0, -14]
+          });
+
+          var marker = L.marker(pos, { icon: pinIcon, title: rn, zIndexOffset: meta.key === 'live' ? 500 : 100 }).addTo(self._map);
+
+          var dirHref = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(latest.lat + ',' + latest.lng);
+          var phoneDigits = String(latest.rep_phone || '').replace(/[^\d+]/g, '');
+          var infoDiv = document.createElement('div');
+          infoDiv.setAttribute('dir', 'rtl');
+          infoDiv.style.cssText = 'font-family:Cairo,sans-serif;min-width:190px;color:#0f172a;text-align:right;font-size:12px;';
+          infoDiv.innerHTML =
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;">' +
+              '<span style="font-weight:800;font-size:13px;">' + escHtml(rn) + '</span>' +
+              '<span style="font-size:10px;font-weight:800;padding:1px 7px;border-radius:999px;background:' + meta.softBg + ';color:' + meta.color + ';">' + escHtml(meta.label) + '</span>' +
+            '</div>' +
+            '<div style="color:#475569;font-size:11px;margin-bottom:3px;">آخر تحديث: <b>' + escHtml(_formatTimeAgo(latest.recorded_at)) + '</b></div>' +
+            '<div style="color:#64748b;font-size:10.5px;margin-bottom:8px;font-variant-numeric:tabular-nums;">' +
+              (latest.accuracy ? ('الدقة: ±' + enNum(latest.accuracy) + 'م') : '') +
+              (latest.speed ? ((latest.accuracy ? ' · ' : '') + enNum(latest.speed) + ' km/h') : '') +
+            '</div>' +
+            '<div style="display:flex;gap:6px;">' +
+              '<a href="' + escHtml(dirHref) + '" target="_blank" rel="noopener noreferrer" style="flex:1;text-align:center;background:#0ea5e9;color:#fff;padding:6px 8px;border-radius:8px;font-weight:700;font-size:11px;text-decoration:none;">خرائط جوجل</a>' +
+              (phoneDigits ? ('<a href="tel:' + escHtml(phoneDigits) + '" style="background:#f1f5f9;color:#0f172a;padding:6px 10px;border-radius:8px;font-weight:700;font-size:11px;text-decoration:none;">اتصال</a>') : '') +
+            '</div>';
+          marker.bindPopup(infoDiv);
+          self._markers.push(marker);
         });
 
+        this._lastBounds = boundsPts.slice();
         if (hasPoints) {
           if (boundsPts.length === 1) {
             this._map.setView(boundsPts[0], 15);
           } else {
-            this._map.fitBounds(L.latLngBounds(boundsPts), { padding: [48, 48], maxZoom: 16 });
+            this._map.fitBounds(L.latLngBounds(boundsPts), { padding: [44, 44], maxZoom: 16 });
           }
         }
         setTimeout(function () {
@@ -1701,14 +2040,14 @@
         }, 80);
         if (statusEl) {
           if (selected !== 'الكل') {
-            statusEl.innerHTML = '<span class="text-emerald-500 font-bold">الخريطة جاهزة · ' + (hasPoints ? ('مسار ' + escHtml(selected) + ' (' + escHtml(this.selectedDay) + ')') : 'لا توجد نقاط مسجلة في هذا اليوم') + '</span><span class="tabular-nums">' + enNum(activeDayPtsCount) + ' نقطة في اليوم</span>';
+            statusEl.innerHTML = '<span class="text-emerald-500 font-bold truncate">' + (hasPoints ? ('مسار ' + escHtml(selected) + ' · ' + escHtml(this.selectedDay)) : 'لا توجد نقاط لهذا اليوم') + '</span><span class="tabular-nums shrink-0">' + enNum(activeDayPtsCount) + ' نقطة</span>';
           } else {
-            statusEl.innerHTML = '<span class="text-emerald-500 font-bold">الخريطة جاهزة · ' + (hasPoints ? ('معروض ' + enNum(repNames.length) + ' مندوب') : 'بانتظار إرسال مواقع المناديب') + '</span><span class="tabular-nums">' + enNum(locs.length) + ' نقطة مسجلة</span>';
+            statusEl.innerHTML = '<span class="text-emerald-500 font-bold truncate">' + (hasPoints ? ('معروض ' + enNum(repNames.length) + ' مندوب مباشر') : 'لا توجد مواقع مطابقة') + '</span><span class="tabular-nums shrink-0">' + enNum(locs.length) + ' نقطة</span>';
           }
         }
       } catch (err) {
         if (!container) return;
-        var msg = 'تعذر تحميل الخريطة التفاعلية الآن. يمكنك استخدام أزرار «فتح في خرائط جوجل» بالأسفل.';
+        var msg = 'تعذر تحميل الخريطة التفاعلية الآن. يمكنك استخدام أزرار «خرائط جوجل» بالأسفل.';
         if (statusEl) statusEl.innerHTML = '<span class="text-amber-500 font-bold">عرض بديل (بدون خريطة تفاعلية)</span>';
         container.innerHTML = '<div class="h-full flex flex-col items-center justify-center p-6 text-center gap-2 text-xs text-text-muted">' + icon('map', 'w-10 h-10 text-primary/60') + '<p class="max-w-md leading-relaxed">' + escHtml(msg) + '</p></div>';
       }

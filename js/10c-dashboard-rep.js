@@ -197,6 +197,19 @@
         D.filters.daily = picked.length === 1 ? picked[0] : '';
         D.callDaily = D.filters.daily; D.exportDaily = D.filters.daily;
         _saveFilters();
+        if (D.repSubTab === 'calls' && picked.length && !D.callLogsLoaded && window.CallTracker) {
+          D.callLogsLoading = true;
+          D._skipStatAnim = true;
+          _renderDashboardMain();
+          var mSender = (Auth.user && Auth.user.role === 'sender') ? (Auth.user.username || '') : '';
+          CallTracker.fetchLogs({ senderName: mSender }).then(function(logs) {
+            D.callLogs = logs;
+            D.callLogsLoaded = true;
+            D.callLogsLoading = false;
+            _renderDashboardMain();
+          }, function() { D.callLogsLoading = false; _renderDashboardMain(); });
+          return;
+        }
         D._skipStatAnim = true;
         _renderDashboardMain();
         return;
@@ -332,9 +345,7 @@
   }
 
   function _toWesternDigits(str) {
-    return String(str || '')
-      .replace(/[٠-٩]/g, function(d) { return '0123456789'['٠١٢٣٤٥٦٧٨٩'.indexOf(d)]; })
-      .replace(/[۰-۹]/g, function(d) { return '0123456789'['۰۱۲۳۴۵۶۷۸۹'.indexOf(d)]; });
+    return enNum(str);
   }
 
   function _cleanAddressText(raw) {
@@ -466,7 +477,7 @@
     }
     if (!newShipments.length && !removedCount) return 0;
     var now = new Date();
-    var timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    var timeStr = enNum(now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }));
     var newNotifs = [];
     var isFirstCheck = D.isInitialNotif;
     newShipments.forEach(function(s) {

@@ -8,6 +8,7 @@ const HOST = '0.0.0.0';
 app.use('/css', express.static(path.join(__dirname, 'css')));
 app.use('/js', express.static(path.join(__dirname, 'js')));
 app.use('/icons', express.static(path.join(__dirname, 'icons')));
+app.use('/vendor', express.static(path.join(__dirname, 'vendor')));
 app.use('/.well-known', express.static(path.join(__dirname, '.well-known')));
 
 app.get('/api/runtime-config.js', (req, res) => {
@@ -26,6 +27,15 @@ app.get('/api/maps-config', (req, res) => {
     apiKey: process.env.VITE_GOOGLE_MAPS_API_KEY || '',
     vapidPublicKey: process.env.VAPID_PUBLIC_KEY || ''
   });
+});
+
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: 'Not found' });
+});
+
+app.get('/version.json', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(path.join(__dirname, 'version.json'));
 });
 
 app.get('/manifest.json', (req, res) => {

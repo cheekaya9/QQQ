@@ -306,48 +306,79 @@
 
   var _peMode = 'تعديل سعر';
 
-  function _showPriceEditDialog(shipment) {
+  function _showPriceEditDialog(shipment, opts) {
     if (_isArchived(shipment)) { Toast.error('لا يمكن تعديل شحنة مؤرشفة'); return; }
-    _peMode = 'تعديل سعر';
-    var _curSt = String(shipment['الحالة'] || '').trim();
-    var _peInitial = ((_curSt === 'تعديل سعر' || _curSt === 'شحن') && shipment['المدفوع'] != null) ? String(shipment['المدفوع']) : '';
+    opts = opts || {};
+    _peMode = (opts.initialMode === 'شحن' || opts.initialMode === 'تعديل سعر') ? opts.initialMode : 'تعديل سعر';
+    var _curSt = normalizeStatusName(shipment['الحالة']);
+    var _peInitial = opts.initialPrice !== undefined && opts.initialPrice !== null
+      ? String(opts.initialPrice)
+      : (((_curSt === 'تعديل سعر' || _curSt === 'شحن') && shipment['المدفوع'] != null) ? String(shipment['المدفوع']) : '');
+    var _peReasonInit = opts.initialReason !== undefined && opts.initialReason !== null
+      ? String(opts.initialReason)
+      : String(shipment['سبب الحالة'] || '').trim();
+    var _codeLbl = String(shipment['كود الشحنة'] || '').trim();
+    var _custLbl = String(shipment['اسم العميل'] || '').trim();
     var content = '';
+    if (_codeLbl || _custLbl) {
+      content += '<div class="mb-3 p-2.5 rounded-xl bg-bg-main border border-border-subtle text-right text-xs font-bold text-text-muted">';
+      if (_custLbl) content += '<span class="text-text-main">' + escHtml(_custLbl) + '</span>';
+      if (_codeLbl) content += (_custLbl ? ' • ' : '') + '<span class="tabular-nums">' + escHtml(_codeLbl) + '</span>';
+      content += '</div>';
+    }
     content += '<div class="flex gap-2 mb-3">';
-    content += '<button data-pe-mode="تعديل سعر" class="flex-1 p-3 rounded-xl border-2 cursor-pointer text-center font-bold text-sm transition-colors border-purple-400 bg-purple-500/20 text-purple-600 dark:text-purple-400">💰 تعديل سعر</button>';
-    content += '<button data-pe-mode="شحن" class="flex-1 p-3 rounded-xl border-2 cursor-pointer text-center font-bold text-sm transition-colors border-purple-400/30 bg-purple-500/5 text-purple-500/70">🚚 شحن</button>';
+    content += '<button type="button" data-pe-mode="تعديل سعر" class="flex-1 p-3 rounded-xl border-2 cursor-pointer text-center font-bold text-sm transition-colors ' + (_peMode === 'تعديل سعر' ? 'border-purple-400 bg-purple-500/20 text-purple-600 dark:text-purple-400' : 'border-purple-400/30 bg-purple-500/5 text-purple-500/70') + '">💰 ' + getStatusLabel('تعديل سعر') + '</button>';
+    content += '<button type="button" data-pe-mode="شحن" class="flex-1 p-3 rounded-xl border-2 cursor-pointer text-center font-bold text-sm transition-colors ' + (_peMode === 'شحن' ? 'border-sky-400 bg-sky-500/20 text-sky-600 dark:text-sky-400' : 'border-sky-400/30 bg-sky-500/5 text-sky-500/70') + '">🚚 ' + getStatusLabel('شحن') + '</button>';
     content += '</div>';
     content += '<div class="text-right"><label class="text-sm font-bold text-text-muted mb-1 block">السعر الجديد <span class="text-red-500">*</span></label>';
-    content += '<input type="number" data-pe-price class="w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm font-bold focus:outline-none focus:ring-2 focus:ring-purple-400" placeholder="أدخل السعر الجديد" inputMode="decimal" value="' + escHtml(_peInitial) + '" />';
+    content += '<input type="number" data-pe-price class="w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm font-bold focus:outline-none focus:ring-2 focus:ring-purple-400" placeholder="أدخل السعر الجديد" inputmode="decimal" value="' + escHtml(_peInitial) + '" />';
     content += '<p class="text-[11px] text-text-muted mt-1">يمكن كتابة 0 إذا كان العميل قد دفع مسبقًا.</p></div>';
-    content += '<div class="text-right mt-3"><label class="text-sm font-bold text-text-muted mb-1 block">السبب <span class="text-text-muted font-normal">(اختياري)</span></label>';
-    content += '<textarea data-pe-reason rows="2" class="w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm focus:outline-none focus:ring-2 focus:ring-purple-400" placeholder="مثال: العميل دفع مسبقًا"></textarea></div>';
+    content += '<div class="text-right mt-3"><label class="text-sm font-bold text-text-muted mb-1 block">سبب الحالة <span class="text-text-muted font-normal">(اختياري)</span></label>';
+    content += '<textarea data-pe-reason rows="2" class="w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm focus:outline-none focus:ring-2 focus:ring-purple-400" placeholder="مثال: العميل دفع مسبقًا">' + escHtml(_peReasonInit) + '</textarea></div>';
     content += '<div class="flex gap-2 mt-4">';
-    content += '<button data-pe-cancel class="flex-1 bg-bg-main border border-border-strong text-text-muted font-bold py-2.5 rounded-xl text-sm cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors">الغاء</button>';
-    content += '<button data-pe-confirm class="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-bold py-2.5 rounded-xl text-sm cursor-pointer transition-colors">تحديث</button>';
+    content += '<button type="button" data-pe-cancel class="flex-1 bg-bg-main border border-border-strong text-text-muted font-bold py-2.5 rounded-xl text-sm cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors">الغاء</button>';
+    content += '<button type="button" data-pe-confirm class="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-bold py-2.5 rounded-xl text-sm cursor-pointer transition-colors">تحديث</button>';
     content += '</div>';
     _showDialog('تحديث الحالة', content);
+
+    setTimeout(function() {
+      var pi = document.querySelector('[data-pe-price]');
+      if (pi) { pi.focus(); pi.select && pi.select(); }
+    }, 30);
 
     document.querySelectorAll('[data-pe-mode]').forEach(function(btn) {
       btn.addEventListener('click', function() {
         _peMode = this.getAttribute('data-pe-mode');
         document.querySelectorAll('[data-pe-mode]').forEach(function(b) {
-          var isActive = b.getAttribute('data-pe-mode') === _peMode;
+          var mode = b.getAttribute('data-pe-mode');
+          var isActive = mode === _peMode;
           b.className = 'flex-1 p-3 rounded-xl border-2 cursor-pointer text-center font-bold text-sm transition-colors ' + (isActive
-            ? (_peMode === 'تعديل سعر' ? 'border-purple-400 bg-purple-500/20 text-purple-600 dark:text-purple-400' : 'border-sky-400 bg-sky-500/20 text-sky-600 dark:text-sky-400')
-            : (_peMode === 'تعديل سعر' ? 'border-purple-400/30 bg-purple-500/5 text-purple-500/70' : 'border-sky-400/30 bg-sky-500/5 text-sky-500/70'));
+            ? (mode === 'تعديل سعر' ? 'border-purple-400 bg-purple-500/20 text-purple-600 dark:text-purple-400' : 'border-sky-400 bg-sky-500/20 text-sky-600 dark:text-sky-400')
+            : (mode === 'تعديل سعر' ? 'border-purple-400/30 bg-purple-500/5 text-purple-500/70' : 'border-sky-400/30 bg-sky-500/5 text-sky-500/70'));
         });
       });
     });
-    document.querySelector('[data-pe-cancel]') && document.querySelector('[data-pe-cancel]').addEventListener('click', _closeDialog);
+    document.querySelector('[data-pe-cancel]') && document.querySelector('[data-pe-cancel]').addEventListener('click', function() {
+      if (typeof opts.onCancel === 'function') opts.onCancel();
+      else _closeDialog();
+    });
     document.querySelector('[data-pe-confirm]') && document.querySelector('[data-pe-confirm]').addEventListener('click', function() {
       var priceEl = document.querySelector('[data-pe-price]');
-      var price = priceEl ? priceEl.value : '';
-      var priceNum = Number(enNum(price));
-      if (String(price).trim() === '' || !isFinite(priceNum) || priceNum < 0) { Toast.error('يرجى إدخال سعر صحيح (يُقبل 0)'); return; }
+      var priceRaw = priceEl ? enNum(priceEl.value).trim() : '';
+      var priceNum = Number(priceRaw);
+      if (priceRaw === '' || !isFinite(priceNum) || priceNum < 0) {
+        Toast.error('يرجى إدخال السعر الجديد (يُقبل 0)');
+        if (priceEl) { priceEl.focus(); priceEl.select && priceEl.select(); }
+        return;
+      }
       var reasonEl = document.querySelector('[data-pe-reason]');
       var reasonTxt = reasonEl ? reasonEl.value.trim() : '';
-      var extra = { 'المدفوع': price };
-      if (reasonTxt) extra['سبب الحالة'] = reasonTxt;
+      if (typeof opts.onConfirm === 'function') {
+        _closeDialog();
+        opts.onConfirm({ status: _peMode, price: priceRaw, reason: reasonTxt });
+        return;
+      }
+      var extra = { 'المدفوع': priceRaw, 'سبب الحالة': reasonTxt };
       _closeDialog();
       _updateStatus(shipment, _peMode, extra);
     });
@@ -356,19 +387,15 @@
   /* ---- Admin shipments tab: three-dot menu + full shipment edit ---- */
   var _ADMIN_EDIT_FIELDS = [
     { key: 'اسم العميل', label: 'اسم العميل', type: 'text' },
-    { key: 'الهاتف', label: 'الهاتف', type: 'tel' },
-    { key: 'هاتف بديل', label: 'هاتف بديل', type: 'tel' },
     { key: 'العنوان', label: 'العنوان', type: 'text' },
     { key: 'الزون', label: 'الزون', type: 'text' },
     { key: 'المنتج', label: 'المنتج', type: 'text' },
+    { key: 'الهاتف', label: 'الهاتف', type: 'tel', dir: 'ltr' },
+    { key: 'هاتف بديل', label: 'هاتف بديل', type: 'tel', dir: 'ltr' },
     { key: 'المبلغ', label: 'المبلغ', type: 'number' },
-    { key: 'ملاحظات', label: 'ملاحظات', type: 'text' },
-    { key: 'كود الشحنة', label: 'كود الشحنة', type: 'text' },
     { key: 'الراسل', label: 'الراسل', type: 'text' },
-    { key: 'المندوب', label: 'المندوب', type: 'text' },
-    { key: 'اليومية', label: 'اليومية', type: 'text' },
-    { key: 'المدفوع', label: 'المدفوع', type: 'number' },
-    { key: 'الحالة', label: 'الحالة', type: 'text' }
+    { key: 'المندوب', label: 'المندوب', type: 'select' },
+    { key: 'الحالة', label: 'الحالة', type: 'select' }
   ];
 
   function _showAdminShipmentMenu(shipment) {
@@ -383,85 +410,167 @@
     if (editBtn) editBtn.addEventListener('click', function() { _showAdminEditDialog(shipment); });
   }
 
-  /* Dropdown options for the status / rep / daily fields of the admin edit dialog.
-     The current value is always included so an existing value is never lost on save. */
-  var _ASM_STATUS_LIST = ['قيد التوصيل', 'تم', 'تم التسليم', 'استلم جزئي', 'تعديل سعر', 'شحن', 'مؤجل', 'الغاء'];
+  /* Unified status list (internal DB keys, displayed via getStatusLabel) */
+  var _ASM_STATUS_LIST = ['تم', 'تعديل سعر', 'شحن', 'مؤجل', 'الغاء', 'قيد التوصيل'];
   function _asmWithCurrent(list, cur) {
     var out = list.slice();
     if (cur && out.indexOf(cur) === -1) out.unshift(cur);
     return out;
   }
+  function _asmGetRepAccountNames() {
+    var names = [];
+    (D.usersList || []).forEach(function(u) {
+      if (u && u.role === 'rep' && u.username) {
+        var nm = String(u.username).trim();
+        if (nm && names.indexOf(nm) === -1) names.push(nm);
+      }
+    });
+    names.sort(function(a, b) { return a.localeCompare(b, 'ar'); });
+    return names;
+  }
   var _ASM_SELECT_OPTIONS = {
     'الحالة': function(cur) {
-      return _asmWithCurrent(_ASM_STATUS_LIST, cur).map(function(v) { return { value: v, label: v }; });
+      return _asmWithCurrent(_ASM_STATUS_LIST, cur).map(function(v) { return { value: v, label: getStatusLabel(v) }; });
     },
     'المندوب': function(cur) {
-      var names = [];
-      (D.usersList || []).forEach(function(u) {
-        if (u.role === 'rep' && u.username && names.indexOf(u.username) === -1) names.push(u.username);
-      });
-      names.sort(function(a, b) { return a.localeCompare(b, 'ar'); });
+      var names = _asmGetRepAccountNames();
       return [{ value: '', label: '— بدون مندوب —' }].concat(_asmWithCurrent(names, cur).map(function(v) { return { value: v, label: v }; }));
-    },
-    'اليومية': function(cur) {
-      var days = (D.dailyOptions || []).filter(function(d) { return typeof d === 'string' && d; });
-      return _asmWithCurrent(days, cur).map(function(v) { return { value: v, label: v }; });
     }
   };
 
-  function _showAdminEditDialog(shipment) {
+  function _showAdminEditDialog(shipment, draft) {
     if (!(Auth.user && _isAdm(Auth.user))) { Toast.error('التعديل للمدير فقط'); return; }
     if (_isArchived(shipment)) { Toast.error('لا يمكن تعديل شحنة مؤرشفة'); return; }
-    var content = '<div class="space-y-2.5"><div style="max-height:55vh" class="overflow-y-auto overscroll-contain space-y-2.5 pl-1">';
+
+    var state = {
+      rep: (draft && draft['المندوب'] !== undefined) ? String(draft['المندوب'] || '') : String(shipment['المندوب'] || '').trim(),
+      status: normalizeStatusName((draft && draft['الحالة'] !== undefined) ? draft['الحالة'] : shipment['الحالة']),
+      paid: (draft && draft['المدفوع'] !== undefined) ? String(draft['المدفوع'] == null ? '' : draft['المدفوع']) : (shipment['المدفوع'] == null ? '' : String(shipment['المدفوع'])),
+      reason: (draft && draft['سبب الحالة'] !== undefined) ? String(draft['سبب الحالة'] || '') : String(shipment['سبب الحالة'] || '').trim(),
+      priceConfirmed: !!(draft && draft._priceConfirmed)
+    };
+
+    var content = '<div class="space-y-2.5"><div style="max-height:58vh" class="overflow-y-auto overscroll-contain space-y-2.5 pl-1">';
     _ADMIN_EDIT_FIELDS.forEach(function(f) {
-      var val = shipment[f.key] == null ? '' : String(shipment[f.key]);
-      var cls = 'w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm focus:outline-none focus:ring-2 focus:ring-primary';
+      var rawVal = (draft && draft[f.key] !== undefined) ? draft[f.key] : shipment[f.key];
+      var val = rawVal == null ? '' : String(rawVal);
+      if (f.key === 'الحالة') val = state.status;
+      if (f.key === 'المندوب') val = state.rep;
+      var cls = 'w-full p-2.5 rounded-xl border border-border-strong bg-bg-main text-text-main text-sm focus:outline-none focus:ring-2 focus:ring-primary' + (f.dir === 'ltr' ? ' text-right' : '');
       content += '<div class="text-right"><label class="text-xs font-bold text-text-muted mb-1 block">' + f.label + '</label>';
-      if (_ASM_SELECT_OPTIONS[f.key]) {
+      if (f.type === 'select' && _ASM_SELECT_OPTIONS[f.key]) {
         var opts = _ASM_SELECT_OPTIONS[f.key](val);
-        content += '<select data-asm-field="' + escHtml(f.key) + '" class="' + cls + '">';
-        opts.forEach(function(o) {
-          content += '<option value="' + escHtml(o.value) + '"' + (o.value === val ? ' selected' : '') + '>' + escHtml(o.label) + '</option>';
+        var csId = f.key === 'المندوب' ? 'asm-rep-select' : 'asm-status-select';
+        content += _renderCustomSelect({
+          id: csId,
+          label: f.label,
+          iconName: f.key === 'المندوب' ? 'user' : 'tag',
+          value: val,
+          variant: 'field',
+          searchable: f.key === 'المندوب',
+          searchPlaceholder: 'ابحث عن المندوب...',
+          options: opts
         });
-        content += '</select></div>';
+        if (f.key === 'الحالة' && needsPriceAndReason(state.status)) {
+          content += '<div class="mt-2 p-2.5 rounded-xl border border-purple-400/30 bg-purple-500/5 flex items-center justify-between gap-2">';
+          content += '<div class="min-w-0 text-right text-[11px] font-bold text-text-muted space-y-0.5">';
+          content += '<div>السعر الجديد: <span class="text-text-main tabular-nums">' + (state.paid !== '' ? escHtml(enNum(state.paid)) : 'لم يُحدد') + '</span></div>';
+          if (state.reason) content += '<div class="truncate">سبب الحالة: <span class="text-text-main">' + escHtml(state.reason) + '</span></div>';
+          content += '</div>';
+          content += '<button type="button" data-asm-edit-price class="shrink-0 px-2.5 py-1.5 rounded-lg border border-purple-400/40 bg-purple-500/10 text-purple-600 dark:text-purple-400 text-[11px] font-bold cursor-pointer hover:bg-purple-500/20 transition-colors">تعديل السعر/السبب</button>';
+          content += '</div>';
+        }
+        content += '</div>';
       } else {
-        content += '<input type="' + f.type + '" data-asm-field="' + escHtml(f.key) + '" value="' + escHtml(val) + '" class="' + cls + '" /></div>';
+        var dirAttr = f.dir ? ' dir="' + f.dir + '"' : '';
+        var modeAttr = f.type === 'number' ? ' inputmode="decimal"' : '';
+        content += '<input type="' + f.type + '"' + dirAttr + modeAttr + ' data-asm-field="' + escHtml(f.key) + '" value="' + escHtml(val) + '" class="' + cls + '" /></div>';
       }
     });
     content += '</div>';
     content += '<div class="flex gap-2 mt-4">';
-    content += '<button type="button" data-asm-cancel class="flex-1 bg-bg-main border border-border-strong text-text-muted font-bold py-2.5 rounded-xl text-sm cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors">إلغاء</button>';
+    content += '<button type="button" data-asm-cancel class="flex-1 bg-bg-main border border-border-strong text-text-muted font-bold py-2.5 rounded-xl text-sm cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors">الغاء</button>';
     content += '<button type="button" data-asm-save class="flex-1 bg-primary hover:opacity-90 text-white font-bold py-2.5 rounded-xl text-sm cursor-pointer transition-colors">حفظ</button>';
     content += '</div></div>';
     _showDialog('تعديل الشحنة', content);
 
-    var cancel = document.querySelector('[data-asm-cancel]');
-    var save = document.querySelector('[data-asm-save]');
-    if (cancel) cancel.addEventListener('click', _closeDialog);
-    if (save) save.addEventListener('click', async function() {
-      var payload = {};
+    function readDraft() {
+      var p = {};
       document.querySelectorAll('[data-asm-field]').forEach(function(el) {
-        payload[el.getAttribute('data-asm-field')] = el.value.trim();
+        p[el.getAttribute('data-asm-field')] = el.value.trim();
       });
-      if (!payload['اسم العميل']) { Toast.error('اسم العميل مطلوب'); return; }
-      var _oldSt = String(shipment['الحالة'] || '').trim();
-      var _newSt = String(payload['الحالة'] || '').trim();
-      if (_newSt !== _oldSt) {
-        var _origPaid = shipment['المدفوع'] == null ? '' : String(shipment['المدفوع']);
-        var _typedPaid = payload['المدفوع'] || '';
-        var _keepPrev = (_oldSt === 'تعديل سعر' || _oldSt === 'شحن');
-        var _usable = _typedPaid !== '' && (_typedPaid !== _origPaid || _keepPrev);
-        var _res = resolvePaidForStatus(_oldSt, _newSt, payload['المبلغ'], _origPaid, _usable ? _typedPaid : '');
-        if (_res.needsPrice) {
-          Toast.error('اكتب السعر الجديد في خانة المدفوع');
-          var _pf = document.querySelector('[data-asm-field="المدفوع"]');
-          if (_pf) { _pf.focus(); _pf.select && _pf.select(); }
+      p['المندوب'] = state.rep;
+      p['الحالة'] = state.status;
+      p['المدفوع'] = state.paid;
+      p['سبب الحالة'] = state.reason;
+      if (state.priceConfirmed) p._priceConfirmed = true;
+      return p;
+    }
+
+    function openPriceModal(chosenStatus, onDoneCancel) {
+      var curDraft = readDraft();
+      var prevStatus = state.status;
+      curDraft['الحالة'] = chosenStatus;
+      _showPriceEditDialog(shipment, {
+        initialMode: chosenStatus,
+        initialPrice: curDraft['المدفوع'],
+        initialReason: curDraft['سبب الحالة'],
+        onConfirm: function(res) {
+          curDraft['الحالة'] = res.status;
+          curDraft['المدفوع'] = res.price;
+          curDraft['سبب الحالة'] = res.reason;
+          curDraft._priceConfirmed = true;
+          if (typeof onDoneCancel === 'function') onDoneCancel(true, curDraft);
+          else _showAdminEditDialog(shipment, curDraft);
+        },
+        onCancel: function() {
+          curDraft['الحالة'] = prevStatus;
+          if (typeof onDoneCancel === 'function') onDoneCancel(false, curDraft);
+          else _showAdminEditDialog(shipment, curDraft);
+        }
+      });
+    }
+
+    _bindCustomSelects({
+      'asm-rep-select': function(val) {
+        state.rep = String(val || '');
+        var curDraft = readDraft();
+        _showAdminEditDialog(shipment, curDraft);
+      },
+      'asm-status-select': function(val) {
+        var chosen = normalizeStatusName(val);
+        if (needsPriceAndReason(chosen)) {
+          openPriceModal(chosen);
           return;
         }
-        if (_res.paid !== undefined) payload['المدفوع'] = _res.paid;
+        state.status = chosen;
+        state.priceConfirmed = false;
+        var curDraft = readDraft();
+        _showAdminEditDialog(shipment, curDraft);
       }
+    });
+
+    // If rep accounts aren't loaded yet, fetch them silently and refresh the dropdown options
+    if (!_asmGetRepAccountNames().length && typeof _fetchUsers === 'function' && !(Auth.user && Auth.user.id === 'demo-rep')) {
+      _fetchUsers(true).then(function() {
+        var trigger = document.querySelector('[data-cs-trigger="asm-rep-select"]');
+        if (trigger && _asmGetRepAccountNames().length) {
+          _showAdminEditDialog(shipment, readDraft());
+        }
+      }).catch(function() {});
+    }
+
+    var editPriceBtn = document.querySelector('[data-asm-edit-price]');
+    if (editPriceBtn) {
+      editPriceBtn.addEventListener('click', function() {
+        openPriceModal(state.status);
+      });
+    }
+
+    async function persistAdminEdit(payload, saveBtn) {
+      delete payload._priceConfirmed;
       if (payload['المدفوع'] === '') payload['المدفوع'] = null;
-      this.disabled = true;
+      if (saveBtn) saveBtn.disabled = true;
       try {
         if (Auth.user && Auth.user.id === 'demo-rep') {
           var list = JSON.parse(localStorage.getItem('demo_shipments') || '[]');
@@ -479,8 +588,53 @@
         Toast.success('تم حفظ تعديلات الشحنة');
         _rerenderDashboard();
       } catch (e) {
-        this.disabled = false;
+        if (saveBtn) saveBtn.disabled = false;
         Toast.error('فشل حفظ التعديل');
       }
+    }
+
+    var cancel = document.querySelector('[data-asm-cancel]');
+    var save = document.querySelector('[data-asm-save]');
+    if (cancel) cancel.addEventListener('click', _closeDialog);
+    if (save) save.addEventListener('click', async function() {
+      var draftData = readDraft();
+      if (!draftData['اسم العميل']) { Toast.error('اسم العميل مطلوب'); return; }
+      var payload = {
+        'اسم العميل': draftData['اسم العميل'],
+        'العنوان': draftData['العنوان'],
+        'الزون': draftData['الزون'],
+        'المنتج': draftData['المنتج'],
+        'الهاتف': draftData['الهاتف'],
+        'هاتف بديل': draftData['هاتف بديل'],
+        'المبلغ': draftData['المبلغ'],
+        'الراسل': draftData['الراسل'],
+        'المندوب': draftData['المندوب'],
+        'الحالة': normalizeStatusName(draftData['الحالة'])
+      };
+      var _oldSt = normalizeStatusName(shipment['الحالة']);
+      var _newSt = payload['الحالة'];
+      if (_newSt !== _oldSt || needsPriceAndReason(_newSt) || draftData._priceConfirmed) {
+        var _origPaid = shipment['المدفوع'] == null ? '' : String(shipment['المدفوع']);
+        var _typedPaid = draftData['المدفوع'] || '';
+        var _keepPrev = (_oldSt === 'تعديل سعر' || _oldSt === 'شحن' || draftData._priceConfirmed);
+        var _usable = _typedPaid !== '' && (_typedPaid !== _origPaid || _keepPrev);
+        var _res = resolvePaidForStatus(_oldSt, _newSt, payload['المبلغ'], _origPaid, _usable ? _typedPaid : '');
+        if (_res.needsPrice) {
+          openPriceModal(_newSt, function(confirmed, nextDraft) {
+            if (confirmed) {
+              payload['الحالة'] = nextDraft['الحالة'];
+              payload['المدفوع'] = nextDraft['المدفوع'];
+              payload['سبب الحالة'] = nextDraft['سبب الحالة'];
+              persistAdminEdit(payload, null);
+            } else {
+              _showAdminEditDialog(shipment, nextDraft);
+            }
+          });
+          return;
+        }
+        if (_res.paid !== undefined) payload['المدفوع'] = _res.paid;
+        if (draftData._priceConfirmed) payload['سبب الحالة'] = draftData['سبب الحالة'];
+      }
+      await persistAdminEdit(payload, this);
     });
   }

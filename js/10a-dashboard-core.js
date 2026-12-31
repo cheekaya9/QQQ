@@ -5,25 +5,24 @@
    ================================================================ */
 
   const STATUS_COLORS = {
-    'تم': 'border-green-500', 'تم التسليم': 'border-green-500', 'تعديل سعر': 'border-green-500',
-    'شحن': 'border-green-500', 'استلم جزئي': 'border-green-500',
+    'تم': 'border-green-500', 'تعديل سعر': 'border-green-500', 'شحن': 'border-green-500',
     'قيد التوصيل': 'border-amber-500', 'مؤجل': 'border-orange-500', 'الغاء': 'border-red-500',
   };
 
   const STATUS_TEXT_COLORS = {
-    'تم': 'text-emerald-500', 'تم التسليم': 'text-emerald-500', 'قيد التوصيل': 'text-amber-500',
-    'مؤجل': 'text-orange-500', 'الغاء': 'text-red-500', 'تعديل سعر': 'text-blue-500',
-    'شحن': 'text-blue-500', 'استلم جزئي': 'text-blue-500',
+    'تم': 'text-emerald-500', 'قيد التوصيل': 'text-amber-500',
+    'مؤجل': 'text-orange-500', 'الغاء': 'text-red-500',
+    'تعديل سعر': 'text-blue-500', 'شحن': 'text-blue-500',
   };
 
-  const HIDE_ACTION_STATUSES = ['تم', 'تم التسليم', 'تعديل سعر', 'شحن', 'الغاء', 'استلم جزئي'];
+  const HIDE_ACTION_STATUSES = ['تم', 'تعديل سعر', 'شحن', 'الغاء'];
 
   const FOLLOWUP_STATUSES = ['الغاء', 'مؤجل', 'تعديل سعر', 'شحن'];
 
 
   function _isEligible(status) {
     if (!status) return false;
-    return ['تم', 'تم التسليم', 'شحن', 'تعديل سعر', 'استلم جزئي'].includes(status.trim());
+    return PAID_STATUSES.indexOf(normalizeStatusName(status)) !== -1;
   }
 
   function _getFollowupsSent() {
@@ -55,7 +54,8 @@
     filters: { status: '', search: '', daily: '', zone: '', sender: '', rep: '' },
     repArchiveFilter: (function() { var v = localStorage.getItem('repArchiveFilter'); return (v === 'نشطة' || v === 'مؤرشفة') ? v : 'نشطة'; })(),
     repSubTab: 'shipments',
-    adminTab: (function() { var v = localStorage.getItem('adminActiveTab'); return (v === 'stats' || v === 'users' || v === 'calls' || v === 'gps' || v === 'shipments' || v === 'usage') ? v : 'stats'; })(),
+    adminTab: (function() { var v = localStorage.getItem('adminActiveTab'); return (v === 'stats' || v === 'users' || v === 'calls' || v === 'gps' || v === 'shipments' || v === 'qr' || v === 'usage') ? v : 'stats'; })(),
+    adminShipSubTab: (function() { var v = localStorage.getItem('adminShipSubTab'); return (v === 'shipments' || v === 'calls' || v === 'qr') ? v : 'shipments'; })(),
     selectedDailies: _readAdminDailies(),
     archiveFilter: (function() { var v = localStorage.getItem('adminArchiveFilter'); return (v === 'نشطة' || v === 'مؤرشفة') ? v : 'نشطة'; })(),
     adminRepSearch: '', courierSortBy: 'نسبة-تنازلي',
@@ -312,7 +312,11 @@
         if (result.data.length < pageSize) break;
       }
       // Follower: only operational statuses are read (blank status is excluded; "قيد" counts as قيد التوصيل).
-      if (isFol || _isAdm(user)) allData = allData.filter(function(x) { return ['قيد التوصيل', 'قيد', 'تم', 'تعديل سعر', 'مؤجل', 'الغاء', 'إلغاء', 'شحن'].indexOf(String(x['الحالة'] || '').trim()) !== -1; });
+      if (isFol || _isAdm(user)) allData = allData.filter(function(x) {
+        var st = normalizeStatusName(x['الحالة']);
+        if (st !== String(x['الحالة'] || '').trim()) x['الحالة'] = st;
+        return st === 'قيد التوصيل' || st === 'قيد' || UNIFIED_STATUSES.indexOf(st) !== -1;
+      });
       if (scope === 'active') {
         D.shipments = D.shipments.filter(function(x) { return _isArchived(x); }).concat(allData);
         try { localStorage.setItem(_followerCacheKey(), JSON.stringify(allData.slice(0, 1500))); } catch(e) {}
@@ -547,9 +551,9 @@
 
     var menuHtml = '';
     if (isMobile) {
-      menuHtml += '<div data-cs-backdrop class="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm animate-fadeIn"></div>';
+      menuHtml += '<div data-cs-backdrop class="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm animate-fadeIn" style="z-index:90"></div>';
       // أنماط inline لأن ملف Tailwind المدمج لا يحوي pointer-events-auto ولا max-w-sm، فكانت النقرات تمر إلى الخلفية
-      menuHtml += '<div class="fixed inset-0 z-50 flex items-center justify-center p-4" style="pointer-events:none">';
+      menuHtml += '<div class="fixed inset-0 z-50 flex items-center justify-center p-4" style="pointer-events:none;z-index:95">';
       menuHtml += '<div data-cs-menu class="w-full bg-bg-surface border border-border-strong rounded-2xl p-4 flex flex-col shadow-2xl cs-pop-enter" style="pointer-events:auto;max-width:24rem;max-height:75vh" dir="rtl">';
       menuHtml += '<div class="flex items-center justify-between gap-2 mb-3 shrink-0">';
       menuHtml += '<div class="flex items-center gap-2 text-sm font-bold text-text-main">' + (cfg.iconName ? icon(cfg.iconName, 'w-4 h-4 text-primary') : '') + '<span>' + escHtml(cfg.label || 'اختر') + '</span></div>';
@@ -572,8 +576,8 @@
       var openAbove = spaceBelow < 220 && spaceAbove > spaceBelow;
       var maxH = Math.min(340, Math.max(160, openAbove ? spaceAbove : spaceBelow));
       var posStyle = 'width:' + menuW + 'px;left:' + Math.round(leftPos) + 'px;max-height:' + Math.round(maxH) + 'px;' + (openAbove ? ('bottom:' + Math.round(window.innerHeight - rect.top + 6) + 'px;') : ('top:' + Math.round(rect.bottom + 6) + 'px;'));
-      menuHtml += '<div data-cs-backdrop class="fixed inset-0 z-50"></div>';
-      menuHtml += '<div data-cs-menu class="fixed z-50 bg-bg-surface border border-border-strong rounded-2xl p-2 shadow-2xl flex flex-col cs-pop-enter" style="' + posStyle + '" dir="rtl">';
+      menuHtml += '<div data-cs-backdrop class="fixed inset-0 z-50" style="z-index:90"></div>';
+      menuHtml += '<div data-cs-menu class="fixed z-50 bg-bg-surface border border-border-strong rounded-2xl p-2 shadow-2xl flex flex-col cs-pop-enter" style="z-index:95;' + posStyle + '" dir="rtl">';
       if (isSearchable) {
         menuHtml += '<div class="relative mb-1.5 shrink-0"><span class="absolute inset-y-0 right-0 flex items-center pr-2.5 text-text-muted pointer-events-none">' + icon('search', 'w-3.5 h-3.5') + '</span><input type="text" data-cs-search class="w-full bg-bg-main text-text-main border border-border-strong rounded-xl pr-8 pl-2.5 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary" placeholder="' + escHtml(cfg.searchPlaceholder || 'ابحث...') + '" /></div>';
       }
@@ -699,7 +703,12 @@
 
   function renderDashboard() {
     var user = Auth.user;
-    if (_isSupervisor(user) && D.adminTab !== 'users' && D.adminTab !== 'shipments') { D.adminTab = 'shipments'; try { localStorage.setItem('adminActiveTab', 'shipments'); } catch(e) {} }
+    if (_isSupervisor(user) && D.adminTab !== 'users' && D.adminTab !== 'shipments' && D.adminTab !== 'qr') { D.adminTab = 'shipments'; try { localStorage.setItem('adminActiveTab', 'shipments'); } catch(e) {} }
+    if (user && _isAdm(user) && !_isSupervisor(user) && (D.adminTab === 'calls' || D.adminTab === 'qr')) {
+      D.adminShipSubTab = D.adminTab;
+      D.adminTab = 'shipments';
+      try { localStorage.setItem('adminActiveTab', 'shipments'); localStorage.setItem('adminShipSubTab', D.adminShipSubTab); } catch(e) {}
+    }
     if (localStorage.getItem('adminArchiveFilter') === 'الكل') localStorage.removeItem('adminArchiveFilter');
 
     _restoreNotifHistory();
@@ -715,7 +724,7 @@
     root_html += '<div class="max-w-5xl mx-auto w-full flex justify-between items-center gap-2">';
     root_html += '<div class="flex items-center gap-2 min-w-0"><div class="bg-primary/15 border border-primary/25 p-1.5 rounded-lg shrink-0">' + icon('truck', 'w-4 h-4 sm:w-5 sm:h-5 text-primary') + '</div><div class="min-w-0"><h1 class="font-extrabold text-text-main text-xs sm:text-base leading-tight truncate">' + escHtml(getPanelTitle(user && user.role)) + '</h1><p class="text-[10px] sm:text-xs text-text-muted truncate leading-tight">مرحباً، ' + escHtml(user.username) + '</p></div></div>';
     root_html += '<div class="flex items-center gap-1.5 sm:gap-2 shrink-0">';
-    root_html += '<div class="relative notif-container"><button id="notif-btn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-border-subtle bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors relative cursor-pointer" title="الإشعارات">' + icon('bell', 'w-4 h-4') + '<span id="notif-badge" class="hidden absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-bold min-w-[15px] h-[15px] rounded-full flex items-center justify-center px-1 shadow-sm">0</span></button><div id="notif-panel" class="hidden fixed left-2 right-2 top-14 sm:absolute sm:left-0 sm:right-auto sm:top-full sm:mt-2 sm:w-80 max-h-[70vh] overflow-y-auto bg-bg-surface border border-border-strong rounded-2xl shadow-xl z-50" style="overscroll-behavior:contain;-webkit-overflow-scrolling:touch"><div class="text-center py-6 text-text-muted text-sm">لا توجد إشعارات</div></div></div>';
+    root_html += '<div class="relative notif-container"><button id="notif-btn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-border-subtle bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors relative cursor-pointer" title="الإشعارات">' + icon('bell', 'w-4 h-4') + '<span id="notif-badge" class="hidden absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-extrabold min-w-[15px] h-[15px] rounded-full items-center justify-center px-1 tabular-nums" style="min-width:16px;height:16px;box-shadow:0 0 0 2px var(--bg-surface)">0</span></button><div id="notif-panel" class="hidden qqq-notif-panel fixed left-2 right-2 top-14 sm:absolute sm:left-0 sm:right-auto sm:top-full sm:mt-2 z-50" style="width:auto;max-width:calc(100vw - 16px);"></div></div>';
     root_html += '<button id="dash-refresh" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-border-subtle bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer" title="تحديث البيانات">' + icon('refresh-cw', 'w-4 h-4') + '</button>';
     root_html += '<button id="dash-theme" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-border-subtle bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer" title="' + (Theme.isDark ? 'الوضع العادي' : 'الوضع الليلي') + '">' + (Theme.isDark ? icon('sun', 'w-4 h-4 text-amber-400') : icon('moon', 'w-4 h-4 text-slate-700')) + '</button>';
     root_html += '<div class="relative user-menu-container"><button id="menu-btn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-border-subtle bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer" title="القائمة">' + icon('menu', 'w-4 h-4') + '</button>';
@@ -805,7 +814,10 @@
         }
       });
       document.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape' && D._csActiveId) _closeCustomSelect();
+        if (e.key === 'Escape') {
+          if (D._csActiveId) _closeCustomSelect();
+          if (D.notifOpen) { D.notifOpen = false; _renderNotifPanel(); }
+        }
       });
       window.addEventListener('beforeunload', function() { localStorage.setItem('repScrollPos', String(window.scrollY)); });
     }
@@ -852,12 +864,17 @@
       _startPolling();
       if (window.PwaPushManager) PwaPushManager.syncBackgroundConfig();
       if (window.GpsTracker) GpsTracker.initAutoStartIfConsented();
-      if (_isAdm(user) && D.adminTab === 'calls') {
+      if (_isAdm(user) && (D.adminTab === 'calls' || (D.adminTab === 'shipments' && !_isSupervisor(user) && D.adminShipSubTab === 'calls'))) {
         D.callLogsLoading = true;
         CallTracker.fetchLogs().then(function(logs) { D.callLogs = logs; D.callLogsLoading = false; _renderAdminTabPanel(); });
       } else if (_isAdm(user) && D.adminTab === 'gps') {
         D.gpsLoading = true;
         GpsTracker.fetchAllLocations().then(function(locs) { D.gpsLocations = locs; D.gpsLoading = false; _renderAdminTabPanel(); });
+      } else if (!_isAdm(user) && (user.role === 'sender' || user.role === 'follower') && D.repSubTab === 'calls' && window.CallTracker && _selectedDailyList().length > 0 && !D.callLogsLoaded) {
+        D.callLogsLoading = true;
+        _renderDashboardMain();
+        var initSender = user.role === 'sender' ? (user.username || '') : '';
+        CallTracker.fetchLogs({ senderName: initSender }).then(function(logs) { D.callLogs = logs; D.callLogsLoaded = true; D.callLogsLoading = false; _renderDashboardMain(); }, function() { D.callLogsLoading = false; _renderDashboardMain(); });
       }
     })();
   }
@@ -919,13 +936,17 @@
       btn.addEventListener('click', function() {
         var nextTab = this.getAttribute('data-admin-tab');
         if (D.adminTab === nextTab) return;
+        var wasQr = (D.adminTab === 'qr') || (D.adminTab === 'shipments' && !_isSupervisor(Auth.user) && D.adminShipSubTab === 'qr');
+        if (wasQr && window.QrScanner) window.QrScanner.stopCamera();
+        if (D.adminTab === 'gps' && window.MapsTracker && window.MapsTracker._expanded) window.MapsTracker._setExpanded(false);
         D.adminTab = nextTab;
         localStorage.setItem('adminActiveTab', D.adminTab);
         document.querySelectorAll('[data-admin-tab]').forEach(function(b) {
           var active = b.getAttribute('data-admin-tab') === D.adminTab;
-          b.className = 'flex-1 min-h-[40px] flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + (active ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main hover:bg-black/[0.03] dark:hover:bg-white/[0.04]');
+          b.className = 'flex-1 min-h-[38px] flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + (active ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main hover:bg-black/[0.03] dark:hover:bg-white/[0.04]');
         });
-        if (D.adminTab === 'calls') {
+        var enteringCalls = (D.adminTab === 'calls') || (D.adminTab === 'shipments' && !_isSupervisor(Auth.user) && D.adminShipSubTab === 'calls');
+        if (enteringCalls) {
           D.callLogsLoading = true;
           _renderAdminTabPanel();
           if (window.CallTracker) {
@@ -944,7 +965,8 @@
         } else {
           _renderAdminTabPanel();
           // تبويب الشحنات والإحصائيات يستخدمان بيانات محمّلة بيوميتهما: نعيد التحميل عند التبديل
-          if (Auth.user && _isAdm(Auth.user) && (D.adminTab === 'shipments' || D.adminTab === 'stats')) {
+          var enteringShipments = (D.adminTab === 'shipments' && (_isSupervisor(Auth.user) || D.adminShipSubTab === 'shipments')) || D.adminTab === 'stats';
+          if (Auth.user && _isAdm(Auth.user) && enteringShipments) {
             // إعادة الرسم فقط إذا تغيّرت البيانات فعلاً (وإلا يحدث وميض في بطاقات الإحصائيات)
             var _sigBefore = _shipmentsSig();
             _fetchShipments(true, _adminDailyForTab()).then(function() {
@@ -973,8 +995,38 @@
   }
 
   function _bindAdminPanelEvents() {
+      var _isSup = _isSupervisor(Auth.user);
+      document.querySelectorAll('[data-admin-ship-subtab]').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          var nxt = this.getAttribute('data-admin-ship-subtab');
+          if (!nxt || D.adminShipSubTab === nxt) return;
+          if (D.adminShipSubTab === 'qr' && window.QrScanner) window.QrScanner.stopCamera();
+          D.adminShipSubTab = nxt;
+          try { localStorage.setItem('adminShipSubTab', nxt); } catch(e) {}
+          if (nxt === 'calls') {
+            D.callLogsLoading = true;
+            _renderAdminTabPanel();
+            if (window.CallTracker) {
+              CallTracker.fetchLogs().then(function(logs) {
+                D.callLogs = logs;
+                D.callLogsLoading = false;
+                if (D.adminTab === 'shipments' && D.adminShipSubTab === 'calls') _renderAdminTabPanel();
+              });
+            }
+          } else if (nxt === 'shipments') {
+            _renderAdminTabPanel();
+            var _sb = _shipmentsSig();
+            _fetchShipments(true, _adminDailyForTab()).then(function() {
+              if (D.adminTab === 'shipments' && D.adminShipSubTab === 'shipments' && _shipmentsSig() !== _sb) _renderAdminTabPanel();
+            });
+          } else {
+            _renderAdminTabPanel();
+          }
+        });
+      });
       // المدير في تبويب الشحنات يستخدم عناصر لوحة المندوب (الفلاتر والبطاقات): نربطها هنا
-      if (D.adminTab === 'shipments') _bindRepEvents();
+      if (D.adminTab === 'shipments' && (_isSup || (D.adminShipSubTab || 'shipments') === 'shipments')) _bindRepEvents();
+      if ((D.adminTab === 'qr' || (D.adminTab === 'shipments' && !_isSup && D.adminShipSubTab === 'qr')) && window.QrScanner) window.QrScanner.bindEvents();
       _closeCustomSelect();
       document.querySelectorAll('[data-usage-refresh]').forEach(function(b) {
         b.addEventListener('click', function() {
@@ -1053,6 +1105,50 @@
           _renderAdminTabPanel();
         });
       });
+      document.querySelectorAll('[data-stats-breakdown]').forEach(function(el) {
+        el.addEventListener('click', function() {
+          var tab = this.getAttribute('data-stats-breakdown');
+          if (!tab || D.statsBreakdownTab === tab) return;
+          D.statsBreakdownTab = tab;
+          D.statsBreakdownAll = false;
+          D._skipStatAnim = true;
+          _renderAdminTabPanel();
+        });
+      });
+      var brMoreBtn = document.querySelector('[data-stats-breakdown-more]');
+      if (brMoreBtn) brMoreBtn.addEventListener('click', function() {
+        D.statsBreakdownAll = !D.statsBreakdownAll;
+        D._skipStatAnim = true;
+        _renderAdminTabPanel();
+      });
+      document.querySelectorAll('[data-stats-focus-courier]').forEach(function(el) {
+        el.addEventListener('click', function() {
+          var cname = this.getAttribute('data-stats-focus-courier');
+          if (!cname) return;
+          D.adminRepSearch = '';
+          D.expandedCouriers.add(cname);
+          D._skipStatAnim = true;
+          _renderAdminTabPanel();
+          setTimeout(function() {
+            var target = Array.prototype.find.call(document.querySelectorAll('[data-courier-card]'), function(n) { return n.getAttribute('data-courier-card') === cname; });
+            if (target && target.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 80);
+        });
+      });
+      document.querySelectorAll('[data-stats-goto-norep]').forEach(function(el) {
+        el.addEventListener('click', function() {
+          D.adminTab = 'shipments';
+          D.adminShipSubTab = 'shipments';
+          D.filterNoRep = true;
+          D.filters.status = '';
+          try { localStorage.setItem('adminActiveTab', 'shipments'); localStorage.setItem('adminShipSubTab', 'shipments'); } catch(e) {}
+          document.querySelectorAll('[data-admin-tab]').forEach(function(b) {
+            var active = b.getAttribute('data-admin-tab') === 'shipments';
+            b.className = 'flex-1 min-h-[38px] flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + (active ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main hover:bg-black/[0.03] dark:hover:bg-white/[0.04]');
+          });
+          _renderAdminTabPanel();
+        });
+      });
 
       var showFormBtn = document.querySelector('[data-show-user-form]');
       if (showFormBtn) showFormBtn.addEventListener('click', function() { _resetUserForm(); _openUserModal(); });
@@ -1093,7 +1189,7 @@
         });
       });
 
-      if (D.adminTab === 'calls' && window.CallTracker) {
+      if ((D.adminTab === 'calls' || (D.adminTab === 'shipments' && !_isSup && D.adminShipSubTab === 'calls')) && window.CallTracker) {
         _bindCallLogEvents(function() { _renderAdminTabPanel(); });
       }
       if (D.adminTab === 'gps' && window.MapsTracker && window.GpsTracker) {
@@ -1123,6 +1219,10 @@
             MapsTracker._calMonth = '';
             MapsTracker._calOpen = false;
             _renderAdminTabPanel();
+            setTimeout(function() {
+              var card = document.getElementById('admin-gps-map-card');
+              if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 60);
           });
         });
         if (typeof MapsTracker.bindPanelEvents === 'function') {
@@ -1161,7 +1261,7 @@
     if (cthr) cthr.addEventListener('change', function() { CallTracker.setAnswerThreshold(this.value); rerenderFn(); });
     // بطاقات الفلاتر: الضغط على البطاقة يفلتر، والضغط عليها مرة أخرى يلغي الفلتر
     document.querySelectorAll('[data-calllog-kpi]').forEach(function(b) {
-      b.addEventListener('click', function() { var k = this.getAttribute('data-calllog-kpi'); CallTracker.filters.flag = CallTracker.filters.flag === k ? 'all' : k; rerenderFn(); });
+      b.addEventListener('click', function() { var k = this.getAttribute('data-calllog-kpi'); CallTracker.filters.flag = (k === 'all' || CallTracker.filters.flag === k) ? 'all' : k; rerenderFn(); });
     });
     var cref = document.querySelector('[data-calllog-refresh]');
     if (cref) {
@@ -1347,8 +1447,23 @@
         if (D.repSubTab === nxt) return;
         D.repSubTab = nxt;
         if (nxt === 'calls' && window.CallTracker) {
-          // لا جلب لسجل المكالمات قبل اختيار اليومية
-          _renderDashboardMain();
+          var selCallDays = _selectedDailyList();
+          if (selCallDays.length > 0 && !D.callLogsLoaded) {
+            D.callLogsLoading = true;
+            _renderDashboardMain();
+            var tabSender = (Auth.user && Auth.user.role === 'sender') ? (Auth.user.username || '') : '';
+            CallTracker.fetchLogs({ senderName: tabSender }).then(function(logs) {
+              D.callLogs = logs;
+              D.callLogsLoaded = true;
+              D.callLogsLoading = false;
+              if (D.repSubTab === 'calls') _renderDashboardMain();
+            }, function() {
+              D.callLogsLoading = false;
+              if (D.repSubTab === 'calls') _renderDashboardMain();
+            });
+          } else {
+            _renderDashboardMain();
+          }
         } else if (nxt === 'updates' && window.ShipmentAuditTracker) {
           if (Auth.user && Auth.user.role === 'rep') {
             // المندوب: لا جلب للسجل قبل اختيار اليومية، فقط عدّادات التحديثات لكل يومية
@@ -1469,6 +1584,7 @@
   }
 
   function _closeDialog() {
+    if (typeof _closeCustomSelect === 'function') _closeCustomSelect();
     var container = _dialogBox();
     if (container) container.innerHTML = '';
     _syncBodyScrollLock();

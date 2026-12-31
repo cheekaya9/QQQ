@@ -437,8 +437,8 @@
   function _buildSenderWhatsAppSummary(senderName, shipments, dailyLabel) {
     var done = 0, inTransit = 0, delayedOrCancel = 0, totalAmount = 0, totalPaid = 0;
     shipments.forEach(function(s) {
-      var st = _normalizeStatus(s);
-      if (st === 'تم' || st === 'تم التسليم' || st === 'شحن' || st === 'تعديل سعر' || st === 'استلم جزئي') done++;
+      var st = normalizeStatusName(_normalizeStatus(s));
+      if (PAID_STATUSES.indexOf(st) !== -1) done++;
       else if (st === 'قيد التوصيل') inTransit++;
       else if (st === 'مؤجل' || st === 'الغاء') delayedOrCancel++;
       totalAmount += Number(s['المبلغ'] || 0) || 0;
@@ -447,7 +447,7 @@
     return (
       'مرفق كشف شحنات الإكسل (' + (dailyLabel || 'كل اليوميات') + ')\n' +
       'إجمالي الشحنات: ' + enNum(shipments.length) + '\n' +
-      'تم/تعديل/شحن: ' + enNum(done) + ' | قيد التوصيل: ' + enNum(inTransit) + (delayedOrCancel ? (' | مؤجل/الغاء: ' + enNum(delayedOrCancel)) : '')
+      getStatusLabel('تم') + '/' + getStatusLabel('تعديل سعر') + '/' + getStatusLabel('شحن') + ': ' + enNum(done) + ' | ' + getStatusLabel('قيد التوصيل') + ': ' + enNum(inTransit) + (delayedOrCancel ? (' | ' + getStatusLabel('مؤجل') + '/' + getStatusLabel('الغاء') + ': ' + enNum(delayedOrCancel)) : '')
     );
   }
 
@@ -604,8 +604,8 @@
       g.shipments.push(s);
       g.totalAmount += Number(s['المبلغ'] || 0) || 0;
       g.totalPaid += Number(s['المدفوع'] || 0) || 0;
-      var st = _normalizeStatus(s);
-      if (st === 'تم' || st === 'تم التسليم' || st === 'شحن' || st === 'تعديل سعر' || st === 'استلم جزئي') g.done++;
+      var st = normalizeStatusName(_normalizeStatus(s));
+      if (PAID_STATUSES.indexOf(st) !== -1) g.done++;
       else if (st === 'قيد التوصيل') g.inTransit++;
       else g.other++;
     });

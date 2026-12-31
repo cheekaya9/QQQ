@@ -92,8 +92,276 @@
       border-color: #f59e0b !important;
     }
     .qqq-daily-blink span, .qqq-daily-blink svg { color: inherit !important; }
+    @keyframes qqqRoutePulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.45); }
+      50% { box-shadow: 0 0 0 5px rgba(14, 165, 233, 0); }
+    }
+    .qqq-route-pulse { animation: qqqRoutePulse 1.8s ease-in-out infinite; }
+    @keyframes qqqGpsPing {
+      0% { transform: translate(-50%, -50%) scale(0.9); opacity: 0.85; }
+      75%, 100% { transform: translate(-50%, -50%) scale(2.1); opacity: 0; }
+    }
+    .qqq-gps-ping {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: rgba(16, 185, 129, 0.45);
+      pointer-events: none;
+      animation: qqqGpsPing 1.9s cubic-bezier(0, 0, 0.2, 1) infinite;
+    }
+    #admin-gps-map-card.qqq-gps-expanded {
+      position: fixed;
+      inset: 8px;
+      z-index: 80;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    #admin-gps-map-card.qqq-gps-expanded #admin-gps-map {
+      flex: 1 1 auto;
+      height: auto !important;
+      min-height: 0 !important;
+      max-height: none !important;
+    }
+    #admin-gps-map .leaflet-control-zoom {
+      border: 1px solid var(--border-strong) !important;
+      border-radius: 12px !important;
+      overflow: hidden;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22) !important;
+    }
+    #admin-gps-map .leaflet-control-zoom a {
+      width: 34px !important;
+      height: 34px !important;
+      line-height: 34px !important;
+      background: var(--bg-surface) !important;
+      color: var(--text-main) !important;
+      border-bottom: 1px solid var(--border-subtle) !important;
+      font-size: 16px !important;
+    }
+    #admin-gps-map .leaflet-control-zoom a:last-child { border-bottom: none !important; }
+    #admin-gps-map .leaflet-popup-content-wrapper {
+      border-radius: 14px !important;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.25) !important;
+    }
+    /* Corporate Toast Notifications */
+    .qqq-toast-stack {
+      position: fixed;
+      top: calc(14px + env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      width: calc(100vw - 24px);
+      max-width: 400px;
+      pointer-events: none;
+    }
+    @keyframes qqqToastIn {
+      from { opacity: 0; transform: translateY(-16px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes qqqToastOut {
+      from { opacity: 1; transform: translateY(0) scale(1); }
+      to { opacity: 0; transform: translateY(-12px) scale(0.96); }
+    }
+    @keyframes qqqToastBar {
+      from { transform: scaleX(1); }
+      to { transform: scaleX(0); }
+    }
+    .qqq-toast {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      width: 100%;
+      padding: 11px 12px 13px 10px;
+      border-radius: 16px;
+      background: rgba(23, 29, 38, 0.94);
+      color: var(--text-main);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 16px 36px -8px rgba(0, 0, 0, 0.45), 0 4px 12px rgba(0, 0, 0, 0.22);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      overflow: hidden;
+      pointer-events: auto;
+      direction: rtl;
+      text-align: right;
+      font-family: Cairo, system-ui, sans-serif;
+      animation: qqqToastIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+      --toast-rgb: 14, 165, 233;
+      --toast-color: #38bdf8;
+    }
+    :root.light .qqq-toast {
+      background: rgba(255, 255, 255, 0.96);
+      box-shadow: 0 16px 36px -10px rgba(15, 23, 42, 0.2), 0 4px 12px rgba(15, 23, 42, 0.08);
+    }
+    .qqq-toast::before {
+      content: '';
+      position: absolute;
+      top: 10px;
+      bottom: 10px;
+      right: 0;
+      width: 3.5px;
+      border-radius: 4px 0 0 4px;
+      background: rgb(var(--toast-rgb));
+    }
+    .qqq-toast--success { --toast-rgb: 16, 185, 129; --toast-color: #10b981; }
+    .qqq-toast--error { --toast-rgb: 239, 68, 68; --toast-color: #ef4444; }
+    .qqq-toast--info { --toast-rgb: 14, 165, 233; --toast-color: #0ea5e9; }
+    .qqq-toast.is-leaving { animation: qqqToastOut 0.22s ease-in forwards; }
+    .qqq-toast-icon {
+      flex-shrink: 0;
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(var(--toast-rgb), 0.14);
+      border: 1px solid rgba(var(--toast-rgb), 0.26);
+      color: var(--toast-color);
+      margin-right: 4px;
+    }
+    .qqq-toast-icon svg { width: 18px; height: 18px; }
+    .qqq-toast-body { flex: 1 1 auto; min-width: 0; }
+    .qqq-toast-label {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      color: var(--toast-color);
+      line-height: 1.25;
+      margin-bottom: 1px;
+    }
+    .qqq-toast-msg {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.45;
+      word-break: break-word;
+    }
+    .qqq-toast-close {
+      flex-shrink: 0;
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+      padding: 0;
+    }
+    .qqq-toast-close:hover { background: rgba(148, 163, 184, 0.16); color: var(--text-main); }
+    .qqq-toast-close svg { width: 14px; height: 14px; }
+    .qqq-toast-progress {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2.5px;
+      background: rgba(var(--toast-rgb), 0.78);
+      transform-origin: right center;
+      animation: qqqToastBar var(--toast-dur, 3200ms) linear forwards;
+    }
+    .qqq-toast.is-paused .qqq-toast-progress { animation-play-state: paused; }
+    /* Corporate Notification Center Panel */
+    @keyframes qqqBellSwing {
+      0%, 100% { transform: rotate(0deg); }
+      20% { transform: rotate(-12deg); }
+      40% { transform: rotate(10deg); }
+      60% { transform: rotate(-6deg); }
+      80% { transform: rotate(4deg); }
+    }
+    .qqq-bell-swing {
+      transform-origin: top center;
+      animation: qqqBellSwing 1.1s ease-in-out 1;
+    }
+    .qqq-notif-panel {
+      display: flex;
+      flex-direction: column;
+      max-height: min(74vh, 540px);
+      overflow: hidden;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      box-shadow: 0 22px 50px -12px rgba(0, 0, 0, 0.5), 0 6px 18px rgba(0, 0, 0, 0.22);
+      animation: popIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    :root.light .qqq-notif-panel {
+      box-shadow: 0 22px 48px -12px rgba(15, 23, 42, 0.22), 0 4px 16px rgba(15, 23, 42, 0.08);
+    }
+    .qqq-notif-panel.hidden { display: none !important; }
+    .qqq-notif-list {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+    .qqq-notif-item {
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      transition: background-color 0.15s ease;
+    }
+    .qqq-notif-item:last-child { border-bottom: none; }
+    .qqq-notif-item--unread {
+      background: rgba(14, 165, 233, 0.07);
+    }
+    :root.light .qqq-notif-item--unread {
+      background: rgba(14, 165, 233, 0.055);
+    }
+    .qqq-notif-item--unread::before {
+      content: '';
+      position: absolute;
+      top: 10px;
+      bottom: 10px;
+      right: 0;
+      width: 3px;
+      border-radius: 4px 0 0 4px;
+      background: #0ea5e9;
+    }
+    .qqq-notif-item--clickable { cursor: pointer; }
+    .qqq-notif-item--clickable:hover { background: rgba(148, 163, 184, 0.1); }
+    .qqq-notif-item--unread.qqq-notif-item--clickable:hover { background: rgba(14, 165, 233, 0.12); }
+    /* Executive Admin Stats Dashboard */
+    .qqq-exec-hero {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.11) 0%, rgba(16, 185, 129, 0.06) 55%, var(--bg-surface) 100%);
+      border: 1px solid rgba(14, 165, 233, 0.24);
+    }
+    :root.light .qqq-exec-hero {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.09) 0%, rgba(16, 185, 129, 0.05) 55%, #ffffff 100%);
+      border-color: rgba(14, 165, 233, 0.22);
+    }
+    .qqq-stack-track {
+      display: flex;
+      width: 100%;
+      overflow: hidden;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.16);
+    }
+    .qqq-stack-seg {
+      height: 100%;
+      transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .qqq-stats-row {
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .qqq-stats-row:hover {
+      background: rgba(148, 163, 184, 0.07);
+    }
     @media (prefers-reduced-motion: reduce) {
-      .stat-card, .stat-emoji, .stat-icon, .stat-card-enter, .stat-ring-anim, .animate-fadeIn, .cs-pop-enter, .cs-sheet-enter, .stat-filter-active {
+      .stat-card, .stat-emoji, .stat-icon, .stat-card-enter, .stat-ring-anim, .animate-fadeIn, .cs-pop-enter, .cs-sheet-enter, .stat-filter-active, .qqq-route-pulse, .qqq-gps-ping, .qqq-toast, .qqq-toast-progress, .qqq-notif-panel, .qqq-bell-swing {
         animation: none !important;
         transition: none !important;
         transform: none !important;

@@ -9,7 +9,7 @@
 
   function _isDelivered(status) {
     if (!status) return false;
-    return ['تم', 'تم التسليم', 'تعديل سعر', 'شحن', 'استلم جزئي'].includes(status.trim());
+    return PAID_STATUSES.indexOf(normalizeStatusName(status)) !== -1;
   }
 
   function _resetUserForm() {
@@ -108,7 +108,7 @@
     prevIds.forEach(function(id) { prevMap[String(id)] = true; });
     var pendingIds = [];
     var now = new Date();
-    var timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    var timeStr = enNum(now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }));
     var pendingNotifs = [];
     var newArrivals = [];
     pending.forEach(function(u) {
@@ -557,12 +557,40 @@
     return h;
   }
 
+  function _renderAdminShipSubTabs() {
+    var cur = D.adminShipSubTab || 'shipments';
+    var items = [
+      { id: 'shipments', label: 'الشحنات', ico: 'package' },
+      { id: 'calls', label: 'سجل المكالمات', ico: 'phone-call' },
+      { id: 'qr', label: 'مسح QR', ico: 'qr-code' }
+    ];
+    var h = '<div class="flex border border-border-subtle p-1 bg-bg-surface rounded-xl shadow-sm gap-1 mb-2.5">';
+    items.forEach(function(it) {
+      var act = cur === it.id;
+      h += '<button type="button" data-admin-ship-subtab="' + it.id + '" class="flex-1 min-h-[34px] flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ' + (act ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main hover:bg-black/[0.03] dark:hover:bg-white/[0.04]') + '">' + icon(it.ico, 'w-3.5 h-3.5 shrink-0') + '<span>' + it.label + '</span></button>';
+    });
+    h += '</div>';
+    return h;
+  }
+
   function _renderAdminTabContent() {
     if (D.adminTab === 'stats') return _renderAdminStats() + _renderArchiveSummaryBlock();
     if (D.adminTab === 'calls') return _renderAdminCallLogs();
     if (D.adminTab === 'gps') return _renderAdminGps();
     if (D.adminTab === 'usage') return _renderAdminUsage();
-    if (D.adminTab === 'shipments') { D.repSubTab = 'shipments'; return _renderRepFollowerView(); }
+    if (D.adminTab === 'shipments') {
+      if (!_isSupervisor(Auth.user)) {
+        var sub = D.adminShipSubTab || 'shipments';
+        var subBar = _renderAdminShipSubTabs();
+        if (sub === 'calls') return subBar + _renderAdminCallLogs();
+        if (sub === 'qr') return subBar + (typeof _renderQrScannerView === 'function' ? _renderQrScannerView() : '');
+        D.repSubTab = 'shipments';
+        return subBar + _renderRepFollowerView();
+      }
+      D.repSubTab = 'shipments';
+      return _renderRepFollowerView();
+    }
+    if (D.adminTab === 'qr') return typeof _renderQrScannerView === 'function' ? _renderQrScannerView() : '';
     return _renderAdminUsers();
   }
 
@@ -588,14 +616,17 @@
     h += '<div class="grid grid-cols-2 sm:flex border border-border-subtle p-1 bg-bg-surface rounded-2xl shadow-sm gap-1">';
     var tabs = [
       { id: 'stats', label: 'الإحصائيات', ico: 'trending' },
-      { id: 'calls', label: 'سجل المكالمات', ico: 'phone-call' },
       { id: 'gps', label: 'خريطة GPS', ico: 'compass' },
       { id: 'users', label: _isSupervisor(Auth.user) ? 'إدارة الحسابات' : 'الحسابات', ico: 'users' },
       { id: 'shipments', label: 'الشحنات', ico: 'box' },
       { id: 'usage', label: 'الاستهلاك', ico: 'trending' }
     ];
     if (Auth.user.role !== 'admin') tabs = tabs.filter(function(t) { return t.id !== 'usage'; });
-    if (_isSupervisor(Auth.user)) tabs = tabs.filter(function(t) { return t.id === 'shipments' || t.id === 'users'; }).sort(function(a, b) { return a.id === 'shipments' ? -1 : 1; });
+    if (_isSupervisor(Auth.user)) tabs = [
+      { id: 'shipments', label: 'الشحنات', ico: 'box' },
+      { id: 'qr', label: 'مسح QR', ico: 'qr-code' },
+      { id: 'users', label: 'إدارة الحسابات', ico: 'users' }
+    ];
     tabs.forEach(function(t, idx) {
       var active = D.adminTab === t.id;
       var spanCls = '';
@@ -608,10 +639,37 @@
     return h;
   }
 
+  function _statsRateColor(rate) {
+    if (rate >= 75) return '#10b981';
+    if (rate >= 50) return '#0ea5e9';
+    if (rate >= 25) return '#f59e0b';
+    return '#ef4444';
+  }
+
+  function _statsRingSvg(pct, size, stroke) {
+    size = size || 92;
+    stroke = stroke || 8;
+    var r = (size - stroke) / 2;
+    var c = 2 * Math.PI * r;
+    var clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+    var offset = c * (1 - clamped / 100);
+    var color = _statsRateColor(clamped);
+    return '<div style="position:relative;width:' + size + 'px;height:' + size + 'px;flex-shrink:0;">'
+      + '<svg width="' + size + '" height="' + size + '" viewBox="0 0 ' + size + ' ' + size + '" style="transform:rotate(-90deg);display:block;">'
+      + '<circle cx="' + (size / 2) + '" cy="' + (size / 2) + '" r="' + r + '" fill="none" stroke="rgba(148,163,184,0.2)" stroke-width="' + stroke + '"></circle>'
+      + '<circle cx="' + (size / 2) + '" cy="' + (size / 2) + '" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="' + stroke + '" stroke-linecap="round" stroke-dasharray="' + c.toFixed(2) + '" stroke-dashoffset="' + offset.toFixed(2) + '"></circle>'
+      + '</svg>'
+      + '<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;">'
+      + '<span class="font-black tabular-nums text-text-main" style="font-size:' + (size >= 88 ? '20px' : '12px') + ';">' + enNum(clamped) + '%</span>'
+      + (size >= 88 ? '<span class="text-text-muted font-bold" style="font-size:10px;margin-top:2px;">معدل التسليم</span>' : '')
+      + '</div></div>';
+  }
+
   function _renderAdminStats() {
     var _wantArchA = D.repArchiveFilter === 'مؤرشفة';
+    var selDailies = D.selectedDailies || [];
     var _archBase = (D.shipments || []).filter(function(s) { return _isArchived(s) === _wantArchA; });
-    var filtered = !(D.selectedDailies || []).length ? _archBase : _archBase.filter(function(s) { return (D.selectedDailies || []).indexOf((s['اليومية'] || '').trim()) !== -1; });
+    var filtered = !selDailies.length ? _archBase : _archBase.filter(function(s) { return selDailies.indexOf((s['اليومية'] || '').trim()) !== -1; });
     // فلاتر الزون والراسل والمندوب المختارة تُطبَّق على بطاقات الإحصائيات أيضاً
     var _fZ = _getSelectedZones(), _fS = _getSelectedSenders(), _fR = _getSelectedReps();
     if (_fZ.length || _fS.length || _fR.length) filtered = filtered.filter(function(s) {
@@ -621,23 +679,78 @@
       return true;
     });
     D.adminReps = [];
+
     var sc = { 'تم': 0, 'قيد التوصيل': 0, 'مؤجل': 0, 'الغاء': 0, 'شحن': 0, 'تعديل سعر': 0 };
-    var paidDone = 0, paidPA = 0, paidShip = 0, totalPaid = 0, totalComm = 0, other = 0;
+    var paidDone = 0, paidPA = 0, paidShip = 0, totalPaid = 0, totalComm = 0, other = 0, deliveredTotal = 0;
+    var zoneMap = {}, senderMap = {};
+    var fullCourierMap = {};
+
     filtered.forEach(function(s) {
-      var st = (s['الحالة'] || '').trim();
-      if (st === 'الغاء') st = 'الغاء';
-      if (st in sc) { sc[st]++; var p = Number(s['المدفوع'] || 0); if (st === 'تم') paidDone += p; else if (st === 'تعديل سعر') paidPA += p; else if (st === 'شحن') paidShip += p; }
-      else other++;
-      if (_isEligible(st)) { totalPaid += Number(s['المدفوع'] || 0); totalComm += Number(s['عمولة المندوب'] || 0); }
+      var st = normalizeStatusName(s['الحالة']);
+      var p = Number(s['المدفوع'] || 0);
+      var comm = Number(s['عمولة المندوب'] || 0);
+      var isDel = _isDelivered(st);
+      var isElig = _isEligible(st);
+      if (st in sc) {
+        sc[st]++;
+        if (st === 'تم') paidDone += p;
+        else if (st === 'تعديل سعر') paidPA += p;
+        else if (st === 'شحن') paidShip += p;
+      } else {
+        other++;
+      }
+      if (isElig) { totalPaid += p; totalComm += comm; }
+      if (isDel) deliveredTotal++;
+
+      // Zone aggregation
+      var zn = String(s['الزون'] || '').trim() || 'غير محدد';
+      if (!zoneMap[zn]) zoneMap[zn] = { name: zn, total: 0, delivered: 0, open: 0, cancelled: 0, postponed: 0, paid: 0 };
+      zoneMap[zn].total++;
+      if (isDel) zoneMap[zn].delivered++;
+      if (st === 'قيد التوصيل') zoneMap[zn].open++;
+      if (st === 'الغاء') zoneMap[zn].cancelled++;
+      if (st === 'مؤجل') zoneMap[zn].postponed++;
+      if (isElig) zoneMap[zn].paid += p;
+
+      // Sender aggregation
+      var sn = String(s['الراسل'] || '').trim() || 'غير محدد';
+      if (!senderMap[sn]) senderMap[sn] = { name: sn, total: 0, delivered: 0, open: 0, cancelled: 0, postponed: 0, paid: 0 };
+      senderMap[sn].total++;
+      if (isDel) senderMap[sn].delivered++;
+      if (st === 'قيد التوصيل') senderMap[sn].open++;
+      if (st === 'الغاء') senderMap[sn].cancelled++;
+      if (st === 'مؤجل') senderMap[sn].postponed++;
+      if (isElig) senderMap[sn].paid += p;
+
+      // Full courier stats (for leaderboard & alerts regardless of status filter chip)
+      var rcn = String(s['المندوب'] || '').trim() || 'غير محدد';
+      if (!fullCourierMap[rcn]) fullCourierMap[rcn] = { name: rcn, total: 0, delivered: 0, backlog: 0, cancelled: 0, postponed: 0, open: 0 };
+      fullCourierMap[rcn].total++;
+      if (isDel) fullCourierMap[rcn].delivered++;
+      if (st === 'قيد التوصيل') { fullCourierMap[rcn].open++; fullCourierMap[rcn].backlog++; }
+      if (st === 'مؤجل') { fullCourierMap[rcn].postponed++; fullCourierMap[rcn].backlog++; }
+      if (st === 'الغاء') fullCourierMap[rcn].cancelled++;
     });
 
-    var filtered2 = D.courierStatusFilter ? filtered.filter(function(s) { return (s['الحالة'] || '').trim() === D.courierStatusFilter; }) : filtered;
+    var totalCount = filtered.length;
+    var hasDailySel = selDailies.length > 0;
+    var remainingCount = Math.max(0, totalCount - deliveredTotal);
+    var deliveryPct = totalCount > 0 ? Math.round((deliveredTotal / totalCount) * 100) : 0;
+    var remittance = totalPaid - totalComm;
+    var remPct = totalPaid > 0 ? Math.max(0, Math.min(100, Math.round((remittance / totalPaid) * 100))) : 0;
+    var commPct = totalPaid > 0 ? Math.max(0, 100 - remPct) : 0;
+    var noRepCount = (!hasDailySel ? _archBase : filtered).filter(function(s) { return !(s['المندوب'] || '').trim(); }).length;
+
+    // Courier list respecting active status filter chip
+    var filtered2 = D.courierStatusFilter
+      ? filtered.filter(function(s) { return normalizeStatusName(s['الحالة']) === D.courierStatusFilter; })
+      : filtered;
     var cmap = {};
     filtered2.forEach(function(s) {
-      var cn = s['المندوب'] || 'غير محدد';
+      var cn = String(s['المندوب'] || '').trim() || 'غير محدد';
       if (!cmap[cn]) cmap[cn] = { total: 0, delivered: 0, 'تم': 0, 'قيد التوصيل': 0, 'تعديل سعر': 0, 'شحن': 0, 'مؤجل': 0, 'الغاء': 0, paidForDone: 0, paidForPA: 0, paidForShip: 0, paid: 0, commission: 0 };
       cmap[cn].total++;
-      var st = (s['الحالة'] || '').trim();
+      var st = normalizeStatusName(s['الحالة']);
       if (st in cmap[cn]) cmap[cn][st]++;
       var p = Number(s['المدفوع'] || 0);
       if (st === 'تم') cmap[cn].paidForDone += p;
@@ -648,71 +761,231 @@
     });
     var couriers = Object.entries(cmap).map(function(e) {
       var d = e[1], rate = d.total > 0 ? Math.round((d.delivered / d.total) * 100) : 0;
-      return { name: e[0], total: d.total, rate: rate, 'تم': d['تم'], 'قيد التوصيل': d['قيد التوصيل'], 'تعديل سعر': d['تعديل سعر'], 'شحن': d['شحن'], 'مؤجل': d['مؤجل'], 'الغاء': d['الغاء'], paidForDone: d.paidForDone, paidForPA: d.paidForPA, paidForShip: d.paidForShip, paid: d.paid, commission: d.commission, remittance: d.paid - d.commission };
+      return { name: e[0], total: d.total, delivered: d.delivered, rate: rate, 'تم': d['تم'], 'قيد التوصيل': d['قيد التوصيل'], 'تعديل سعر': d['تعديل سعر'], 'شحن': d['شحن'], 'مؤجل': d['مؤجل'], 'الغاء': d['الغاء'], paidForDone: d.paidForDone, paidForPA: d.paidForPA, paidForShip: d.paidForShip, paid: d.paid, commission: d.commission, remittance: d.paid - d.commission };
     }).sort(function(a, b) { return b.total - a.total; });
-
     var fc = D.adminRepSearch.trim() ? couriers.filter(function(c) { return c.name.toLowerCase().includes(D.adminRepSearch.toLowerCase()); }) : couriers;
 
-    var dailyList = D.dailyOptions;
-    var archiveSet = D.archivedDailies || new Set();
-    var activeSet = D.activeDailies || new Set();
-    var activeDays = dailyList.filter(function(d) { return activeSet.has(d); });
-    var archivedDays = dailyList.filter(function(d) { return archiveSet.has(d); });
-
-    var h = '<div class="space-y-5">';
-    h += '<div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-border-subtle pb-3 gap-3">';
-    h += '<div><h2 class="text-lg font-bold text-text-main flex items-center gap-2">' + icon('trending', 'w-5 h-5 text-primary') + ' إحصائيات النظام العامة</h2></div>';
-    h += '<div class="flex items-center gap-2 w-full sm:w-auto">';
-    var adminRepOpts = (function() {
-      var _wA = D.repArchiveFilter === 'مؤرشفة';
-      var _ab = (D.shipments || []).filter(function(s) { return _isArchived(s) === _wA; });
-      var base = !(D.selectedDailies || []).length ? _ab : _ab.filter(function(s) { return (D.selectedDailies || []).indexOf((s['اليومية'] || '').trim()) !== -1; });
-      var cnt = {};
-      base.forEach(function(s) { var r = (s['المندوب'] || '').trim(); if (r) cnt[r] = (cnt[r] || 0) + 1; });
-      return Object.keys(cnt).sort().map(function(r) { return { value: r, label: r, count: cnt[r] }; });
-    })();
-    h += '</div></div>';
-    var totalAll = !(D.selectedDailies || []).length ? null : filtered.length;
-    var noRepCount = (!(D.selectedDailies || []).length ? _archBase : filtered).filter(function(s) { return !(s['المندوب'] || '').trim(); }).length;
+    // Leaderboard & Alerts
+    var allRealCouriers = Object.values(fullCourierMap).filter(function(c) { return c.name !== 'غير محدد' && c.total > 0; });
+    var topPerformers = allRealCouriers.slice().sort(function(a, b) {
+      var ra = Math.round((a.delivered / a.total) * 100);
+      var rb = Math.round((b.delivered / b.total) * 100);
+      if (rb !== ra) return rb - ra;
+      return b.delivered - a.delivered;
+    }).slice(0, 3);
+    var backlogCourier = allRealCouriers.slice().sort(function(a, b) { return b.backlog - a.backlog; })[0] || null;
+    var zoneArr = Object.values(zoneMap).sort(function(a, b) { return b.total - a.total; });
+    var senderArr = Object.values(senderMap).sort(function(a, b) { return b.total - a.total; });
+    var backlogZone = zoneArr.filter(function(z) { return z.name !== 'غير محدد'; }).slice().sort(function(a, b) { return (b.open + b.postponed) - (a.open + a.postponed); })[0] || null;
 
     var animCls = D._skipStatAnim ? '' : ' stat-card-enter';
-    h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3 shadow-sm space-y-2">';
-    h += '<h3 class="text-[11px] font-bold text-text-main flex items-center gap-1.5">' + icon('box', 'w-3.5 h-3.5 text-primary') + ' توزيع حالات الشحنات</h3>';
-    h += '<div class="grid grid-cols-2 gap-2">';
-    h += '<div class="stat-card' + animCls + ' px-2.5 py-2 rounded-xl bg-primary/5 border border-primary/20 flex items-center justify-between gap-2" style="animation-delay:0ms"><div><span class="text-[11px] font-bold text-text-muted block">الشحنات</span><span class="text-base font-black text-primary tabular-nums">' + (totalAll === null ? '—' : enNum(totalAll)) + '</span></div><span class="w-7 h-7 rounded-lg bg-primary/15 flex items-center justify-center shrink-0"><span class="stat-icon text-primary">' + icon('package', 'w-3.5 h-3.5') + '</span></span></div>';
-    h += '<div class="stat-card' + animCls + ' px-2.5 py-2 rounded-xl bg-red-500/5 border border-red-500/20 flex items-center justify-between gap-2" style="animation-delay:40ms"><div><span class="text-[11px] font-bold text-text-muted block">بدون مندوب</span><span class="text-base font-black text-red-500 tabular-nums">' + enNum(noRepCount) + '</span></div><span class="w-7 h-7 rounded-lg bg-red-500/15 flex items-center justify-center shrink-0"><span class="stat-icon text-red-500">' + icon('alert-triangle', 'w-3.5 h-3.5') + '</span></span></div>';
+    var scopeLabel = hasDailySel ? (enNum(selDailies.length) + ' يومية مختارة') : (_wantArchA ? 'كل المؤرشفة' : 'كل النشطة');
+
+    var h = '<div class="space-y-4">';
+
+    // ============================================================
+    // 1. EXECUTIVE HERO CARD
+    // ============================================================
+    h += '<div class="qqq-exec-hero rounded-2xl shadow-sm p-3.5 sm:p-4' + animCls + '">';
+    h += '<div class="flex items-center justify-between gap-2 mb-3">';
+    h += '<div class="flex items-center gap-2 min-w-0">';
+    h += '<span class="w-8 h-8 rounded-xl flex items-center justify-center shrink-0" style="background:rgba(14,165,233,0.16);color:#0ea5e9;border:1px solid rgba(14,165,233,0.28);">' + icon('trending', 'w-4 h-4') + '</span>';
+    h += '<div class="min-w-0"><h2 class="text-sm sm:text-base font-extrabold text-text-main leading-tight truncate">لوحة الأداء التنفيذية</h2>';
+    h += '<div class="text-[10px] text-text-muted font-bold mt-0.5">' + (_wantArchA ? 'أرشيف' : 'نشطة') + ' · ' + scopeLabel + '</div></div>';
     h += '</div>';
-    h += '<div class="grid grid-cols-3 gap-1.5 sm:gap-2">';
-    h += '<div class="stat-card' + animCls + ' px-2 py-2 rounded-xl border border-border-subtle bg-bg-main flex items-center justify-between gap-1.5" style="animation-delay:80ms"><div class="min-w-0"><span class="text-[10px] font-bold text-text-muted block truncate">المدفوع</span><span class="text-xs sm:text-sm font-black text-blue-600 dark:text-blue-400 tabular-nums">' + (totalPaid || 0).toLocaleString() + '</span></div><span class="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-blue-500/15 flex items-center justify-center shrink-0"><span class="stat-icon text-blue-600 dark:text-blue-400">' + icon('banknote', 'w-3.5 h-3.5') + '</span></span></div>';
-    h += '<div class="stat-card' + animCls + ' px-2 py-2 rounded-xl border border-border-subtle bg-bg-main flex items-center justify-between gap-1.5" style="animation-delay:120ms"><div class="min-w-0"><span class="text-[10px] font-bold text-text-muted block truncate">العمولة</span><span class="text-xs sm:text-sm font-black text-amber-600 dark:text-amber-400 tabular-nums">' + (totalComm || 0).toLocaleString() + '</span></div><span class="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-amber-500/15 flex items-center justify-center shrink-0"><span class="stat-icon text-amber-600 dark:text-amber-400">' + icon('coins', 'w-3.5 h-3.5') + '</span></span></div>';
-    h += '<div class="stat-card' + animCls + ' px-2 py-2 rounded-xl border border-border-subtle bg-bg-main flex items-center justify-between gap-1.5" style="animation-delay:160ms"><div class="min-w-0"><span class="text-[10px] font-bold text-text-muted block truncate">التوريد</span><span class="text-xs sm:text-sm font-black text-sky-600 dark:text-sky-400 tabular-nums">' + ((totalPaid - totalComm) || 0).toLocaleString() + '</span></div><span class="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-sky-500/15 flex items-center justify-center shrink-0"><span class="stat-icon text-sky-600 dark:text-sky-400">' + icon('landmark', 'w-3.5 h-3.5') + '</span></span></div>';
+    h += '<span class="px-2 py-1 rounded-lg text-[10px] font-extrabold tabular-nums shrink-0" style="background:rgba(16,185,129,0.12);color:' + _statsRateColor(deliveryPct) + ';border:1px solid rgba(16,185,129,0.22);">' + enNum(deliveredTotal) + ' / ' + enNum(totalCount) + '</span>';
     h += '</div>';
 
-    var statusItems = [
-      { label: 'قيد التوصيل', key: 'قيد التوصيل', iconName: 'truck', count: sc['قيد التوصيل'], tc: 'text-amber-600 dark:text-amber-400', ibg: 'bg-amber-500/15', active: '245,158,11' },
-      { label: 'تم', key: 'تم', iconName: 'check-circle', count: sc['تم'], paid: paidDone, tc: 'text-emerald-600 dark:text-emerald-400', ibg: 'bg-emerald-500/15', active: '16,185,129' },
-      { label: 'تعديل سعر', key: 'تعديل سعر', iconName: 'tag', count: sc['تعديل سعر'], paid: paidPA, tc: 'text-slate-600 dark:text-slate-300', ibg: 'bg-slate-500/15', active: '148,163,184' },
-      { label: 'شحن', key: 'شحن', iconName: 'send', count: sc['شحن'], paid: paidShip, tc: 'text-blue-600 dark:text-blue-400', ibg: 'bg-blue-500/15', active: '59,130,246' },
-      { label: 'الغاء', key: 'الغاء', iconName: 'x-circle', count: sc['الغاء'], tc: 'text-red-600 dark:text-red-400', ibg: 'bg-red-500/15', active: '239,68,68' },
-      { label: 'مؤجل', key: 'مؤجل', iconName: 'clock', count: sc['مؤجل'], tc: 'text-orange-600 dark:text-orange-400', ibg: 'bg-orange-500/15', active: '249,115,22' },
+    h += '<div class="flex flex-col sm:flex-row items-center gap-3" style="gap:14px;">';
+    h += '<div class="flex items-center justify-center shrink-0">' + _statsRingSvg(deliveryPct, 96, 9) + '</div>';
+    h += '<div class="grid grid-cols-2 gap-2 w-full flex-1">';
+    h += '<div class="rounded-xl p-2.5 border border-border-subtle" style="background:var(--bg-surface);"><span class="text-[10px] font-bold text-text-muted block">إجمالي الشحنات</span><div class="flex items-center justify-between mt-1"><span class="text-lg font-black text-primary tabular-nums">' + enNum(totalCount) + '</span>' + icon('package', 'w-4 h-4 text-primary') + '</div></div>';
+    h += '<div class="rounded-xl p-2.5 border border-border-subtle" style="background:var(--bg-surface);"><span class="text-[10px] font-bold text-text-muted block">تم التحصيل</span><div class="flex items-center justify-between mt-1"><span class="text-lg font-black text-emerald-500 tabular-nums">' + enNum(deliveredTotal) + '</span>' + icon('check-circle', 'w-4 h-4 text-emerald-500') + '</div></div>';
+    h += '<div class="rounded-xl p-2.5 border border-border-subtle" style="background:var(--bg-surface);"><span class="text-[10px] font-bold text-text-muted block">المتبقية</span><div class="flex items-center justify-between mt-1"><span class="text-lg font-black text-amber-500 tabular-nums">' + enNum(remainingCount) + '</span>' + icon('clock', 'w-4 h-4 text-amber-500') + '</div></div>';
+    h += '<button type="button" data-stats-goto-norep class="rounded-xl p-2.5 border text-start cursor-pointer transition-all hover:brightness-95 dark:hover:brightness-110" style="background:' + (noRepCount > 0 ? 'rgba(239,68,68,0.08)' : 'var(--bg-surface)') + ';border-color:' + (noRepCount > 0 ? 'rgba(239,68,68,0.32)' : 'var(--border-subtle)') + ';"><span class="text-[10px] font-bold ' + (noRepCount > 0 ? 'text-red-500' : 'text-text-muted') + ' block">بدون مندوب</span><div class="flex items-center justify-between mt-1"><span class="text-lg font-black ' + (noRepCount > 0 ? 'text-red-500' : 'text-text-muted') + ' tabular-nums">' + enNum(noRepCount) + '</span>' + icon('alert-triangle', 'w-4 h-4 ' + (noRepCount > 0 ? 'text-red-500' : 'text-text-muted')) + '</div></button>';
+    h += '</div></div></div>';
+
+    // ============================================================
+    // 2. FINANCIAL SNAPSHOT CARD
+    // ============================================================
+    h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-3">';
+    h += '<div class="flex items-start justify-between gap-2">';
+    h += '<div><div class="text-[11px] font-bold text-text-muted flex items-center gap-1.5">' + icon('landmark', 'w-3.5 h-3.5 text-sky-500') + '<span>صافي التوريد للإدارة</span></div>';
+    h += '<div class="text-2xl font-black text-sky-500 tabular-nums mt-0.5 leading-none" style="font-size:26px;">' + enNum((remittance || 0).toLocaleString('en-US')) + ' <span class="text-xs font-bold text-text-muted">ج.م</span></div></div>';
+    h += '<span class="px-2 py-1 rounded-lg text-[10px] font-extrabold tabular-nums" style="background:rgba(14,165,233,0.12);color:#0ea5e9;">' + enNum(remPct) + '% من المحصّل</span>';
+    h += '</div>';
+
+    // Stacked ratio bar: Remittance vs Commission
+    h += '<div class="space-y-1.5">';
+    h += '<div class="qqq-stack-track" style="height:10px;">';
+    if (totalPaid > 0) {
+      h += '<div class="qqq-stack-seg" style="width:' + remPct + '%;background:#0ea5e9;" title="التوريد ' + remPct + '%"></div>';
+      h += '<div class="qqq-stack-seg" style="width:' + commPct + '%;background:#f59e0b;" title="العمولة ' + commPct + '%"></div>';
+    }
+    h += '</div>';
+    h += '<div class="grid grid-cols-2 gap-2">';
+    h += '<div class="p-2.5 rounded-xl border border-border-subtle bg-bg-main flex items-center justify-between gap-2"><div class="min-w-0"><span class="text-[10px] font-bold text-text-muted block">إجمالي المدفوع</span><span class="text-sm font-black text-blue-500 tabular-nums">' + enNum((totalPaid || 0).toLocaleString('en-US')) + '</span></div><span class="w-7 h-7 rounded-lg bg-blue-500/15 text-blue-500 flex items-center justify-center shrink-0">' + icon('banknote', 'w-3.5 h-3.5') + '</span></div>';
+    h += '<div class="p-2.5 rounded-xl border border-border-subtle bg-bg-main flex items-center justify-between gap-2"><div class="min-w-0"><span class="text-[10px] font-bold text-text-muted block">إجمالي العمولات (' + enNum(commPct) + '%)</span><span class="text-sm font-black text-amber-500 tabular-nums">' + enNum((totalComm || 0).toLocaleString('en-US')) + '</span></div><span class="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">' + icon('coins', 'w-3.5 h-3.5') + '</span></div>';
+    h += '</div></div>';
+
+    // Mini contribution of each financial status
+    var finItems = [
+      { label: getStatusLabel('تم'), val: paidDone, color: '#10b981' },
+      { label: getStatusLabel('تعديل سعر'), val: paidPA, color: '#64748b' },
+      { label: getStatusLabel('شحن'), val: paidShip, color: '#3b82f6' }
     ];
-    h += '<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 sm:gap-2">';
-    statusItems.forEach(function(item, sIdx) {
-      var isAct = D.courierStatusFilter === item.key;
-      var actStyle = isAct ? ('--pulse-rgb:' + item.active + ';') : ('animation-delay:' + (200 + sIdx * 30) + 'ms;');
-      var cardCls = 'stat-card' + (isAct ? ' stat-filter-active' : (animCls + ' hover:border-border-strong'));
-      h += '<div data-status-filter="' + item.key + '" class="' + cardCls + ' px-2 py-2 rounded-xl border border-border-subtle bg-bg-main cursor-pointer transition-all flex items-center justify-between gap-1.5" style="' + actStyle + '">';
-      h += '<div class="flex items-center gap-1.5 min-w-0"><span class="w-6 h-6 rounded-lg ' + item.ibg + ' flex items-center justify-center shrink-0"><span class="stat-icon ' + item.tc + '">' + icon(item.iconName, 'w-3.5 h-3.5') + '</span></span><div class="min-w-0"><span class="text-[11px] font-bold text-text-main block truncate">' + item.label + '</span>';
-      if (item.paid !== undefined) h += '<span class="text-[10px] font-bold tabular-nums ' + item.tc + '">' + (item.paid || 0).toLocaleString() + '</span>';
-      h += '</div></div>';
-      h += '<span class="text-sm font-black tabular-nums shrink-0 ' + item.tc + '">' + item.count + '</span>';
+    h += '<div class="grid grid-cols-3 gap-1.5 pt-2 border-t border-border-subtle">';
+    finItems.forEach(function(fi) {
+      var fpct = totalPaid > 0 ? Math.round((fi.val / totalPaid) * 100) : 0;
+      h += '<div class="p-2 rounded-lg bg-bg-main border border-border-subtle text-center min-w-0">';
+      h += '<div class="flex items-center justify-center gap-1 text-[10px] font-bold text-text-muted truncate"><span style="width:6px;height:6px;border-radius:999px;background:' + fi.color + ';flex-shrink:0;"></span><span class="truncate">' + fi.label + '</span></div>';
+      h += '<div class="text-xs font-black text-text-main tabular-nums mt-0.5">' + enNum((fi.val || 0).toLocaleString('en-US')) + '</div>';
+      h += '<div class="text-[10px] font-bold tabular-nums" style="color:' + fi.color + ';">' + enNum(fpct) + '%</div>';
       h += '</div>';
     });
     h += '</div></div>';
 
-    h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-4 sm:p-5 shadow-sm">';
-    h += '<div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4">';
-    h += '<h3 class="text-sm font-bold text-text-main flex items-center gap-2">' + icon('users', 'w-4 h-4 text-primary') + ' إحصائيات المناديب بالتفصيل (' + fc.length + ')' + (D.courierStatusFilter ? '<span class="text-xs text-text-muted font-normal">— فلتر: ' + D.courierStatusFilter + ' <button type="button" data-clear-cfilter class="text-red-500 hover:text-red-400 mr-1 text-sm cursor-pointer">✕</button></span>' : '') + '</h3>';
+    // ============================================================
+    // 3. STATUS DISTRIBUTION (STACKED BAR + FILTER CARDS)
+    // ============================================================
+    var statusItems = [
+      { label: getStatusLabel('قيد التوصيل'), key: 'قيد التوصيل', iconName: 'truck', count: sc['قيد التوصيل'], tc: 'text-amber-600 dark:text-amber-400', ibg: 'bg-amber-500/15', active: '245,158,11', hex: '#f59e0b' },
+      { label: getStatusLabel('تم'), key: 'تم', iconName: 'check-circle', count: sc['تم'], paid: paidDone, tc: 'text-emerald-600 dark:text-emerald-400', ibg: 'bg-emerald-500/15', active: '16,185,129', hex: '#10b981' },
+      { label: getStatusLabel('تعديل سعر'), key: 'تعديل سعر', iconName: 'tag', count: sc['تعديل سعر'], paid: paidPA, tc: 'text-slate-600 dark:text-slate-300', ibg: 'bg-slate-500/15', active: '148,163,184', hex: '#64748b' },
+      { label: getStatusLabel('شحن'), key: 'شحن', iconName: 'send', count: sc['شحن'], paid: paidShip, tc: 'text-blue-600 dark:text-blue-400', ibg: 'bg-blue-500/15', active: '59,130,246', hex: '#3b82f6' },
+      { label: getStatusLabel('الغاء'), key: 'الغاء', iconName: 'x-circle', count: sc['الغاء'], tc: 'text-red-600 dark:text-red-400', ibg: 'bg-red-500/15', active: '239,68,68', hex: '#ef4444' },
+      { label: getStatusLabel('مؤجل'), key: 'مؤجل', iconName: 'clock', count: sc['مؤجل'], tc: 'text-orange-600 dark:text-orange-400', ibg: 'bg-orange-500/15', active: '249,115,22', hex: '#f97316' }
+    ];
+    h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-3">';
+    h += '<div class="flex items-center justify-between gap-2"><h3 class="text-xs sm:text-sm font-extrabold text-text-main flex items-center gap-1.5">' + icon('box', 'w-4 h-4 text-primary') + ' توزيع حالات الشحنات</h3>';
+    if (D.courierStatusFilter) {
+      h += '<button type="button" data-clear-cfilter class="px-2 py-0.5 rounded-lg text-[10px] font-bold text-red-500 cursor-pointer" style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.25);">إلغاء فلتر: ' + getStatusLabel(D.courierStatusFilter) + ' ✕</button>';
+    } else {
+      h += '<span class="text-[10px] text-text-muted font-bold">اضغط على حالة للتصفية</span>';
+    }
+    h += '</div>';
+
+    // Proportional stacked bar
+    h += '<div class="qqq-stack-track" style="height:12px;">';
+    if (totalCount > 0) {
+      statusItems.forEach(function(item) {
+        if (!item.count) return;
+        var pct = (item.count / totalCount) * 100;
+        h += '<div class="qqq-stack-seg" style="width:' + pct.toFixed(2) + '%;background:' + item.hex + ';" title="' + item.label + ': ' + enNum(item.count) + ' (' + Math.round(pct) + '%)"></div>';
+      });
+    }
+    h += '</div>';
+
+    h += '<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">';
+    statusItems.forEach(function(item, sIdx) {
+      var isAct = D.courierStatusFilter === item.key;
+      var pct = totalCount > 0 ? Math.round((item.count / totalCount) * 100) : 0;
+      var actStyle = isAct ? ('--pulse-rgb:' + item.active + ';') : ('animation-delay:' + (120 + sIdx * 25) + 'ms;');
+      var cardCls = 'stat-card' + (isAct ? ' stat-filter-active' : (animCls + ' hover:border-border-strong'));
+      h += '<div data-status-filter="' + item.key + '" class="' + cardCls + ' p-2.5 rounded-xl border border-border-subtle bg-bg-main cursor-pointer transition-all flex flex-col gap-1.5" style="' + actStyle + '">';
+      h += '<div class="flex items-center justify-between gap-1.5"><span class="w-6 h-6 rounded-lg ' + item.ibg + ' flex items-center justify-center shrink-0"><span class="stat-icon ' + item.tc + '">' + icon(item.iconName, 'w-3.5 h-3.5') + '</span></span><span class="text-[10px] font-extrabold tabular-nums px-1.5 py-0.5 rounded" style="background:' + item.hex + '1f;color:' + item.hex + ';">' + enNum(pct) + '%</span></div>';
+      h += '<div class="min-w-0"><span class="text-[11px] font-bold text-text-main block truncate">' + item.label + '</span>';
+      h += '<div class="flex justify-between gap-1 mt-0.5" style="align-items:baseline;"><span class="text-base font-black tabular-nums ' + item.tc + '">' + enNum(item.count) + '</span>';
+      if (item.paid !== undefined) h += '<span class="text-[10px] font-bold tabular-nums text-text-muted truncate">' + enNum((item.paid || 0).toLocaleString('en-US')) + '</span>';
+      h += '</div></div></div>';
+    });
+    h += '</div></div>';
+
+    // ============================================================
+    // 4. TOP PERFORMERS & QUICK ALERTS
+    // ============================================================
+    h += '<div class="grid grid-cols-1 md:grid-cols-2 gap-3">';
+    // Top 3 Couriers
+    h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-2.5">';
+    h += '<h3 class="text-xs sm:text-sm font-extrabold text-text-main flex items-center gap-1.5">' + icon('award', 'w-4 h-4 text-amber-500') + ' أفضل المناديب أداءً</h3>';
+    if (topPerformers.length === 0) {
+      h += '<div class="text-center py-4 text-xs text-text-muted">لا توجد بيانات كافية بعد.</div>';
+    } else {
+      var rankColors = [
+        { bg: 'rgba(245,158,11,0.16)', fg: '#f59e0b', border: 'rgba(245,158,11,0.35)' },
+        { bg: 'rgba(148,163,184,0.16)', fg: '#94a3b8', border: 'rgba(148,163,184,0.35)' },
+        { bg: 'rgba(234,88,12,0.16)', fg: '#ea580c', border: 'rgba(234,88,12,0.32)' }
+      ];
+      topPerformers.forEach(function(tp, idx) {
+        var r = Math.round((tp.delivered / tp.total) * 100);
+        var rc = rankColors[idx] || rankColors[2];
+        h += '<button type="button" data-stats-focus-courier="' + escHtml(tp.name) + '" class="qqq-stats-row w-full text-start p-2.5 rounded-xl border border-border-subtle bg-bg-main flex items-center gap-2.5 cursor-pointer">';
+        h += '<span class="w-7 h-7 rounded-lg font-black text-xs tabular-nums flex items-center justify-center shrink-0" style="background:' + rc.bg + ';color:' + rc.fg + ';border:1px solid ' + rc.border + ';">#' + enNum(idx + 1) + '</span>';
+        h += '<div class="flex-1 min-w-0">';
+        h += '<div class="flex items-center justify-between gap-2"><span class="text-xs font-extrabold text-text-main truncate">' + escHtml(tp.name) + '</span><span class="text-xs font-black tabular-nums shrink-0" style="color:' + _statsRateColor(r) + ';">' + enNum(r) + '%</span></div>';
+        h += '<div class="flex items-center gap-2 mt-1"><div class="qqq-stack-track flex-1" style="height:5px;"><div class="qqq-stack-seg" style="width:' + r + '%;background:' + _statsRateColor(r) + ';"></div></div><span class="text-[10px] font-bold text-text-muted tabular-nums shrink-0">' + enNum(tp.delivered) + '/' + enNum(tp.total) + '</span></div>';
+        h += '</div></button>';
+      });
+    }
+    h += '</div>';
+
+    // Quick Operational Alerts
+    h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-2.5">';
+    h += '<h3 class="text-xs sm:text-sm font-extrabold text-text-main flex items-center gap-1.5">' + icon('bell-ring', 'w-4 h-4 text-red-500') + ' تنبيهات الأداء السريعة</h3>';
+    var alertsHtml = '';
+    if (noRepCount > 0) {
+      alertsHtml += '<button type="button" data-stats-goto-norep class="qqq-stats-row w-full text-start p-2.5 rounded-xl flex items-center justify-between gap-2 cursor-pointer" style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.28);">';
+      alertsHtml += '<div class="flex items-center gap-2 min-w-0"><span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style="background:rgba(239,68,68,0.16);color:#ef4444;">' + icon('user-x', 'w-3.5 h-3.5') + '</span><div class="min-w-0"><div class="text-xs font-extrabold text-text-main truncate">' + enNum(noRepCount) + ' شحنة بدون مندوب</div><div class="text-[10px] text-text-muted">اضغط للتوجيه إلى الشحنات وتعيين مندوب</div></div></div>' + icon('chevron-left', 'w-4 h-4 text-red-500 shrink-0') + '</button>';
+    }
+    if (backlogZone && (backlogZone.open + backlogZone.postponed) > 0) {
+      alertsHtml += '<div class="p-2.5 rounded-xl flex items-center justify-between gap-2" style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.26);">';
+      alertsHtml += '<div class="flex items-center gap-2 min-w-0"><span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style="background:rgba(245,158,11,0.16);color:#f59e0b;">' + icon('map-pin', 'w-3.5 h-3.5') + '</span><div class="min-w-0"><div class="text-xs font-extrabold text-text-main truncate">أكثر زون متراكم: ' + escHtml(backlogZone.name) + '</div><div class="text-[10px] text-text-muted tabular-nums">' + enNum(backlogZone.open) + ' قيد التوصيل · ' + enNum(backlogZone.postponed) + ' مؤجل</div></div></div></div>';
+    }
+    if (backlogCourier && backlogCourier.backlog > 0) {
+      alertsHtml += '<button type="button" data-stats-focus-courier="' + escHtml(backlogCourier.name) + '" class="qqq-stats-row w-full text-start p-2.5 rounded-xl flex items-center justify-between gap-2 cursor-pointer" style="background:rgba(14,165,233,0.08);border:1px solid rgba(14,165,233,0.25);">';
+      alertsHtml += '<div class="flex items-center gap-2 min-w-0"><span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style="background:rgba(14,165,233,0.16);color:#0ea5e9;">' + icon('truck', 'w-3.5 h-3.5') + '</span><div class="min-w-0"><div class="text-xs font-extrabold text-text-main truncate">أعلى متبقي مع: ' + escHtml(backlogCourier.name) + '</div><div class="text-[10px] text-text-muted tabular-nums">' + enNum(backlogCourier.open) + ' قيد التوصيل · ' + enNum(backlogCourier.postponed) + ' مؤجل</div></div></div>' + icon('chevron-left', 'w-4 h-4 text-primary shrink-0') + '</button>';
+    }
+    if (!alertsHtml) {
+      alertsHtml = '<div class="p-4 rounded-xl text-center flex flex-col items-center gap-1.5" style="background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.24);">' + icon('check-circle', 'w-5 h-5 text-emerald-500') + '<div class="text-xs font-extrabold text-emerald-500">كل المؤشرات مستقرة وممتازة</div></div>';
+    }
+    h += alertsHtml + '</div></div>';
+
+    // ============================================================
+    // 5. ZONES & SENDERS BREAKDOWN (TABBED)
+    // ============================================================
+    var brTab = D.statsBreakdownTab === 'senders' ? 'senders' : 'zones';
+    var brList = brTab === 'senders' ? senderArr : zoneArr;
+    var showAllBr = !!D.statsBreakdownAll;
+    var visibleBr = showAllBr ? brList : brList.slice(0, 6);
+    h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-3">';
+    h += '<div class="flex flex-wrap items-center justify-between gap-2">';
+    h += '<h3 class="text-xs sm:text-sm font-extrabold text-text-main flex items-center gap-1.5">' + icon(brTab === 'senders' ? 'building' : 'map-pin', 'w-4 h-4 text-primary') + ' ' + (brTab === 'senders' ? 'تحليل الراسلين' : 'تحليل المناطق (الزونات)') + ' <span class="text-[10px] font-bold text-text-muted tabular-nums">(' + enNum(brList.length) + ')</span></h3>';
+    h += '<div class="flex border border-border-subtle p-1 bg-bg-main rounded-xl gap-1">';
+    h += '<button type="button" data-stats-breakdown="zones" class="px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ' + (brTab === 'zones' ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">حسب الزون</button>';
+    h += '<button type="button" data-stats-breakdown="senders" class="px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ' + (brTab === 'senders' ? 'bg-primary text-white shadow-sm' : 'text-text-muted hover:text-text-main') + '">حسب الراسل</button>';
+    h += '</div></div>';
+
+    if (visibleBr.length === 0) {
+      h += '<div class="text-center py-5 text-xs text-text-muted">لا توجد بيانات للعرض.</div>';
+    } else {
+      h += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">';
+      visibleBr.forEach(function(item) {
+        var r = item.total > 0 ? Math.round((item.delivered / item.total) * 100) : 0;
+        var rc = _statsRateColor(r);
+        h += '<div class="p-2.5 rounded-xl border border-border-subtle bg-bg-main space-y-1.5">';
+        h += '<div class="flex items-center justify-between gap-2">';
+        h += '<span class="text-xs font-extrabold text-text-main truncate">' + escHtml(item.name) + '</span>';
+        h += '<span class="px-1.5 py-0.5 rounded text-[10px] font-black tabular-nums shrink-0" style="background:' + rc + '1f;color:' + rc + ';">' + enNum(r) + '%</span>';
+        h += '</div>';
+        h += '<div class="qqq-stack-track" style="height:5px;"><div class="qqq-stack-seg" style="width:' + r + '%;background:' + rc + ';"></div></div>';
+        h += '<div class="flex items-center justify-between gap-2 text-[10px] text-text-muted font-bold tabular-nums">';
+        h += '<span>' + enNum(item.delivered) + '/' + enNum(item.total) + ' شحنة' + (item.cancelled ? ' · <span class="text-red-500">' + enNum(item.cancelled) + ' الغاء</span>' : '') + '</span>';
+        h += '<span class="text-text-main font-extrabold">' + enNum((item.paid || 0).toLocaleString('en-US')) + '</span>';
+        h += '</div></div>';
+      });
+      h += '</div>';
+      if (brList.length > 6) {
+        h += '<div class="flex justify-center pt-1"><button type="button" data-stats-breakdown-more class="px-4 py-1.5 rounded-xl border border-border-strong bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-[11px] font-bold text-text-main cursor-pointer">' + (showAllBr ? 'عرض أقل' : ('عرض الكل (' + enNum(brList.length) + ')')) + '</button></div>';
+      }
+    }
+    h += '</div>';
+
+    // ============================================================
+    // 6. INTERACTIVE COURIER CARDS
+    // ============================================================
+    h += '<div class="bg-bg-surface border border-border-subtle rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-3">';
+    h += '<div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5">';
+    h += '<h3 class="text-sm font-extrabold text-text-main flex items-center gap-2">' + icon('users', 'w-4 h-4 text-primary') + ' أداء المناديب بالتفصيل <span class="text-[11px] text-text-muted font-bold tabular-nums">(' + enNum(fc.length) + ')</span>' + (D.courierStatusFilter ? '<span class="text-[11px] text-text-muted font-bold">— ' + getStatusLabel(D.courierStatusFilter) + ' <button type="button" data-clear-cfilter class="text-red-500 hover:text-red-400 mr-1 cursor-pointer">✕</button></span>' : '') + '</h3>';
     h += '<div class="flex items-center gap-2 w-full sm:w-auto">';
     h += '<div class="w-36 shrink-0">' + _renderCustomSelect({
       id: 'courier-sort',
@@ -726,10 +999,11 @@
         { value: 'نسبة-تنازلي', label: 'الأعلى نسبة' },
         { value: 'نسبة-تصاعدي', label: 'الأقل نسبة' },
         { value: 'شحنات-تنازلي', label: 'الأعلى شحنات' },
-        { value: 'شحنات-تصاعدي', label: 'الأقل شحنات' }
+        { value: 'شحنات-تصاعدي', label: 'الأقل شحنات' },
+        { value: 'توريد-تنازلي', label: 'الأعلى توريداً' }
       ]
     }) + '</div>';
-    h += '<input type="text" data-admin-rep-search value="' + escHtml(D.adminRepSearch) + '" placeholder="البحث باسم المندوب..." class="flex-1 sm:w-48 bg-bg-main text-xs sm:text-sm text-text-main border border-border-strong rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:border-transparent transition-all" />';
+    h += '<input type="text" data-admin-rep-search value="' + escHtml(D.adminRepSearch) + '" placeholder="بحث باسم المندوب..." class="flex-1 sm:w-48 bg-bg-main text-xs text-text-main border border-border-strong rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-primary focus:border-transparent transition-all" />';
     h += '</div></div>';
 
     h += '<div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">';
@@ -737,35 +1011,59 @@
       if (D.courierSortBy === 'نسبة-تنازلي') return b.rate - a.rate;
       if (D.courierSortBy === 'نسبة-تصاعدي') return a.rate - b.rate;
       if (D.courierSortBy === 'شحنات-تصاعدي') return a.total - b.total;
+      if (D.courierSortBy === 'توريد-تنازلي') return b.remittance - a.remittance;
       return b.total - a.total;
     });
     if (sorted.length > 0) {
       sorted.forEach(function(c) {
-        h += '<div class="border border-border-subtle rounded-xl p-4 bg-bg-main hover:border-border-strong transition-all">';
-        h += '<div class="flex justify-between items-start mb-3"><div><h4 class="font-bold text-text-main text-sm flex items-center gap-1.5">' + icon('user', 'w-4 h-4 text-primary shrink-0') + escHtml(c.name) + '</h4>';
-        h += '<span class="text-xs text-text-muted cursor-pointer hover:text-primary transition-colors flex items-center gap-1 mt-0.5" data-toggle-courier="' + escHtml(c.name) + '">' + (D.expandedCouriers.has(c.name) ? icon('chevron-down', 'w-3 h-3 inline') : icon('chevron-left', 'w-3 h-3 inline')) + icon('target', 'w-3.5 h-3.5 text-primary inline') + ' معدل التسليم: <span class="tabular-nums font-bold">' + c.rate + '%</span></span></div>';
-        h += '<div class="text-left"><span class="text-xs font-bold bg-primary/10 text-primary px-2.5 py-1 rounded-lg tabular-nums inline-flex items-center gap-1">' + icon('package', 'w-3.5 h-3.5') + ' ' + c.total + ' شحنة</span></div></div>';
-        h += '<div class="w-full bg-black/10 dark:bg-white/10 rounded-full h-1.5 mb-3 overflow-hidden"><div class="bg-emerald-500 h-1.5 rounded-full transition-all duration-500" style="width:' + c.rate + '%"></div></div>';
+        var expanded = D.expandedCouriers.has(c.name);
+        var rc = _statsRateColor(c.rate);
+        h += '<div data-courier-card="' + escHtml(c.name) + '" class="border border-border-subtle rounded-2xl p-3 bg-bg-main hover:border-border-strong transition-all space-y-2.5">';
+        // Top header row
+        h += '<div class="flex items-center justify-between gap-2">';
+        h += '<div class="flex items-center gap-2.5 min-w-0">';
+        h += _statsRingSvg(c.rate, 44, 4.5);
+        h += '<div class="min-w-0"><h4 class="font-extrabold text-text-main text-sm truncate">' + escHtml(c.name) + '</h4>';
+        h += '<div class="text-[10px] font-bold text-text-muted tabular-nums mt-0.5">' + enNum(c.delivered) + ' من ' + enNum(c.total) + ' شحنة</div></div>';
+        h += '</div>';
+        h += '<button type="button" data-toggle-courier="' + escHtml(c.name) + '" class="px-2.5 py-1.5 rounded-lg border border-border-subtle bg-bg-surface text-[10px] font-bold text-text-main flex items-center gap-1 cursor-pointer shrink-0 hover:border-border-strong">' + (expanded ? 'إخفاء' : 'التفاصيل') + ' ' + icon(expanded ? 'chevron-down' : 'chevron-left', 'w-3 h-3') + '</button>';
+        h += '</div>';
 
-        if (D.expandedCouriers.has(c.name)) {
+        // Mini stacked status bar inside card
+        h += '<div class="qqq-stack-track" style="height:6px;">';
+        if (c.total > 0) {
+          statusItems.forEach(function(si) {
+            var cv = c[si.key] || 0;
+            if (!cv) return;
+            h += '<div class="qqq-stack-seg" style="width:' + ((cv / c.total) * 100).toFixed(2) + '%;background:' + si.hex + ';" title="' + si.label + ': ' + enNum(cv) + '"></div>';
+          });
+        }
+        h += '</div>';
+
+        // Direct financial preview strip (always visible)
+        h += '<div class="grid grid-cols-3 gap-1.5 text-center">';
+        h += '<div class="py-1.5 px-1 rounded-lg bg-blue-500/5 border border-blue-500/15"><span class="text-[9px] text-blue-500 font-bold block">المدفوع</span><span class="text-[11px] font-black text-blue-500 tabular-nums">' + enNum((c.paid || 0).toLocaleString('en-US')) + '</span></div>';
+        h += '<div class="py-1.5 px-1 rounded-lg bg-amber-500/5 border border-amber-500/15"><span class="text-[9px] text-amber-500 font-bold block">العمولة</span><span class="text-[11px] font-black text-amber-500 tabular-nums">' + enNum((c.commission || 0).toLocaleString('en-US')) + '</span></div>';
+        h += '<div class="py-1.5 px-1 rounded-lg bg-sky-500/5 border border-sky-500/15"><span class="text-[9px] text-sky-500 font-bold block">التوريد</span><span class="text-[11px] font-black text-sky-500 tabular-nums">' + enNum((c.remittance || 0).toLocaleString('en-US')) + '</span></div>';
+        h += '</div>';
+
+        if (expanded) {
           var items = [
-            { label: 'قيد التوصيل', key: 'قيد التوصيل', iconName: 'truck', tc: 'text-amber-500', bc: 'border-amber-500/15', bg: 'bg-amber-500/5' },
-            { label: 'تم', key: 'تم', iconName: 'check-circle', tc: 'text-emerald-500', bc: 'border-emerald-500/15', bg: 'bg-emerald-500/5', pk: 'paidForDone' },
-            { label: 'تعديل سعر', key: 'تعديل سعر', iconName: 'tag', tc: 'text-slate-600 dark:text-gray-400', bc: 'border-gray-500/15', bg: 'bg-gray-500/5', pk: 'paidForPA' },
-            { label: 'شحن', key: 'شحن', iconName: 'send', tc: 'text-blue-500', bc: 'border-blue-500/15', bg: 'bg-blue-500/5', pk: 'paidForShip' },
-            { label: 'الغاء', key: 'الغاء', iconName: 'x-circle', tc: 'text-red-500', bc: 'border-red-500/15', bg: 'bg-red-500/5' },
-            { label: 'مؤجل', key: 'مؤجل', iconName: 'clock', tc: 'text-orange-500', bc: 'border-orange-500/15', bg: 'bg-orange-500/5' },
+            { label: getStatusLabel('قيد التوصيل'), key: 'قيد التوصيل', iconName: 'truck', tc: 'text-amber-500', bc: 'border-amber-500/15', bg: 'bg-amber-500/5' },
+            { label: getStatusLabel('تم'), key: 'تم', iconName: 'check-circle', tc: 'text-emerald-500', bc: 'border-emerald-500/15', bg: 'bg-emerald-500/5', pk: 'paidForDone' },
+            { label: getStatusLabel('تعديل سعر'), key: 'تعديل سعر', iconName: 'tag', tc: 'text-slate-600 dark:text-gray-400', bc: 'border-gray-500/15', bg: 'bg-gray-500/5', pk: 'paidForPA' },
+            { label: getStatusLabel('شحن'), key: 'شحن', iconName: 'send', tc: 'text-blue-500', bc: 'border-blue-500/15', bg: 'bg-blue-500/5', pk: 'paidForShip' },
+            { label: getStatusLabel('الغاء'), key: 'الغاء', iconName: 'x-circle', tc: 'text-red-500', bc: 'border-red-500/15', bg: 'bg-red-500/5' },
+            { label: getStatusLabel('مؤجل'), key: 'مؤجل', iconName: 'clock', tc: 'text-orange-500', bc: 'border-orange-500/15', bg: 'bg-orange-500/5' }
           ];
-          h += '<div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-center animate-fadeIn">';
+          h += '<div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-center pt-1 border-t border-border-subtle animate-fadeIn">';
           items.forEach(function(it) {
-            h += '<div class="stat-card p-2 rounded-lg border ' + it.bc + ' ' + it.bg + '"><span class="text-[11px] flex items-center justify-center gap-1 mb-0.5 font-bold ' + it.tc + '"><span class="stat-icon">' + icon(it.iconName, 'w-3.5 h-3.5') + '</span> ' + it.label + '</span><span class="text-xs font-extrabold tabular-nums ' + it.tc + '">' + (c[it.key] || 0) + '</span>';
-            if (it.pk) h += '<span class="text-[10px] block mt-0.5 font-bold tabular-nums ' + it.tc + '">' + (c[it.pk] || 0).toLocaleString() + '</span>';
+            var cnt = c[it.key] || 0;
+            var ip = c.total > 0 ? Math.round((cnt / c.total) * 100) : 0;
+            h += '<div class="p-2 rounded-lg border ' + it.bc + ' ' + it.bg + '"><span class="text-[10px] flex items-center justify-center gap-1 mb-0.5 font-bold ' + it.tc + '">' + icon(it.iconName, 'w-3 h-3') + ' ' + it.label + '</span><span class="text-xs font-extrabold tabular-nums ' + it.tc + '">' + enNum(cnt) + ' <span class="text-[9px] opacity-75">(' + enNum(ip) + '%)</span></span>';
+            if (it.pk) h += '<span class="text-[10px] block mt-0.5 font-bold tabular-nums ' + it.tc + '">' + enNum((c[it.pk] || 0).toLocaleString('en-US')) + '</span>';
             h += '</div>';
           });
-          h += '<div class="col-span-full h-px bg-border-subtle my-1"></div>';
-          h += '<div class="stat-card bg-blue-500/5 p-2 rounded-lg border border-blue-500/15"><span class="text-[11px] text-blue-500 flex items-center justify-center gap-1 mb-0.5 font-bold"><span class="stat-icon">' + icon('banknote', 'w-3.5 h-3.5') + '</span> المدفوع</span><span class="text-xs font-extrabold text-blue-500 tabular-nums">' + (c.paid || 0).toLocaleString() + '</span></div>';
-          h += '<div class="stat-card bg-amber-500/5 p-2 rounded-lg border border-amber-500/15"><span class="text-[11px] text-amber-500 flex items-center justify-center gap-1 mb-0.5 font-bold"><span class="stat-icon">' + icon('coins', 'w-3.5 h-3.5') + '</span> عمولة</span><span class="text-xs font-extrabold text-amber-500 tabular-nums">' + (c.commission || 0).toLocaleString() + '</span></div>';
-          h += '<div class="stat-card bg-sky-500/5 p-2 rounded-lg border border-sky-500/15"><span class="text-[11px] text-sky-500 flex items-center justify-center gap-1 mb-0.5 font-bold"><span class="stat-icon">' + icon('landmark', 'w-3.5 h-3.5') + '</span> التوريد</span><span class="text-xs font-extrabold text-sky-500 tabular-nums">' + (c.remittance || 0).toLocaleString() + '</span></div>';
           h += '</div>';
         }
         h += '</div>';
@@ -903,15 +1201,13 @@
       var statusCounts = {};
       var totalPaid = 0, totalComm = 0;
       allArchived.forEach(function(s) {
-        var st = (s['الحالة'] || '').trim();
-        if (st === 'الغاء') st = 'الغاء';
+        var st = normalizeStatusName(s['الحالة']);
         statusCounts[st] = (statusCounts[st] || 0) + 1;
-        var eligible = st === 'تم' || st === 'تعديل سعر' || st === 'شحن';
-        if (eligible) { totalPaid += Number(s['المدفوع'] || 0); totalComm += Number(s['عمولة المندوب'] || 0); }
+        if (PAID_STATUSES.indexOf(st) !== -1) { totalPaid += Number(s['المدفوع'] || 0); totalComm += Number(s['عمولة المندوب'] || 0); }
       });
       var summary = Object.keys(statusCounts).map(function(st) {
         var paid = 0, comm = 0;
-        allArchived.forEach(function(s) { var ss = (s['الحالة'] || '').trim(); if (ss === 'الغاء') ss = 'الغاء'; if (ss === st && (ss === 'تم' || ss === 'تعديل سعر' || ss === 'شحن')) { paid += Number(s['المدفوع'] || 0); comm += Number(s['عمولة المندوب'] || 0); } });
+        allArchived.forEach(function(s) { var ss = normalizeStatusName(s['الحالة']); if (ss === st && PAID_STATUSES.indexOf(ss) !== -1) { paid += Number(s['المدفوع'] || 0); comm += Number(s['عمولة المندوب'] || 0); } });
         return { status: st, cnt: statusCounts[st], paid_sum: paid, commission_sum: comm };
       });
       var dailyMap = {};
@@ -919,8 +1215,8 @@
         var d = (s['اليومية'] || '').trim(); if (!d) return;
         if (!dailyMap[d]) dailyMap[d] = { cnt: 0, paid: 0, comm: 0 };
         dailyMap[d].cnt++;
-        var st = (s['الحالة'] || '').trim(); if (st === 'الغاء') st = 'الغاء';
-        if (st === 'تم' || st === 'تعديل سعر' || st === 'شحن') { dailyMap[d].paid += Number(s['المدفوع'] || 0); dailyMap[d].comm += Number(s['عمولة المندوب'] || 0); }
+        var st = normalizeStatusName(s['الحالة']);
+        if (PAID_STATUSES.indexOf(st) !== -1) { dailyMap[d].paid += Number(s['المدفوع'] || 0); dailyMap[d].comm += Number(s['عمولة المندوب'] || 0); }
       });
       var daily = Object.keys(dailyMap).map(function(d) { return { 'اليومية': d, cnt: dailyMap[d].cnt, remittance: dailyMap[d].paid - dailyMap[d].comm }; });
       var repMap = {};
@@ -928,8 +1224,8 @@
         var r = (s['المندوب'] || '').trim() || 'غير محدد';
         if (!repMap[r]) repMap[r] = { cnt: 0, comm: 0, paid: 0 };
         repMap[r].cnt++;
-        var st = (s['الحالة'] || '').trim(); if (st === 'الغاء') st = 'الغاء';
-        if (st === 'تم' || st === 'تعديل سعر' || st === 'شحن') { repMap[r].comm += Number(s['عمولة المندوب'] || 0); repMap[r].paid += Number(s['المدفوع'] || 0); }
+        var st = normalizeStatusName(s['الحالة']);
+        if (PAID_STATUSES.indexOf(st) !== -1) { repMap[r].comm += Number(s['عمولة المندوب'] || 0); repMap[r].paid += Number(s['المدفوع'] || 0); }
       });
       var reps = Object.keys(repMap).map(function(r) { return { 'المندوب': r, cnt: repMap[r].cnt, commission: repMap[r].comm, remittance: repMap[r].paid - repMap[r].comm }; }).sort(function(a, b) { return b.cnt - a.cnt; });
       var data = { summary: summary, daily: daily, reps: reps };
@@ -980,9 +1276,9 @@
     var total = totalCount || 1;
     var r = 28, cx = 34, cy = 34, circumference = 2 * Math.PI * r;
     var groups = [
-      { label: 'تم', iconName: 'check-circle', ic: 'text-emerald-500', val: (statusCounts['تم'] || 0) + (statusCounts['تعديل سعر'] || 0), color: '#10b981' },
-      { label: 'شحن', iconName: 'send', ic: 'text-blue-500', val: statusCounts['شحن'] || 0, color: '#3b82f6' },
-      { label: 'الغاء', iconName: 'x-circle', ic: 'text-red-500', val: statusCounts['الغاء'] || 0, color: '#ef4444' }
+      { label: getStatusLabel('تم'), iconName: 'check-circle', ic: 'text-emerald-500', val: (statusCounts['تم'] || 0) + (statusCounts['تعديل سعر'] || 0), color: '#10b981' },
+      { label: getStatusLabel('شحن'), iconName: 'send', ic: 'text-blue-500', val: statusCounts['شحن'] || 0, color: '#3b82f6' },
+      { label: getStatusLabel('الغاء'), iconName: 'x-circle', ic: 'text-red-500', val: statusCounts['الغاء'] || 0, color: '#ef4444' }
     ];
     var animCls = D._skipStatAnim ? '' : ' stat-card-enter';
     var h = '<div class="grid grid-cols-3 gap-2">';
@@ -1121,9 +1417,8 @@
       if (!day) return;
       if (!dayMap[day]) dayMap[day] = { total: 0, success: 0, reject: 0 };
       dayMap[day].total++;
-      var st = (row['الحالة'] || '').trim();
-      if (st === 'الغاء') st = 'الغاء';
-      if (st === 'تم' || st === 'شحن' || st === 'تعديل سعر') dayMap[day].success++;
+      var st = normalizeStatusName(row['الحالة']);
+      if (PAID_STATUSES.indexOf(st) !== -1) dayMap[day].success++;
       else if (st === 'الغاء') dayMap[day].reject++;
     });
     var result = [];
