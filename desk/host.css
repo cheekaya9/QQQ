@@ -26,3 +26,4 @@ html.qqq-host .form-control, html.qqq-host .form-select, html.qqq-host .swal2-in
 }
 html.qqq-host .form-control:focus, html.qqq-host .form-select:focus, html.qqq-host .swal2-input:focus { border-color: #0ea5e9 !important; box-shadow: 0 0 0 3px rgba(14,165,233,.18) !important; }
 html.qqq-host .btn { border-radius: 12px; font-weight: 700; }
+html.qqq-host .map-brand-logo, html.qqq-host .brand-logo { display: none !important; }
