@@ -1,0 +1,46 @@
+{
+  "name": "qqq-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "QQQ - Windows shell",
+  "author": "QQQ",
+  "main": "main.js",
+  "scripts": {
+    "dist": "electron-builder --win portable --ia32 --publish never"
+  },
+  "devDependencies": {
+    "electron": "22.3.27",
+    "electron-builder": "24.13.3"
+  },
+  "build": {
+    "appId": "com.cheekaya.qqq.desktop",
+    "productName": "QQQ",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "url.js",
+      "preload.js",
+      "offline.html",
+      "build/icon.png"
+    ],
+    "compression": "maximum",
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "ia32",
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "QQQ-${arch}.exe"
+    }
+  }
+}
