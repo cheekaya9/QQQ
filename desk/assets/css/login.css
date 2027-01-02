@@ -1,0 +1,706 @@
+/* صفحة الدخول الاحترافية — Light Shipping (لايت شبينج)
+   مقيّدة بالكامل داخل #loginOverlay حتى لا تؤثر على لوحة التحكم بعد تسجيل الدخول */
+
+#loginOverlay.login-overlay {
+    --ls-bg: #f8fafc;
+    --ls-panel: #ffffff;
+    --ls-showcase-a: #eff6ff;
+    --ls-showcase-b: #e0eeff;
+    --ls-showcase-c: #f8fbff;
+    --ls-border: #e2e8f0;
+    --ls-border-strong: #cbd5e1;
+    --ls-text: #0f172a;
+    --ls-text-2: #475569;
+    --ls-text-3: #64748b;
+    --ls-input-bg: #f8fafc;
+    --ls-accent: #2563eb;
+    --ls-accent-hover: #1d4ed8;
+    --ls-accent-active: #1e40af;
+    --ls-accent-ring: rgba(37, 99, 235, 0.16);
+    --ls-sky: #0ea5e9;
+    --ls-error-bg: #fef2f2;
+    --ls-error-border: #fecaca;
+    --ls-error-text: #b91c1c;
+    --ls-grid-line: rgba(37, 99, 235, 0.065);
+    --ls-logo-shadow: 0 22px 46px -14px rgba(29, 78, 216, 0.28), 0 4px 14px rgba(15, 23, 42, 0.06);
+
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    padding: 0;
+    margin: 0;
+    display: block;
+    overflow-y: auto;
+    overflow-x: hidden;
+    background: var(--ls-bg);
+    color: var(--ls-text);
+    font-family: 'Cairo', Tahoma, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    direction: rtl;
+}
+
+#loginOverlay.login-overlay:has(.ml-dark),
+#loginOverlay .ls-shell.ml-dark {
+    --ls-bg: #070e1c;
+    --ls-panel: #0b1220;
+    --ls-showcase-a: #0f1d38;
+    --ls-showcase-b: #0b162b;
+    --ls-showcase-c: #071020;
+    --ls-border: rgba(148, 163, 184, 0.14);
+    --ls-border-strong: rgba(148, 163, 184, 0.24);
+    --ls-text: #f1f5f9;
+    --ls-text-2: #b8c5d9;
+    --ls-text-3: #8a9bb5;
+    --ls-input-bg: #0f182a;
+    --ls-accent: #3b82f6;
+    --ls-accent-hover: #2563eb;
+    --ls-accent-active: #1d4ed8;
+    --ls-accent-ring: rgba(59, 130, 246, 0.28);
+    --ls-error-bg: rgba(127, 29, 29, 0.28);
+    --ls-error-border: rgba(248, 113, 113, 0.36);
+    --ls-error-text: #fca5a5;
+    --ls-grid-line: rgba(96, 165, 250, 0.08);
+    --ls-logo-shadow: 0 28px 64px -16px rgba(2, 6, 23, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+#loginOverlay.login-overlay.hidden {
+    display: none !important;
+}
+
+#loginOverlay *,
+#loginOverlay *::before,
+#loginOverlay *::after {
+    box-sizing: border-box;
+}
+
+#loginOverlay .ls-shell {
+    min-height: 100vh;
+    min-height: 100dvh;
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    background: var(--ls-panel);
+}
+
+/* ==================== Form Panel ==================== */
+#loginOverlay .ls-form-pane {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: var(--ls-panel);
+    padding: 20px 24px 24px;
+    min-height: 100vh;
+    min-height: 100dvh;
+}
+
+#loginOverlay .ls-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 44px;
+}
+
+#loginOverlay .ls-topbar-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--ls-text);
+    font-weight: 800;
+    font-size: 0.95rem;
+    white-space: nowrap;
+}
+
+#loginOverlay .ls-topbar-logo {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    object-fit: cover;
+    display: block;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.16);
+}
+
+#loginOverlay .theme-fab {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    border: 1px solid var(--ls-border);
+    background: var(--ls-input-bg);
+    color: var(--ls-text-2);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.02rem;
+    cursor: pointer;
+    line-height: 1;
+    transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+                border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+                color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#loginOverlay .theme-fab:hover {
+    border-color: var(--ls-accent);
+    color: var(--ls-accent);
+    background: var(--ls-panel);
+}
+
+#loginOverlay .theme-fab:focus-visible {
+    outline: 2px solid var(--ls-accent);
+    outline-offset: 2px;
+}
+
+#loginOverlay .ls-form-center {
+    width: 100%;
+    max-width: 410px;
+    margin: 28px auto;
+    flex: 0 0 auto;
+}
+
+/* Mobile logo lockup (hidden on desktop where showcase panel holds the focal logo) */
+#loginOverlay .ls-mobile-logo-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    margin-bottom: 24px;
+}
+
+#loginOverlay .ls-mobile-logo {
+    width: 112px;
+    height: 112px;
+    border-radius: 26px;
+    object-fit: cover;
+    display: block;
+    box-shadow: var(--ls-logo-shadow);
+    background: #ffffff;
+}
+
+#loginOverlay .ls-head {
+    margin-bottom: 28px;
+}
+
+#loginOverlay .ls-title {
+    margin: 0 0 8px;
+    font-size: clamp(1.65rem, 2.6vw, 2.05rem);
+    font-weight: 800;
+    line-height: 1.28;
+    letter-spacing: -0.015em;
+    color: var(--ls-text);
+    text-wrap: balance;
+}
+
+#loginOverlay .ls-subtitle {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 500;
+    line-height: 1.65;
+    color: var(--ls-text-3);
+}
+
+#loginOverlay .ml-dark .ls-subtitle {
+    letter-spacing: 0.005em;
+}
+
+#loginOverlay #autoLoginSplash {
+    display: none;
+    text-align: center;
+    padding: 28px 16px;
+    font-weight: 700;
+    font-size: 0.98rem;
+    color: var(--ls-text-2);
+    border: 1px solid var(--ls-border);
+    border-radius: 14px;
+    background: var(--ls-input-bg);
+}
+
+#loginOverlay #autoLoginSplash .al-spin {
+    width: 34px;
+    height: 34px;
+    margin: 0 auto 12px;
+    border-radius: 50%;
+    border: 3px solid rgba(37, 99, 235, 0.18);
+    border-top-color: var(--ls-accent);
+    animation: alspin 0.8s linear infinite;
+}
+
+html.auto-login #loginOverlay #autoLoginSplash {
+    display: block;
+}
+
+html.auto-login #loginOverlay #loginForm,
+html.auto-login #loginOverlay #loginError {
+    display: none !important;
+}
+
+#loginOverlay .login-error {
+    display: none;
+    align-items: flex-start;
+    gap: 10px;
+    background: var(--ls-error-bg);
+    border: 1px solid var(--ls-error-border);
+    color: var(--ls-error-text);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 18px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    line-height: 1.5;
+}
+
+#loginOverlay .login-error.show {
+    display: block;
+}
+
+#loginOverlay .ls-form {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    margin: 0;
+}
+
+#loginOverlay .ls-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+#loginOverlay .ls-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+#loginOverlay .ls-label {
+    margin: 0;
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--ls-text);
+}
+
+#loginOverlay .ls-forgot-btn {
+    background: none;
+    border: none;
+    padding: 2px 0;
+    margin: 0;
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--ls-accent);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: opacity 150ms ease;
+}
+
+#loginOverlay .ls-forgot-btn:hover {
+    text-decoration: underline;
+    opacity: 0.88;
+}
+
+#loginOverlay .ls-forgot-btn:focus-visible {
+    outline: 2px solid var(--ls-accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
+#loginOverlay .login-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+#loginOverlay .login-input-icon {
+    position: absolute;
+    right: 15px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--ls-text-3);
+    font-size: 0.95rem;
+    pointer-events: none;
+    z-index: 2;
+    transition: color 160ms ease;
+}
+
+#loginOverlay .soft-auth-input {
+    width: 100%;
+    min-height: 52px;
+    padding: 12px 44px 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--ls-border-strong) !important;
+    background: var(--ls-input-bg) !important;
+    color: var(--ls-text) !important;
+    font-family: inherit;
+    font-size: 0.98rem;
+    font-weight: 600;
+    outline: none;
+    box-shadow: none;
+    font-variant-numeric: tabular-nums;
+    transition: border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
+                box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1),
+                background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#loginOverlay .soft-auth-input[type="tel"] {
+    text-align: right;
+}
+
+#loginOverlay .soft-auth-input.has-eye {
+    padding-left: 48px;
+}
+
+#loginOverlay .soft-auth-input::placeholder {
+    color: var(--ls-text-3);
+    opacity: 0.72;
+    font-weight: 500;
+}
+
+#loginOverlay .soft-auth-input:hover {
+    border-color: var(--ls-text-3) !important;
+}
+
+#loginOverlay .soft-auth-input:focus {
+    background: var(--ls-panel) !important;
+    border-color: var(--ls-accent) !important;
+    box-shadow: 0 0 0 4px var(--ls-accent-ring) !important;
+}
+
+#loginOverlay .login-input-wrap:focus-within .login-input-icon {
+    color: var(--ls-accent);
+}
+
+#loginOverlay .ml-eye {
+    position: absolute;
+    left: 7px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+    border: none;
+    background: transparent;
+    color: var(--ls-text-3);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.96rem;
+    cursor: pointer;
+    padding: 0;
+    z-index: 2;
+    transition: color 150ms ease, background-color 150ms ease;
+}
+
+#loginOverlay .ml-eye:hover {
+    color: var(--ls-text);
+    background: rgba(148, 163, 184, 0.14);
+}
+
+#loginOverlay .ml-eye:focus-visible {
+    outline: 2px solid var(--ls-accent);
+    outline-offset: 0;
+}
+
+#loginOverlay .ls-options-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-inline: 2px;
+}
+
+#loginOverlay .login-remember-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0;
+    cursor: pointer;
+    user-select: none;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--ls-text-2);
+    min-height: 32px;
+}
+
+#loginOverlay .login-remember-label input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    border-radius: 5px;
+    accent-color: var(--ls-accent);
+    cursor: pointer;
+}
+
+#loginOverlay .auth-submit {
+    width: 100%;
+    min-height: 52px;
+    padding: 12px 24px;
+    margin-top: 6px;
+    border: none;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 1.02rem;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    box-shadow: 0 12px 24px -8px rgba(37, 99, 235, 0.48);
+    transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+                box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1),
+                background-color 160ms ease;
+}
+
+#loginOverlay .auth-submit:hover:not(:disabled) {
+    background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+    box-shadow: 0 16px 30px -8px rgba(29, 78, 216, 0.52);
+    transform: translateY(-1px);
+}
+
+#loginOverlay .auth-submit:active:not(:disabled) {
+    transform: translateY(0) scale(0.99);
+}
+
+#loginOverlay .auth-submit:focus-visible {
+    outline: 2px solid var(--ls-accent);
+    outline-offset: 3px;
+}
+
+#loginOverlay .auth-submit:disabled {
+    opacity: 0.72;
+    cursor: default;
+    transform: none;
+}
+
+#loginOverlay .ls-footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ls-text-3);
+    text-align: center;
+    padding-top: 8px;
+}
+
+#loginOverlay .btn-login-bug2 {
+    background: none;
+    border: none;
+    color: var(--ls-text-3);
+    opacity: 0.45;
+    font-size: 0.74rem;
+    cursor: pointer;
+    padding: 4px 6px;
+    border-radius: 6px;
+    transition: opacity 150ms ease, color 150ms ease;
+}
+
+#loginOverlay .btn-login-bug2:hover {
+    opacity: 0.9;
+    color: var(--ls-accent);
+}
+
+/* ==================== Showcase Panel (Desktop) ==================== */
+#loginOverlay .ls-showcase {
+    display: none;
+    position: relative;
+    overflow: hidden;
+    background:
+        radial-gradient(640px 420px at 82% 14%, rgba(56, 189, 248, 0.18), transparent 62%),
+        radial-gradient(560px 420px at 14% 88%, rgba(37, 99, 235, 0.14), transparent 64%),
+        linear-gradient(155deg, var(--ls-showcase-a) 0%, var(--ls-showcase-b) 50%, var(--ls-showcase-c) 100%);
+    border-inline-start: 1px solid var(--ls-border);
+    padding: 48px 52px;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+#loginOverlay .ml-dark .ls-showcase {
+    background:
+        radial-gradient(640px 420px at 82% 14%, rgba(56, 189, 248, 0.12), transparent 62%),
+        radial-gradient(580px 420px at 14% 88%, rgba(37, 99, 235, 0.22), transparent 64%),
+        linear-gradient(155deg, var(--ls-showcase-a) 0%, var(--ls-showcase-b) 55%, var(--ls-showcase-c) 100%);
+}
+
+/* Subtle architectural grid background (pure CSS) */
+#loginOverlay .ls-showcase::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+        linear-gradient(to right, var(--ls-grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--ls-grid-line) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse 85% 78% at 50% 42%, #000 35%, transparent 100%);
+    -webkit-mask-image: radial-gradient(ellipse 85% 78% at 50% 42%, #000 35%, transparent 100%);
+    pointer-events: none;
+}
+
+#loginOverlay .ls-route-art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    opacity: 0.55;
+}
+
+#loginOverlay .ml-dark .ls-route-art {
+    opacity: 0.35;
+}
+
+#loginOverlay .ls-showcase-top,
+#loginOverlay .ls-showcase-body,
+#loginOverlay .ls-features {
+    position: relative;
+    z-index: 1;
+}
+
+#loginOverlay .ls-showcase-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--ls-text-2);
+}
+
+#loginOverlay .ls-showcase-body {
+    max-width: 500px;
+    margin: auto 0;
+    padding-block: 24px;
+}
+
+#loginOverlay .ls-hero-logo-card {
+    width: 176px;
+    height: 176px;
+    border-radius: 38px;
+    overflow: hidden;
+    background: #ffffff;
+    box-shadow: var(--ls-logo-shadow);
+    margin-bottom: 32px;
+    border: 1px solid rgba(255, 255, 255, 0.8);
+}
+
+#loginOverlay .ls-hero-logo {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+#loginOverlay .ls-showcase-title {
+    margin: 0 0 14px;
+    font-size: clamp(1.95rem, 2.9vw, 2.65rem);
+    font-weight: 800;
+    line-height: 1.28;
+    letter-spacing: -0.02em;
+    color: var(--ls-text);
+    text-wrap: balance;
+}
+
+#loginOverlay .ls-showcase-title span {
+    color: var(--ls-accent);
+}
+
+#loginOverlay .ls-showcase-desc {
+    margin: 0;
+    font-size: 1.02rem;
+    font-weight: 500;
+    line-height: 1.75;
+    color: var(--ls-text-2);
+    max-width: 44ch;
+}
+
+/* Unboxed editorial capability row separated by hairline divider */
+#loginOverlay .ls-features {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+    padding-top: 24px;
+    border-top: 1px solid var(--ls-border);
+}
+
+#loginOverlay .ls-feature-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+#loginOverlay .ls-feature-title {
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: var(--ls-text);
+}
+
+#loginOverlay .ls-feature-text {
+    font-size: 0.8rem;
+    font-weight: 500;
+    line-height: 1.55;
+    color: var(--ls-text-3);
+}
+
+/* ==================== Responsive Breakpoints ==================== */
+@media (min-width: 960px) {
+    #loginOverlay .ls-shell {
+        grid-template-columns: minmax(0, 54%) minmax(430px, 46%);
+    }
+
+    #loginOverlay .ls-form-pane {
+        order: 2;
+        padding: 28px 44px 28px;
+    }
+
+    #loginOverlay .ls-topbar-brand,
+    #loginOverlay .ls-mobile-logo-wrap {
+        display: none;
+    }
+
+    #loginOverlay .ls-topbar {
+        justify-content: flex-end;
+    }
+
+    #loginOverlay .ls-showcase {
+        order: 1;
+        display: flex;
+        border-inline-start: none;
+        border-inline-end: 1px solid var(--ls-border);
+    }
+}
+
+@media (min-width: 1280px) {
+    #loginOverlay .ls-form-pane {
+        padding: 32px 64px 28px;
+    }
+
+    #loginOverlay .ls-showcase {
+        padding: 52px 72px;
+    }
+}
+
+@media (max-width: 479.98px) {
+    #loginOverlay .ls-form-pane {
+        padding: 16px 18px 20px;
+    }
+
+    #loginOverlay .ls-form-center {
+        margin: 18px auto;
+    }
+
+    #loginOverlay .ls-mobile-logo {
+        width: 96px;
+        height: 96px;
+        border-radius: 22px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #loginOverlay *,
+    #loginOverlay *::before,
+    #loginOverlay *::after {
+        transition: none !important;
+        animation: none !important;
+    }
+}

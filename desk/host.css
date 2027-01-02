@@ -1,0 +1,5 @@
+/* تنسيق وضع المضيف: الصفحة داخل QQQ تأخذ ألوان QQQ وتخفي ما يكرره شريط QQQ */
+html.qqq-host .tab-brand { display: none !important; }
+html.qqq-host body { padding: 8px !important; background: #f4f6fa; }
+html.qqq-host body[data-bs-theme="dark"] { background: #0f131a; }
+html.qqq-host .main-container { background: transparent; }
