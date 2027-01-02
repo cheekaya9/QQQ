@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.tile.openstreetmap.org https://nominatim.openstreetmap.org https://router.project-osrm.org; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <link rel="icon" type="image/png" href="/assets/aistudio/1212_4150c1cb.png">
+    <title>خريطة تتبع المندوبين الحيّة | الإدارة المركزية</title>
+    
+    <link href="vendor/fonts/cairo.css?v=1" rel="stylesheet">
+    <link rel="stylesheet" href="vendor/tailwind-map.css?v=1">
+    <link rel="stylesheet" href="assets/css/brand-theme.css?v=1">
+    <link rel="stylesheet" href="vendor/fa-all.min.css">
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="vendor/leaflet/leaflet.css"/>
+    
+    <!-- Supabase & SweetAlert -->
+    <script src="vendor/supabase-2.45.4.js"></script>
+    <script src="vendor/sweetalert2.min.js"></script>
+    <script src="assets/js/ui-toast.js?v=2"></script>
+    
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+        }
+        #map { 
+            height: calc(100vh - 140px); 
+            width: 100%; 
+            border-radius: 1.5rem; 
+            z-index: 10; 
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+        }
+        
+        .pulse-marker-online {
+            background-color: #10b981;
+            border-radius: 50%;
+            border: 3px solid white;
+            box-shadow: 0 0 0 rgba(16, 185, 129, 0.4);
+            animation: pulse-green 1.5s infinite;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 14px;
+        }
+        
+        .pulse-marker-idle {
+            background-color: #f59e0b;
+            border-radius: 50%;
+            border: 3px solid white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 14px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .pulse-marker-offline {
+            background-color: #64748b;
+            border-radius: 50%;
+            border: 3px solid white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 14px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        @keyframes pulse-green {
+            0% {
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+            }
+            70% {
+                box-shadow: 0 0 0 15px rgba(16, 185, 129, 0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+            }
+        }
+        
+        .nav-header {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        body.dark { background-color: #0a0f1c; color: #f1f5f9; }
+        /* الوضع الداكن للخريطة: البلاطات والنوافذ والأزرار — موحّد مع هوية Light Shipping */
+        .dark .leaflet-container { background: #0b1220; }
+        .dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.8); }
+        .dark .leaflet-popup-content-wrapper, .dark .leaflet-popup-tip { background: #111827; color: #e2e8f0; box-shadow: 0 10px 30px rgba(0,0,0,.55); border: 1px solid #1f2937; }
+        .dark .leaflet-popup-close-button { color: #94a3b8; }
+        .dark .leaflet-popup-content .text-slate-800 { color: #f1f5f9; }
+        .dark .leaflet-popup-content .text-slate-600 { color: #cbd5e1; }
+        .dark .leaflet-popup-content .text-slate-500 { color: #94a3b8; }
+        .dark .leaflet-popup-content .bg-slate-50 { background: #0a0f1c; border-color: #1f2937; }
+        .dark .leaflet-popup-content .bg-slate-100 { background: #1f2937; color: #cbd5e1; }
+        .dark .leaflet-popup-content .border-slate-100 { border-color: #1f2937; }
+        .dark .leaflet-bar a { background: #111827; color: #e2e8f0; border-bottom-color: #1f2937; }
+        .dark .leaflet-bar a:hover { background: #1f2937; }
+        .dark .leaflet-bar { border-color: #334155; box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+        .dark .leaflet-control-attribution { background: rgba(10,15,28,.85); color: #94a3b8; }
+        .dark .leaflet-control-attribution a { color: #7dd3fc; }
+        .dark #map { border-color: #1f2937; }
+        .dark .leaflet-overlay-pane path[stroke="#0ea5e9"],
+        .dark .leaflet-overlay-pane path[stroke="#4f46e5"] { stroke: #7dd3fc; }
+        .dark .nav-header { background: rgba(10, 15, 28, 0.92); border-bottom: 1px solid #1f2937; }
+        /* توحيد ألوان indigo داخل كلاسات Tailwind المبنية مسبقاً إلى أزرق Light Shipping (#0ea5e9) */
+        .bg-indigo-600 { background-color: #0ea5e9 !important; }
+        .bg-indigo-600:hover { background-color: #0284c7 !important; }
+        .bg-indigo-50 { background-color: rgba(14, 165, 233, 0.10) !important; }
+        .dark .bg-indigo-900\/30 { background-color: rgba(56, 189, 248, 0.18) !important; }
+        .text-indigo-500, .text-indigo-600 { color: #0ea5e9 !important; }
+        .dark .text-indigo-400, .dark .text-indigo-500, .dark .text-indigo-600 { color: #7dd3fc !important; }
+        .border-indigo-600 { border-color: #0ea5e9 !important; }
+        .hover\:bg-indigo-50:hover { background-color: rgba(14, 165, 233, 0.12) !important; }
+        .hover\:text-indigo-600:hover, .hover\:text-indigo-700:hover { color: #0284c7 !important; }
+        .focus\:ring-indigo-500:focus { --tw-ring-color: rgba(14, 165, 233, 0.45) !important; }
+
+        /* ===== شريط الأدوات + بطاقات آخر المواقع — موحّد مع هوية Light Shipping ===== */
+        .qm-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; padding-bottom:.75rem; margin-bottom:.75rem; border-bottom:1px solid #e2e8f0; }
+        .qm-bar h2 { margin:0; font-size:1.05rem; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:.5rem; } .qm-bar h2 i { color:#0ea5e9; }
+        .qm-bar p { margin:.15rem 0 0; font-size:.72rem; color:#64748b; font-weight:600; }
+        .qm-tools { display:flex; align-items:center; gap:.5rem; }
+        .qm-sel { background:#fff; color:#0f172a; border:1px solid #cbd5e1; border-radius:10px; padding:.5rem .75rem; font-size:.78rem; font-weight:700; font-family:inherit; outline:none; max-width:220px; }
+        .qm-sel:focus { border-color:#0ea5e9; box-shadow:0 0 0 3px rgba(14,165,233,.15); }
+        .qm-btn { background:rgba(14,165,233,.10); color:#0ea5e9; border:1px solid rgba(14,165,233,.28); border-radius:10px; padding:.5rem .85rem; font-size:.78rem; font-weight:800; font-family:inherit; cursor:pointer; display:flex; align-items:center; gap:.35rem; transition:background-color .15s; } .qm-btn:hover { background:rgba(14,165,233,.18); }
+        .qm-note,.qm-status { padding:.55rem .85rem; border-radius:12px; border:1px solid #e2e8f0; background:#fff; font-size:.74rem; font-weight:600; color:#64748b; display:flex; align-items:center; gap:.45rem; margin-bottom:.75rem; }
+        .qm-note i { color:#0ea5e9; } .qm-status { justify-content:space-between; }
+        .qm-sec { margin-top:1.25rem; background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:1rem; }
+        .qm-sec h3 { margin:0 0 .75rem; font-size:.86rem; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:.45rem; } .qm-sec h3 i { color:#0ea5e9; }
+        .qm-grid { display:grid; grid-template-columns:1fr; gap:.6rem; } @media (min-width:640px){ .qm-grid { grid-template-columns:1fr 1fr; } } @media (min-width:1024px){ .qm-grid { grid-template-columns:repeat(3,1fr); } }
+        .qm-card { padding:.75rem .85rem; border-radius:12px; border:1px solid #e2e8f0; background:#f8fafc; display:flex; align-items:center; justify-content:space-between; gap:.5rem; transition:border-color .15s; }
+        .qm-card:hover { border-color:rgba(14,165,233,.32); }
+        .qm-cl { min-width:0; display:flex; flex-direction:column; gap:2px; }
+        .qm-nm { display:flex; align-items:center; gap:.4rem; font-size:.8rem; font-weight:800; color:#0f172a; } .qm-nm span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .qm-dot { width:8px; height:8px; border-radius:50%; background:#94a3b8; flex-shrink:0; } .qm-dot.live { background:#10b981; animation:qm-pulse 1.5s infinite; }
+        @keyframes qm-pulse { 0%,100% { opacity:1 } 50% { opacity:.4 } }
+        .qm-co { font-size:.68rem; color:#64748b; font-variant-numeric:tabular-nums; } .qm-ag { font-size:.62rem; color:#64748b; }
+        .qm-bt { display:flex; align-items:center; gap:.25rem; flex-shrink:0; }
+        .qm-route { background:rgba(14,165,233,.10); color:#0ea5e9; border:0; border-radius:8px; padding:.4rem .7rem; font-size:.7rem; font-weight:800; font-family:inherit; cursor:pointer; } .qm-route:hover { background:rgba(14,165,233,.18); }
+        .qm-ext { padding:.35rem .5rem; border-radius:8px; border:1px solid #cbd5e1; color:#64748b; text-decoration:none; font-size:.7rem; } .qm-ext:hover { color:#0ea5e9; border-color:#0ea5e9; }
+        .qm-empty { text-align:center; font-size:.75rem; color:#64748b; padding:1.5rem 0; margin:0; }
+        .dark .qm-bar { border-color:#1f2937; } .dark .qm-bar h2 { color:#f1f5f9; } .dark .qm-bar p,.dark .qm-co,.dark .qm-ag,.dark .qm-empty { color:#94a3b8; }
+        .dark .qm-bar h2 i, .dark .qm-note i, .dark .qm-sec h3 i { color:#7dd3fc; }
+        .dark .qm-sel { background:#0b1220; color:#e2e8f0; border-color:#334155; }
+        .dark .qm-btn { background:rgba(59,130,246,.16); color:#7dd3fc; border-color:rgba(96,165,250,.36); }
+        .dark .qm-note,.dark .qm-status,.dark .qm-sec { background:#111827; border-color:#1f2937; color:#94a3b8; } .dark .qm-sec h3,.dark .qm-nm { color:#f1f5f9; }
+        .dark .qm-card { background:#0b1220; border-color:#1f2937; } .dark .qm-ext { border-color:#334155; color:#94a3b8; }
+        .dark .qm-route { background:rgba(59,130,246,.16); color:#7dd3fc; }
+        .map-brand-logo { width: 52px; height: 52px; border-radius: 13px; object-fit: cover; background: #fff; border: 1px solid #e2e8f0; box-shadow: 0 4px 12px rgba(14, 165, 233, 0.16); display: block; flex-shrink: 0; }
+        .dark .map-brand-logo { border-color: rgba(148, 163, 184, 0.28); }
+    </style>
+<script>try{if(window.top&&window.top!==window&&window.top.QQQDesk){document.documentElement.classList.add("qqq-host");var l=document.createElement("link");l.rel="stylesheet";l.href="host.css?v=1";document.head.appendChild(l);}}catch(e){}</script>
+</head>
+<body class="bg-slate-50 transition-colors duration-300">
+
+    <!-- Header -->
+    <header class="nav-header sticky top-0 z-50 px-4 py-2.5 shadow-sm">
+        <div class="max-w-[1400px] mx-auto flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3 min-w-0">
+                <a href="index.html" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors shrink-0" title="رجوع">
+                    <i class="fas fa-arrow-right"></i>
+                </a>
+                <img src="assets/aistudio/1212_4150c1cb.png" alt="Light Shipping" class="map-brand-logo">
+                <div class="min-w-0">
+                    <h1 class="text-lg font-extrabold text-slate-800 dark:text-white leading-tight truncate">
+                        خريطة التتبع الحية للمناديب
+                    </h1>
+                    <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-2 truncate" id="statusIndicator">
+                        <span>Light Shipping</span>
+                        <span aria-hidden="true">·</span>
+                        <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span>جاري التحديث التلقائي...</span>
+                    </p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-3 shrink-0">
+                <!-- Stats Indicators -->
+                <div class="hidden lg:flex items-center gap-2">
+                    <div class="flex items-center gap-1.5 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap">
+                        <i class="fas fa-motorcycle"></i> متصل: <span id="onlineCount" class="tabular-nums">0</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap">
+                        <i class="fas fa-pause-circle"></i> خامل: <span id="idleCount" class="tabular-nums">0</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap">
+                        <i class="fas fa-power-off"></i> غير متصل: <span id="offlineCount" class="tabular-nums">0</span>
+                    </div>
+                </div>
+
+                <button onclick="toggleTheme()" class="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-blue-600 transition-colors rounded-full hover:bg-slate-100 dark:hover:bg-slate-800" title="تبديل الوضع">
+                    <i id="themeIcon" class="fas fa-moon text-lg"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-[1400px] mx-auto px-4 py-6">
+        <div class="qm-bar">
+            <div>
+                <h2><i class="fas fa-compass"></i> تتبع تحركات المناديب (GPS)</h2>
+                <p>يتطلب التتبع موافقة المندوب الصريحة من داخل حسابه مع إمكانية الإيقاف في أي وقت.</p>
+            </div>
+            <div class="qm-tools">
+                <select id="repFilter" class="qm-sel" onchange="onRepFilter(this.value)"><option value="">جميع المناديب</option></select>
+                <button type="button" class="qm-btn" onclick="refreshData()"><i class="fas fa-sync-alt"></i> تحديث</button>
+            </div>
+        </div>
+        <div class="qm-note"><i class="fas fa-clock"></i><span>تُحفظ المسارات 15 يوماً فقط</span></div>
+        <div class="qm-status"><span id="mapStatusText">جاري تهيئة الخريطة...</span><span id="mapStatusCount" class="tabular-nums"></span></div>
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            
+            <!-- List of Reps -->
+            <div class="lg:col-span-1 bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-4 h-[calc(100vh-140px)] flex flex-col">
+                <h3 class="font-bold text-slate-800 dark:text-white mb-4"><i class="fas fa-users mb-1 ml-1 text-indigo-500"></i> قائمة المناديب المتبعين</h3>
+                <div class="relative mb-4">
+                    <i class="fas fa-search absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                    <input type="text" id="repSearchInput" placeholder="بحث عن مندوب..." class="w-full bg-slate-50 dark:bg-slate-800 border-none rounded-xl pr-10 pl-4 py-2.5 text-sm font-bold outline-none ring-1 ring-slate-200 dark:ring-slate-700 focus:ring-2 focus:ring-indigo-500 text-slate-900 dark:text-white transition-all">
+                </div>
+                <div class="overflow-y-auto flex-grow custom-scrollbar pr-1" id="repsListContainer">
+                    <div class="text-center text-slate-500 text-sm py-4">جاري تحميل البيانات...</div>
+                </div>
+            </div>
+
+            <!-- Map View -->
+            <div class="lg:col-span-3 h-[calc(100vh-140px)] relative">
+                <div id="map" class="border border-slate-200 dark:border-slate-800"></div>
+                <div id="routePanel" class="hidden absolute top-4 left-4 z-[1000] w-72 max-w-[85%] bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 p-3 text-right" dir="rtl">
+                    <div class="flex items-center justify-between mb-2">
+                        <b id="routeTitle" class="text-sm text-slate-800 dark:text-white"></b>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="minimizeRoute()" class="text-indigo-500 hover:text-indigo-700" title="تصغير"><i class="fas fa-minus"></i></button>
+                            <button type="button" onclick="clearRoute()" class="text-slate-400 hover:text-rose-500" title="إغلاق"><i class="fas fa-times"></i></button>
+                        </div>
+                    </div>
+                    <input type="date" id="routeDate" class="hidden">
+                    <button type="button" id="routeCalToggle" onclick="toggleRouteCal()" class="w-full bg-slate-50 dark:bg-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-sm font-bold mb-2 flex items-center justify-between gap-2">
+                        <span class="flex items-center gap-1.5"><i class="fas fa-calendar-days text-indigo-500"></i><span id="routeDayLabel" class="tabular-nums">—</span></span>
+                        <span class="flex items-center gap-1.5"><span id="routeDaysCount" class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"></span><i class="fas fa-chevron-down text-slate-400 text-xs"></i></span>
+                    </button>
+                    <div id="routeCal" class="hidden mb-2"></div>
+                    <div id="routeSummary" class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed"></div>
+                    <div class="mt-2 text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1"><i class="fas fa-clock text-indigo-500"></i> تُحفظ المسارات 15 يوماً فقط</div>
+                    <button type="button" id="routeDelBtn" onclick="deleteRepRoutes()" class="hidden mt-2 w-full px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-500 text-xs font-bold items-center justify-center gap-1.5"><i class="fas fa-trash"></i> حذف سجل مسارات المندوب</button>
+                </div>
+                
+                <button type="button" id="routeChip" onclick="restoreRoute()" style="left:64px;top:16px" class="hidden absolute z-[1000] max-w-[70%] bg-indigo-600 text-white rounded-full px-4 py-2 text-xs font-bold shadow-lg items-center gap-2" dir="rtl" title="إظهار نافذة خط السير"><i class="fas fa-route"></i><span id="routeChipText" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><i class="fas fa-chevron-down"></i></button>
+
+                <!-- Quick Map Controls -->
+                <div class="absolute bottom-6 right-6 z-[1000] flex flex-col gap-2">
+                    <button onclick="fitMapToAll()" class="bg-white dark:bg-slate-800 text-indigo-600 p-3 rounded-xl shadow-lg border border-slate-100 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-slate-700 transition" title="عرض الجميع">
+                        <i class="fas fa-expand-arrows-alt"></i>
+                    </button>
+                    <button onclick="refreshData()" class="bg-white dark:bg-slate-800 text-emerald-600 p-3 rounded-xl shadow-lg border border-slate-100 dark:border-slate-700 hover:bg-emerald-50 dark:hover:bg-slate-700 transition" title="تحديث فوري">
+                        <i class="fas fa-sync-alt"></i>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+        <section class="qm-sec">
+            <h3><i class="fas fa-map-pin"></i> آخر مواقع المناديب المسجلة</h3>
+            <div id="latestCards"><p class="qm-empty">جاري التحميل...</p></div>
+        </section>
+    </main>
+
+    <!-- Leaflet JS -->
+    <script src="vendor/leaflet/leaflet.js"></script>
+    <script src="assets/js/shipment-config.js?v=LO7"></script>
+    <script src="assets/js/presence.js?v=1"></script>
+
+    <script>
+        const supabaseClient = getSharedSupabaseClient();
+
+        // Permissions check: المدير فقط (الجلسة والدور من قاعدة البيانات)
+        (async function guardAdmin() {
+            try {
+                const uid = await appSessionUid();
+                if (!uid) { window.location.replace('index.html'); return; }
+                const p = await supabaseClient.from(CONFIG.TABLES.USERS).select('role,approved').or('id.eq.' + uid + ',auth_id.eq.' + uid).maybeSingle();
+                if (!p.data || !p.data.approved || ['admin','manager'].indexOf(p.data.role) < 0) { window.location.replace('index.html'); return; }
+                window.myRole = p.data.role; applyRoleUi();
+            } catch (e) { window.location.replace('index.html'); }
+        })();
+
+        let map;
+        let markers = {}; // id -> L.marker
+        let repsData = [];
+        let loadProblem = "";
+        const noLocationIds = new Set();
+
+        // Geofencing example logic (to be expanded)
+        const GEOFENCES = []; 
+
+        function initMap() {
+            // Default center over Cairo
+            map = L.map('map').setView([30.0444, 31.2357], 11);
+            
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors',
+                maxZoom: 19
+            }).addTo(map);
+
+            try { const rd = document.getElementById('routeDate'); if (rd) rd.min = new Date(Date.now() - 15 * 86400000).toISOString().slice(0, 10); } catch (e) {} // المسارات تُحفظ 15 يومًا
+
+            initGeofence();
+            loadRepsData();
+            
+            // Poll every 30 seconds
+            setInterval(loadRepsData, 30000);
+            setInterval(function () { if (routeRep && document.getElementById('routeDate').value === routeTodayStr()) drawRoute(true); }, 60000);
+
+            // Listen to search
+            document.getElementById('repSearchInput').addEventListener('input', renderRepsList);
+        }
+
+        // اسم المندوب: من حسابه الحالي في قاعدة البيانات (يتحدّث مع أي تعديل للاسم)، ثم الاسم المحفوظ مع الموقع
+        let repNames = {};
+        function escH(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+        // في مشروع QQQ جدول rep_locations يعرّف المندوب باسمه (rep_name) ووقت التسجيل recorded_at؛ نحوّلها لمفتاح/وقت موحّد
+        function normLoc(row) { row.rep_id = row.rep_name; row.timestamp = row.recorded_at; return row; }
+        function jsq(x) { return escH(String(x == null ? '' : x).replace(/\\/g, '\\\\').replace(/'/g, "\\'")); }
+        function repNm(rep) { return repNames[rep.rep_id] || rep.rep_name || 'مندوب غير معروف'; }
+
+        async function loadRepsData() {
+            try {
+                // Fetch latest locations
+                const { data, error } = await supabaseClient
+                    .from('rep_locations')
+                    .select('*')
+                    .order('recorded_at', { ascending: false })
+                    .limit(1000);
+
+                if (error) throw error;
+                loadProblem = (data && data.length) ? "" : "empty";
+                
+                // Group by rep_id to only take the latest location (since it's ordered descending by timestamp)
+                const latestReps = {};
+                (data || []).forEach(row => {
+                    normLoc(row);
+                    if (!latestReps[row.rep_id]) {
+                        latestReps[row.rep_id] = row;
+                    }
+                });
+                
+                let repIds = null;
+                try {
+                    const pr = await supabaseClient.from(CONFIG.TABLES.USERS).select('id,username,role').eq('role', 'rep').eq('approved', true);
+                    if (!pr.error && Array.isArray(pr.data)) { const ids = new Set(); pr.data.forEach(u => { repNames[u.username] = u.username; ids.add(String(u.username)); }); repIds = ids; }
+                } catch (nameErr) { console.warn('rep names:', nameErr); }
+                try {
+                    // مندوب آخر موقع له أقدم من آخر 1000 تسجيل (مثلاً أوفلاين من فترة) مش هيظهر فوق، فنجيبه لوحده
+                    const missing = (repIds ? [...repIds] : []).map(id => ({ id })).filter(u => !latestReps[u.id] && !noLocationIds.has(String(u.id))).slice(0, 40);
+                    for (const u of missing) {
+                        const one = await supabaseClient.from('rep_locations').select('*').eq('rep_name', u.id).order('recorded_at', { ascending: false }).limit(1);
+                        if (one.data && one.data.length) latestReps[u.id] = normLoc(one.data[0]); else noLocationIds.add(String(u.id));
+                    }
+                } catch (fillErr) { console.warn('fill missing reps:', fillErr); }
+                // المناديب الحاليون فقط (حساب محذوف أو غُيّر دوره لا يظهر على الخريطة)
+                repsData = Object.values(latestReps).filter(r => !repIds || repIds.has(String(r.rep_id)));
+                
+                updateMapMarkers();
+                renderRepsList();
+                updateStats();
+                renderRepFilter();
+                renderLatestCards();
+            } catch (err) {
+                console.error("Error fetching map locations:", err);
+                loadProblem = "err:" + ((err && (err.code || err.status)) || "") + " " + ((err && err.message) || String(err));
+                renderRepsList();
+            }
+        }
+
+        function getRepStatusInfo(rep) {
+            const now = new Date();
+            const updatedTime = new Date(rep.timestamp);
+            const diffMinutes = (now - updatedTime) / (1000 * 60);
+
+            let timeStr = diffMinutes > 60*24 ? Math.floor(diffMinutes / (60*24)) + ' يوم' : 
+                          diffMinutes > 60 ? Math.floor(diffMinutes/60) + ' ساعة' : 
+                          Math.floor(diffMinutes) + ' دقيقة';
+
+            // Explicitly handle "offline" pings (shift ended)
+            if (rep.status === 'offline' || diffMinutes >= 30) {
+                return { status: 'offline', color: 'pulse-marker-offline', text: 'غير متصل (' + timeStr + ')' };
+            }
+
+            if (diffMinutes < 5) return { status: 'online', color: 'pulse-marker-online', text: 'متصل الآن' };
+            return { status: 'idle', color: 'pulse-marker-idle', text: 'خامل (منذ ' + Math.floor(diffMinutes) + ' دقيقة)' };
+        }
+
+        function updateMapMarkers() {
+            // Remove old markers if not in data
+            const currentIds = repsData.map(r => r.rep_id);
+            Object.keys(markers).forEach(id => {
+                if (!currentIds.includes(id)) {
+                    map.removeLayer(markers[id]);
+                    delete markers[id];
+                }
+            });
+
+            repsData.forEach(rep => {
+                const info = getRepStatusInfo(rep);
+                const coords = [rep.lat, rep.lng];
+                
+                // Icon HTML
+                const iconHtml = `<div class="${info.color}"><i class="fas fa-motorcycle"></i></div>`;
+                const customIcon = L.divIcon({
+                    html: iconHtml,
+                    className: 'custom-rep-icon',
+                    iconSize: [36, 36],
+                    iconAnchor: [18, 18],
+                });
+
+                if (markers[rep.rep_id]) {
+                    // Update existing
+                    markers[rep.rep_id].setLatLng(coords);
+                    markers[rep.rep_id].setIcon(customIcon);
+                    
+                    // Update popup content dynamically if open
+                    const _popup = markers[rep.rep_id].getPopup();
+                    if (_popup) {
+                        _popup.setContent(buildPopupHTML(rep, info));
+                    }
+                } else {
+                    // Create new
+                    const marker = L.marker(coords, {icon: customIcon}).addTo(map);
+                    marker.bindPopup(buildPopupHTML(rep, info));
+                    markers[rep.rep_id] = marker;
+                }
+
+            });
+        }
+
+        // --- Geofencing Logic ---
+        // Default Service Zone (Greater Cairo Center)
+        const SERVICE_ZONE = { center: [30.0444, 31.2357], radiusKm: 35 }; 
+        let geofenceCircle;
+
+        function initGeofence() {
+            if(!geofenceCircle) {
+                geofenceCircle = L.circle(SERVICE_ZONE.center, {
+                    color: '#ef4444',
+                    fillColor: '#ef4444',
+                    fillOpacity: 0.05,
+                    weight: 2,
+                    dashArray: '5, 10',
+                    radius: SERVICE_ZONE.radiusKm * 1000 // Convert to meters
+                }).addTo(map);
+            }
+        }
+
+        function getDistanceFromLatLonInKm(lat1, lon1, lat2, lon2) {
+            var R = 6371; // Radius of the earth in km
+            var dLat = (lat2 - lat1) * Math.PI / 180;
+            var dLon = (lon2 - lon1) * Math.PI / 180;
+            var a = 
+                Math.sin(dLat/2) * Math.sin(dLat/2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
+                Math.sin(dLon/2) * Math.sin(dLon/2);
+            var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)); 
+            return R * c;
+        }
+
+
+        function buildPopupHTML(rep, info) {
+            const dateStr = new Date(rep.timestamp).toLocaleString('ar-EG');
+            const distance = getDistanceFromLatLonInKm(SERVICE_ZONE.center[0], SERVICE_ZONE.center[1], rep.lat, rep.lng);
+            const isBreached = distance > SERVICE_ZONE.radiusKm;
+            
+            return `
+                <div class="text-right" dir="rtl" style="min-width: 200px;">
+                    <div class="flex items-center gap-2 mb-2">
+                        <div class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 font-bold">
+                            <i class="fas fa-user"></i>
+                        </div>
+                        <div>
+                            <h4 class="font-bold text-sm text-slate-800 m-0 leading-tight">${escH(repNm(rep))}</h4>
+                            <span class="text-[10px] ${info.status==='online'?'text-emerald-500':info.status==='idle'?'text-amber-500':'text-slate-500'} font-bold">${info.text}</span>
+                        </div>
+                    </div>
+                    ${isBreached ? `<div class="bg-rose-50 text-rose-600 text-xs font-bold p-1 rounded border border-rose-200 mb-2 text-center alert-breach-anim">⚠️ خارج نطاق التغطية المسموح</div>` : ''}
+                    <div class="bg-slate-50 p-2 rounded-lg border border-slate-100 mb-2">
+                        <p class="text-xs text-slate-600 mb-1"><strong>آخر تحديث:</strong><br/>${dateStr}</p>
+                        <p class="text-[10px] text-slate-500 font-mono">Lat: ${rep.lat.toFixed(5)}<br/>Lng: ${rep.lng.toFixed(5)}</p>
+                        <button type="button" class="mt-2 w-full bg-indigo-600 text-white rounded-lg py-1.5 text-xs font-bold" onclick="showRoute('${jsq(rep.rep_id)}')"><i class="fas fa-route ml-1"></i> عرض خط السير</button>
+                    </div>
+                    ${rep.battery_level ? `
+                    <div class="flex items-center gap-1 text-xs font-bold ${rep.battery_level > 20 ? 'text-emerald-600' : 'text-rose-600'}">
+                        <i class="fas ${rep.battery_level > 20 ? 'fa-battery-three-quarters' : 'fa-battery-quarter'}"></i> البطارية: ${Math.round(rep.battery_level)}%
+                    </div>` : ''}
+                </div>
+            `;
+        }
+
+        function mapDiagHtml() {
+            const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+            if (loadProblem.indexOf('err:') === 0) {
+                const t = loadProblem.slice(4);
+                const missing = /PGRST205|42P01|does not exist|schema cache/i.test(t);
+                const denied = /42501|permission|policy|401|403/i.test(t);
+                return '<b class="text-rose-600">تعذر قراءة جدول المواقع</b><br><span class="text-xs">' +
+                    (missing ? 'الجدول rep_locations غير موجود في قاعدة البيانات. لازم يتم إنشاؤه.' :
+                     denied ? 'مفيش صلاحية قراءة على جدول rep_locations (RLS).' : 'مشكلة اتصال أو قاعدة بيانات.') +
+                    '</span><br><span class="text-[10px] opacity-60" dir="ltr">' + esc(t).slice(0, 160) + '</span>';
+            }
+            if (loadProblem === 'empty') {
+                return '<b>الجدول موجود لكن فاضي</b><br><span class="text-xs">مفيش أي مندوب سجّل موقعه لسه. المندوب لازم يبدأ الوردية من التطبيق (أو صفحة المندوب) ويسمح بالموقع.</span>';
+            }
+            return 'جاري التحميل...';
+        }
+
+        function renderRepsList() {
+            const container = document.getElementById('repsListContainer');
+            const search = document.getElementById('repSearchInput').value.toLowerCase();
+            
+            const filtered = repsData.filter(r => repNm(r).toLowerCase().includes(search));
+            // مناديب بلا أي موقع مسجّل: يظهرون في القائمة بعلامة «لا يوجد موقع»
+            const noLoc = [...noLocationIds].filter(id => repNames[id] && String(repNames[id]).toLowerCase().includes(search));
+
+            if (filtered.length === 0 && noLoc.length === 0) {
+                container.innerHTML = `<div class="text-center text-slate-500 py-8 text-sm"><i class="fas fa-search block text-2xl mb-2 opacity-50"></i> ${repsData.length === 0 ? mapDiagHtml() : 'لم يتم العثور على نتائج'}</div>`;
+                return;
+            }
+
+            let html = '';
+            filtered.forEach(rep => {
+                const info = getRepStatusInfo(rep);
+                const statusColor = info.status === 'online' ? 'bg-emerald-500' : (info.status === 'idle' ? 'bg-amber-500' : 'bg-slate-400');
+                
+                html += `
+                    <div class="flex items-center justify-between p-3 mb-2 rounded-xl border border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer transition-colors" onclick="focusOnRep('${rep.rep_id}')">
+                        <div class="flex items-center gap-3">
+                            <div class="relative">
+                                <div class="w-10 h-10 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold">
+                                    <i class="fas fa-motorcycle"></i>
+                                </div>
+                                <span class="absolute bottom-0 right-0 w-3.5 h-3.5 ${statusColor} border-2 border-white dark:border-slate-800 rounded-full"></span>
+                            </div>
+                            <div>
+                                <h4 class="text-sm font-bold text-slate-800 dark:text-white m-0 leading-tight">${escH(repNm(rep))}</h4>
+                                <span class="text-[10px] text-slate-500 dark:text-slate-400">${info.text}</span>
+                            </div>
+                        </div>
+                        <button class="text-indigo-500 hover:text-indigo-700 transition-colors text-xs font-bold ml-2" title="خط السير" onclick="event.stopPropagation();showRoute('${jsq(rep.rep_id)}')"><i class="fas fa-route"></i></button>
+                        <button class="text-slate-400 hover:text-indigo-600 transition-colors">
+                            <i class="fas fa-crosshairs"></i>
+                        </button>
+                    </div>
+                `;
+            });
+            noLoc.forEach(id => {
+                html += `
+                    <div class="flex items-center justify-between p-3 mb-2 rounded-xl border border-slate-100 dark:border-slate-800 opacity-70">
+                        <div class="flex items-center gap-3">
+                            <div class="relative">
+                                <div class="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center font-bold"><i class="fas fa-motorcycle"></i></div>
+                                <span class="absolute bottom-0 right-0 w-3.5 h-3.5 bg-slate-300 border-2 border-white dark:border-slate-800 rounded-full"></span>
+                            </div>
+                            <div>
+                                <h4 class="text-sm font-bold text-slate-800 dark:text-white m-0 leading-tight">${escH(repNames[id])}</h4>
+                                <span class="text-[10px] text-slate-500 dark:text-slate-400">لا يوجد موقع مسجّل</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function updateStats() {
+            let online = 0, idle = 0, offline = 0;
+            repsData.forEach(rep => {
+                const info = getRepStatusInfo(rep);
+                if (info.status === 'online') online++;
+                else if (info.status === 'idle') idle++;
+                else offline++;
+            });
+
+            document.getElementById('onlineCount').textContent = online;
+            document.getElementById('idleCount').textContent = idle;
+            document.getElementById('offlineCount').textContent = offline;
+            const st = document.getElementById('mapStatusText'); if (st) st.textContent = 'الخريطة جاهزة — تحديث تلقائي كل 30 ثانية';
+            const sc = document.getElementById('mapStatusCount'); if (sc) sc.textContent = repsData.length + ' مندوب متاح';
+        }
+
+        // فلتر المندوب (مثل QQQ): مندوب محدد = عرض مساره وتقويم أيامه، «جميع المناديب» = إغلاق المسار وعرض الكل
+        function renderRepFilter() {
+            const sel = document.getElementById('repFilter'); if (!sel) return;
+            const cur = sel.value;
+            const ids = new Map();
+            repsData.forEach(r => ids.set(String(r.rep_id), repNm(r)));
+            noLocationIds.forEach(id => { if (repNames[id]) ids.set(String(id), repNames[id]); });
+            const list = [...ids.entries()].sort((a, b) => a[1].localeCompare(b[1], 'ar'));
+            sel.innerHTML = '<option value="">جميع المناديب (' + list.length + ')</option>' +
+                list.map(([id, n]) => '<option value="' + escH(id) + '"' + (cur === id ? ' selected' : '') + '>' + escH(n) + '</option>').join('');
+        }
+        window.onRepFilter = function (v) {
+            if (!v) { clearRoute(); fitMapToAll(); return; }
+            if (repsData.some(r => String(r.rep_id) === v)) showRoute(v);
+            else Swal.fire({ toast: true, position: 'top-end', icon: 'info', title: 'لا يوجد موقع مسجّل لهذا المندوب', showConfirmButton: false, timer: 2200 });
+        };
+
+        // بطاقات «آخر مواقع المناديب المسجلة» أسفل الخريطة
+        function renderLatestCards() {
+            const el = document.getElementById('latestCards'); if (!el) return;
+            if (!repsData.length) { el.innerHTML = '<p class="qm-empty">لا توجد إحداثيات GPS مسجلة بعد. عند بدء المندوب للوردية من تطبيقه سيظهر هنا وعلى الخريطة فوراً.</p>'; return; }
+            const list = [...repsData].sort((a, b) => repNm(a).localeCompare(repNm(b), 'ar'));
+            el.innerHTML = '<div class="qm-grid">' + list.map(rep => {
+                const info = getRepStatusInfo(rep);
+                const g = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(rep.lat + ',' + rep.lng);
+                return '<div class="qm-card"><div class="qm-cl">' +
+                    '<div class="qm-nm"><span class="qm-dot ' + (info.status === 'online' ? 'live' : '') + '"></span><span>' + escH(repNm(rep)) + '</span></div>' +
+                    '<div class="qm-co" dir="ltr">' + Number(rep.lat).toFixed(5) + ', ' + Number(rep.lng).toFixed(5) + (rep.speed ? ' · ' + Math.round(rep.speed) + ' km/h' : '') + '</div>' +
+                    '<div class="qm-ag">' + escH(info.text) + '</div></div>' +
+                    '<div class="qm-bt"><button type="button" class="qm-route" onclick="showRoute(\'' + jsq(rep.rep_id) + '\')">المسار</button>' +
+                    '<a href="' + escH(g) + '" target="_blank" rel="noopener noreferrer" class="qm-ext" title="فتح في خرائط جوجل"><i class="fas fa-external-link-alt"></i></a></div></div>';
+            }).join('') + '</div>';
+        }
+
+        // ===== خط السير (تاريخ مواقع المندوب في يوم معين) =====
+        const ROUTE_GAP_MIN = 30; // فجوة أكبر من كده بين نقطتين = توقف أو انقطاع
+        let routeLayer = null;
+        let routeRep = null; // صف المندوب المختار
+
+        function routeTodayStr() {
+            const d = new Date();
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        }
+        function routeHM(iso) {
+            return new Date(iso).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+        }
+        function routeDur(min) {
+            min = Math.round(min);
+            return min >= 60 ? Math.floor(min / 60) + ' س ' + (min % 60) + ' د' : min + ' دقيقة';
+        }
+
+        // ===== تقويم أيام المسارات (موحّد مع خريطة QQQ) =====
+        let routeDays = {};      // يوم (بتوقيت القاهرة) -> عدد النقاط
+        let routeCalMonth = '';  // YYYY-MM
+        const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+        const WEEKDAYS_AR = ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
+        function cairoDay(iso) {
+            try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)); }
+            catch (e) { return new Date(iso).toISOString().slice(0, 10); }
+        }
+        function applyRoleUi() {
+            const b = document.getElementById('routeDelBtn');
+            if (!b) return;
+            const ok = window.myRole === 'admin' || window.myRole === 'manager';
+            b.classList.toggle('hidden', !ok);
+            b.classList.toggle('flex', ok);
+        }
+        async function loadRouteDays(rep) {
+            const days = {};
+            try {
+                const since = new Date(Date.now() - 16 * 86400000).toISOString();
+                for (let from = 0; from < 20000; from += 1000) {
+                    const res = await supabaseClient.from('rep_locations').select('recorded_at')
+                        .eq('rep_name', rep.rep_id).gte('recorded_at', since)
+                        .order('recorded_at', { ascending: false }).range(from, from + 999);
+                    if (res.error) throw res.error;
+                    (res.data || []).forEach(r => { const d = cairoDay(r.recorded_at); days[d] = (days[d] || 0) + 1; });
+                    if (!res.data || res.data.length < 1000) break;
+                }
+            } catch (e) { console.warn('route days:', e); }
+            if (!routeRep || routeRep.rep_id !== rep.rep_id) return null;
+            routeDays = days;
+            return Object.keys(days).sort().reverse();
+        }
+        function renderRouteLabel() {
+            const v = document.getElementById('routeDate').value;
+            document.getElementById('routeDayLabel').textContent = v ? ('مسار يوم: ' + v) : 'لا توجد مسارات';
+            document.getElementById('routeDaysCount').textContent = Object.keys(routeDays).length + ' يوم';
+        }
+        function renderRouteCal() {
+            renderRouteLabel();
+            const box = document.getElementById('routeCal');
+            const cur = document.getElementById('routeDate').value;
+            const ym = routeCalMonth || (cur || routeTodayStr()).slice(0, 7);
+            routeCalMonth = ym;
+            const y = parseInt(ym.slice(0, 4), 10), m = parseInt(ym.slice(5, 7), 10);
+            const firstDow = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+            const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+            let h = '<div class="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-2 space-y-1.5">';
+            h += '<div class="flex items-center justify-between"><button type="button" onclick="shiftRouteCal(-1)" class="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"><i class="fas fa-chevron-right text-xs"></i></button>';
+            h += '<span class="text-xs font-bold text-slate-700 dark:text-slate-200">' + MONTHS_AR[m - 1] + ' ' + y + '</span>';
+            h += '<button type="button" onclick="shiftRouteCal(1)" class="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"><i class="fas fa-chevron-left text-xs"></i></button></div>';
+            h += '<div class="grid grid-cols-7 gap-0.5 text-center text-[9px] font-bold text-slate-400">' + WEEKDAYS_AR.map(w => '<div>' + w + '</div>').join('') + '</div>';
+            h += '<div class="grid grid-cols-7 gap-0.5">';
+            for (let i = 0; i < firstDow; i++) h += '<div class="h-8"></div>';
+            for (let d = 1; d <= dim; d++) {
+                const key = ym + '-' + String(d).padStart(2, '0');
+                const n = routeDays[key] || 0;
+                if (n > 0) {
+                    const sel = key === cur;
+                    h += '<button type="button" onclick="pickRouteDay(\'' + key + '\')" title="' + key + ' — ' + n + ' نقطة" class="h-8 rounded-lg border text-[11px] font-extrabold flex flex-col items-center justify-center gap-0.5 ' + (sel ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/40') + '"><span class="leading-none">' + d + '</span><span class="w-1.5 h-1.5 rounded-full ' + (sel ? 'bg-white' : 'bg-emerald-500') + '"></span></button>';
+                } else {
+                    h += '<div class="h-8 rounded-lg text-[11px] text-slate-400 opacity-40 flex items-center justify-center">' + d + '</div>';
+                }
+            }
+            h += '</div></div>';
+            box.innerHTML = h;
+        }
+        window.toggleRouteCal = function () {
+            const box = document.getElementById('routeCal');
+            box.classList.toggle('hidden');
+            if (!box.classList.contains('hidden')) renderRouteCal();
+        };
+        window.shiftRouteCal = function (delta) {
+            const y = parseInt(routeCalMonth.slice(0, 4), 10), m = parseInt(routeCalMonth.slice(5, 7), 10);
+            const dt = new Date(Date.UTC(y, m - 1 + delta, 1));
+            routeCalMonth = dt.getUTCFullYear() + '-' + String(dt.getUTCMonth() + 1).padStart(2, '0');
+            renderRouteCal();
+        };
+        window.pickRouteDay = function (key) {
+            document.getElementById('routeDate').value = key;
+            routeCalMonth = key.slice(0, 7);
+            document.getElementById('routeCal').classList.add('hidden');
+            renderRouteLabel();
+            drawRoute(false);
+        };
+        window.deleteRepRoutes = async function () {
+            if (!routeRep || !(window.myRole === 'admin' || window.myRole === 'manager')) return;
+            const name = routeRep.rep_id;
+            const r = await Swal.fire({
+                icon: 'warning', title: 'حذف سجل المسارات',
+                html: 'هل أنت متأكد من حذف جميع مسارات وإحداثيات المندوب <b>' + escH(name) + '</b> نهائياً؟<br><small>لا يمكن التراجع عن هذا الإجراء.</small>',
+                showCancelButton: true, confirmButtonText: 'تأكيد الحذف', cancelButtonText: 'الغاء', confirmButtonColor: '#ef4444'
+            });
+            if (!r.isConfirmed) return;
+            const res = await supabaseClient.from('rep_locations').delete().eq('rep_name', name);
+            if (res.error) { Swal.fire({ icon: 'error', title: 'تعذر الحذف', text: res.error.message || '' }); return; }
+            clearRoute();
+            noLocationIds.clear();
+            await loadRepsData();
+            Swal.fire({ icon: 'success', title: 'تم حذف سجل مسارات المندوب: ' + name, timer: 1800, showConfirmButton: false });
+        };
+
+        window.showRoute = function (repId) {
+            const rep = repsData.find(r => String(r.rep_id) === String(repId));
+            if (!rep) return;
+            routeRep = rep;
+            const input = document.getElementById('routeDate');
+            input.value = '';
+            routeDays = {}; routeCalMonth = '';
+            document.getElementById('routeCal').classList.add('hidden');
+            document.getElementById('routeTitle').textContent = 'خط سير: ' + repNm(rep);
+            document.getElementById('routePanel').classList.remove('hidden');
+            document.getElementById('routeChip').classList.add('hidden');
+            document.getElementById('routeChip').classList.remove('flex');
+            document.getElementById('routeSummary').textContent = 'جاري تحميل الأيام المسجّلة...';
+            renderRouteLabel();
+            map.closePopup();
+            applyRoleUi();
+            loadRouteDays(rep).then(function (list) {
+                if (list === null) return;
+                input.value = list.length ? list[0] : routeTodayStr();
+                routeCalMonth = input.value.slice(0, 7);
+                renderRouteCal();
+                drawRoute(false);
+            });
+        };
+
+        window.clearRoute = function () {
+            if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+            routeRep = null;
+            document.getElementById('routePanel').classList.add('hidden');
+            document.getElementById('routeChip').classList.add('hidden');
+            document.getElementById('routeChip').classList.remove('flex');
+        };
+
+        // تصغير نافذة خط السير إلى زر صغير (خط السير يبقى ظاهرًا على الخريطة) ثم استعادتها
+        window.minimizeRoute = function () {
+            if (!routeRep) return;
+            document.getElementById('routeChipText').textContent = 'خط سير: ' + repNm(routeRep);
+            document.getElementById('routePanel').classList.add('hidden');
+            const chip = document.getElementById('routeChip');
+            chip.classList.remove('hidden'); chip.classList.add('flex');
+        };
+        window.restoreRoute = function () {
+            document.getElementById('routeChip').classList.add('hidden');
+            document.getElementById('routeChip').classList.remove('flex');
+            document.getElementById('routePanel').classList.remove('hidden');
+        };
+
+        window.drawRoute = async function (keepView) {
+            if (!routeRep) return;
+            const sum = document.getElementById('routeSummary');
+            const dateStr = document.getElementById('routeDate').value || routeTodayStr();
+            const start = new Date(dateStr + 'T00:00:00');
+            const end = new Date(dateStr + 'T23:59:59.999');
+            const repKey = routeRep.rep_id;
+            if (!keepView) sum.textContent = 'جاري تحميل المسار...';
+            let rows = [];
+            try {
+                for (let from = 0; from < 10000; from += 1000) {
+                    const res = await supabaseClient.from('rep_locations')
+                        .select('lat,lng,recorded_at')
+                        .eq('rep_name', repKey)
+                        .gte('recorded_at', start.toISOString())
+                        .lte('recorded_at', end.toISOString())
+                        .order('recorded_at', { ascending: true })
+                        .range(from, from + 999);
+                    if (res.error) throw res.error;
+                    rows = rows.concat(res.data || []);
+                    if (!res.data || res.data.length < 1000) break;
+                }
+            } catch (e) {
+                sum.textContent = 'تعذر تحميل المسار، جرّب تاني.';
+                return;
+            }
+            if (!routeRep || routeRep.rep_id !== repKey) return; // المستخدم غيّر المندوب أثناء التحميل
+            if (routeLayer) { map.removeLayer(routeLayer); routeLayer = null; }
+            rows.forEach(r => { r.timestamp = r.recorded_at; });
+            rows = rows.filter(r => isFinite(r.lat) && isFinite(r.lng));
+            if (!rows.length) { sum.textContent = 'مفيش تسجيلات موقع للمندوب في اليوم ده.'; return; }
+
+            const group = L.featureGroup();
+            let seg = [], km = 0, gaps = [], maxGap = 0;
+            const flushSeg = () => { if (seg.length > 1) L.polyline(seg, { color: '#0ea5e9', weight: 4, opacity: 0.85 }).addTo(group); seg = []; };
+            const step = Math.max(1, Math.ceil(rows.length / 250));
+
+            rows.forEach((r, i) => {
+                const pt = [r.lat, r.lng];
+                if (i > 0) {
+                    const prev = rows[i - 1];
+                    const gapMin = (new Date(r.timestamp) - new Date(prev.timestamp)) / 60000;
+                    km += getDistanceFromLatLonInKm(prev.lat, prev.lng, r.lat, r.lng);
+                    if (gapMin >= ROUTE_GAP_MIN) {
+                        flushSeg();
+                        L.polyline([[prev.lat, prev.lng], pt], { color: '#94a3b8', weight: 3, dashArray: '6,8' }).addTo(group);
+                        L.circleMarker([prev.lat, prev.lng], { radius: 8, color: '#f59e0b', fillColor: '#f59e0b', fillOpacity: 0.9 }).addTo(group)
+                            .bindTooltip('آخر موقع قبل الانقطاع ' + routeHM(prev.timestamp) + ' (بعدها ' + routeDur(gapMin) + ' بدون قراءات)');
+                        gaps.push(gapMin); maxGap = Math.max(maxGap, gapMin);
+                    }
+                }
+                seg.push(pt);
+                if (i % step === 0 && i !== 0 && i !== rows.length - 1) {
+                    L.circleMarker(pt, { radius: 3, color: '#0ea5e9', fillColor: '#fff', fillOpacity: 1, weight: 2 }).addTo(group).bindTooltip(routeHM(r.timestamp));
+                }
+            });
+            flushSeg();
+
+            const first = rows[0], last = rows[rows.length - 1];
+            L.circleMarker([first.lat, first.lng], { radius: 9, color: '#16a34a', fillColor: '#16a34a', fillOpacity: 1 }).addTo(group).bindTooltip('البداية ' + routeHM(first.timestamp));
+            L.circleMarker([last.lat, last.lng], { radius: 9, color: '#dc2626', fillColor: '#dc2626', fillOpacity: 1 }).addTo(group).bindTooltip('آخر نقطة ' + routeHM(last.timestamp));
+            group.addTo(map);
+            routeLayer = group;
+            if (!keepView) map.fitBounds(group.getBounds().pad(0.15));
+
+            const lines = [
+                'عدد النقاط: ' + rows.length,
+                'المسافة التقريبية: ' + km.toFixed(1) + ' كم',
+                'من ' + routeHM(first.timestamp) + ' إلى ' + routeHM(last.timestamp),
+                gaps.length ? ('فترات بدون قراءات: ' + gaps.length + ' (أطولها ' + routeDur(maxGap) + ')') : 'مفيش فترات انقطاع طويلة'
+            ];
+            sum.innerHTML = '';
+            lines.forEach(t => { const d = document.createElement('div'); d.textContent = t; sum.appendChild(d); });
+            const note = document.createElement('div');
+            note.className = 'mt-1 opacity-70';
+            note.textContent = 'الدائرة البرتقالي = آخر موقع معروف قبل ما الإشارة تقطع.';
+            if (gaps.length) sum.appendChild(note);
+        };
+
+        window.focusOnRep = function(repId) {
+            const marker = markers[repId];
+            if (marker) {
+                map.setView(marker.getLatLng(), 15, { animate: true });
+                marker.openPopup();
+            } else {
+                Swal.fire({ toast: true, position: 'top-end', icon: 'warning', title: 'موقع المندوب غير متوفر بدقة', showConfirmButton: false, timer: 2000 });
+            }
+        };
+
+        window.fitMapToAll = function() {
+            if (Object.keys(markers).length > 0) {
+                const group = new L.featureGroup(Object.values(markers));
+                map.fitBounds(group.getBounds().pad(0.1));
+            } else {
+                Swal.fire({ toast: true, position: 'top-end', icon: 'info', title: 'لا يوجد مناديب على الخريطة', showConfirmButton: false, timer: 2000 });
+            }
+        };
+
+        window.refreshData = function() {
+            const icons = document.querySelectorAll('.fa-sync-alt');
+            icons.forEach(i => i.classList.add('fa-spin'));
+            loadRepsData().then(() => {
+                setTimeout(() => icons.forEach(i => i.classList.remove('fa-spin')), 500);
+            });
+        };
+
+        /* وضع التضمين داخل تبويب: الثيم يتبع التطبيق، وزر الرجوع/الثيم مخفيان */
+        function setZoneTheme(t) {
+            const dark = t === 'dark';
+            document.body.classList.toggle('dark', dark);
+            const ic = document.getElementById('themeIcon'); if (ic) ic.className = dark ? 'fas fa-sun text-xl' : 'fas fa-moon text-xl';
+        }
+        if (APP_EMBED) {
+            const st = document.createElement('style');
+            st.textContent = 'a[href="index.html"], button[onclick="toggleTheme()"] { display: none !important; }';
+            document.head.appendChild(st);
+        }
+
+        function toggleTheme() {
+            const body = document.body;
+            const icon = document.getElementById('themeIcon');
+            const isDark = body.classList.toggle('dark');
+            icon.className = isDark ? 'fas fa-sun text-xl' : 'fas fa-moon text-xl';
+            localStorage.setItem('shipment-theme', isDark ? 'dark' : 'light');
+        }
+
+        if (localStorage.getItem('shipment-theme') === 'dark' || (!localStorage.getItem('shipment-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.body.classList.add('dark');
+            document.getElementById('themeIcon').className = 'fas fa-sun text-xl';
+        }
+
+        if (APP_EMBED) { try { setZoneTheme(window.parent.zoneBridge.theme()); } catch (e) {} }
+
+        // Initialize MAP
+        document.addEventListener('DOMContentLoaded', initMap);
+
+    </script>
+</body>
+</html>
+

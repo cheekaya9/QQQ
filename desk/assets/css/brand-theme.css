@@ -1,0 +1,90 @@
+/* Light Shipping (لايت شبينج) — Unified Design Tokens
+   موحّد للألوان، الخلفيات، الحدود، الزوايا، وأشرطة التمرير عبر كل صفحات النظام بدون تغيير أي وظيفة */
+
+:root {
+    --ls-bg: #f8fafc;
+    --ls-card: #ffffff;
+    --ls-surface: #f1f5f9;
+    --ls-border: #e2e8f0;
+    --ls-border-strong: #cbd5e1;
+    --ls-text: #0f172a;
+    --ls-text-2: #475569;
+    --ls-muted: #64748b;
+    --ls-primary: #2563eb;
+    --ls-primary-hover: #1d4ed8;
+    --ls-primary-soft: rgba(37, 99, 235, 0.10);
+    --ls-primary-line: rgba(37, 99, 235, 0.28);
+    --ls-primary-ring: rgba(37, 99, 235, 0.18);
+    --ls-success: #10b981;
+    --ls-warning: #f59e0b;
+    --ls-danger: #ef4444;
+    --ls-radius-card: 14px;
+    --ls-radius-control: 10px;
+    --ls-radius-logo: 13px;
+}
+
+:root[data-t="dark"],
+body[data-bs-theme="dark"],
+body.dark {
+    --ls-bg: #0a0f1c;
+    --ls-card: #111827;
+    --ls-surface: #0b1220;
+    --ls-border: #1f2937;
+    --ls-border-strong: #334155;
+    --ls-text: #f1f5f9;
+    --ls-text-2: #cbd5e1;
+    --ls-muted: #94a3b8;
+    --ls-primary: #3b82f6;
+    --ls-primary-hover: #2563eb;
+    --ls-primary-soft: rgba(59, 130, 246, 0.16);
+    --ls-primary-line: rgba(96, 165, 250, 0.36);
+    --ls-primary-ring: rgba(59, 130, 246, 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-t="light"]) {
+        --ls-bg-auto: #0a0f1c;
+        --ls-card-auto: #111827;
+        --ls-border-auto: #1f2937;
+    }
+}
+
+html, body {
+    font-family: 'Cairo', Tahoma, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+:focus-visible {
+    outline: 2px solid var(--ls-primary);
+    outline-offset: 2px;
+}
+
+/* Unified slim scrollbars */
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+    background-clip: padding-box;
+    border: 2px solid transparent;
+}
+body[data-bs-theme="dark"] ::-webkit-scrollbar-thumb,
+body.dark ::-webkit-scrollbar-thumb,
+:root[data-t="dark"] ::-webkit-scrollbar-thumb {
+    background: #2a3850;
+    background-clip: padding-box;
+    border: 2px solid transparent;
+}
+::-webkit-scrollbar-track { background: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}

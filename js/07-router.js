@@ -36,6 +36,14 @@
       _clearDashIntervals();
       window.scrollTo(0, 0);
       renderLogin();
+    } else if (hash === '#/desk') {
+      _clearDashIntervals();
+      if (Auth.user && window.QQQDesk && QQQDesk.canOpen(Auth.user)) {
+        window.scrollTo(0, 0);
+        QQQDesk.render();
+      } else {
+        navigate('/');
+      }
     } else {
       if (Auth.user) {
         renderDashboard();

@@ -726,6 +726,9 @@
     root_html += '<div class="flex items-center gap-1.5 sm:gap-2 shrink-0">';
     root_html += '<div class="relative notif-container"><button id="notif-btn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-border-subtle bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors relative cursor-pointer" title="الإشعارات">' + icon('bell', 'w-4 h-4') + '<span id="notif-badge" class="hidden absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-extrabold min-w-[15px] h-[15px] rounded-full items-center justify-center px-1 tabular-nums" style="min-width:16px;height:16px;box-shadow:0 0 0 2px var(--bg-surface)">0</span></button><div id="notif-panel" class="hidden qqq-notif-panel fixed left-2 right-2 top-14 sm:absolute sm:left-0 sm:right-auto sm:top-full sm:mt-2 z-50" style="width:auto;max-width:calc(100vw - 16px);"></div></div>';
     root_html += '<button id="dash-refresh" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-border-subtle bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer" title="تحديث البيانات">' + icon('refresh-cw', 'w-4 h-4') + '</button>';
+    if (window.QQQDesk && QQQDesk.canOpen(user)) {
+      root_html += '<button id="dash-desk" class="desk-only w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-border-subtle bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main items-center justify-center transition-colors cursor-pointer" title="تسكين الشحنات (نسخة الكمبيوتر)">' + icon('monitor', 'w-4 h-4 text-primary') + '</button>';
+    }
     root_html += '<button id="dash-theme" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-border-subtle bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer" title="' + (Theme.isDark ? 'الوضع العادي' : 'الوضع الليلي') + '">' + (Theme.isDark ? icon('sun', 'w-4 h-4 text-amber-400') : icon('moon', 'w-4 h-4 text-slate-700')) + '</button>';
     root_html += '<div class="relative user-menu-container"><button id="menu-btn" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border border-border-subtle bg-bg-main hover:bg-black/5 dark:hover:bg-white/5 text-text-main flex items-center justify-center transition-colors cursor-pointer" title="القائمة">' + icon('menu', 'w-4 h-4') + '</button>';
     root_html += '<div id="user-menu" class="hidden absolute left-0 top-full mt-2 w-56 bg-bg-surface border border-border-strong rounded-2xl shadow-xl z-50 overflow-hidden">';
@@ -743,6 +746,8 @@
     _restoreAdminFilters();
     _renderDashboardMain();
 
+    var _deskBtn = document.getElementById('dash-desk');
+    if (_deskBtn) _deskBtn.addEventListener('click', function() { navigate('/desk'); });
     document.getElementById('dash-theme').addEventListener('click', function() {
       Theme.toggle();
       this.title = Theme.isDark ? 'الوضع العادي' : 'الوضع الليلي';
